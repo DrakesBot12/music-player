@@ -5,10 +5,10 @@ import "./fonts.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "msc",
+  title: "Лира",
   description: "Личный музыкальный проигрыватель с живыми текстами",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "msc", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Лира", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
 };
 
