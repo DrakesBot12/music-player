@@ -11,6 +11,7 @@
 ![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-устанавливается-5a0fc8?logo=pwa&logoColor=white)
+![MIT](https://img.shields.io/badge/лицензия-MIT-green)
 
 <img src="docs/screenshots/lyrics.jpg" alt="Полноэкранный плеер с синхронным текстом" />
 
@@ -134,3 +135,7 @@ npm run build    # статический сайт в папке out/
 ## Нашли ошибку или есть идея?
 
 Заведите [issue](../../issues/new/choose) — там есть шаблоны для ошибок и идей. Номер версии виден рядом с логотипом в приложении.
+
+## Лицензия
+
+[MIT](LICENSE) — можно свободно использовать, менять и распространять, сохранив уведомление об авторских правах.
