@@ -7,6 +7,8 @@
   GET  /health      → {ok, model, device, ready}
   POST /jobs        multipart: file, language ("" | ru | en | ko | zh ...), words ("1" | "0")  → {id}
   GET  /jobs/<id>   → {status: queued|running|done|error, progress 0–1, lrc?, language?, error?}
+  GET  /ym?url=…    → публичный плейлист/альбом Яндекс Музыки: {kind, title, owner, cover, tracks:[{title, artist, duration, cover}]}
+                      (только список треков; ЯМ отдаёт его лишь из России — поэтому запрос идёт с этого компьютера)
 
 Запуск: start.bat (или  python server.py --model small --port 8765).
 """
@@ -263,6 +265,85 @@ def forget_old_jobs():
 # ── HTTP ────────────────────────────────────────────────────────────
 
 
+# ── Яндекс Музыка: список треков публичного плейлиста или альбома ─────────
+
+YM_API = "https://api.music.yandex.net"
+
+
+def ym_target(link: str):
+    """Ссылка → (вид, адрес API) или None."""
+    from urllib.parse import urlparse, quote
+
+    try:
+        u = urlparse(link.strip())
+    except ValueError:
+        return None
+    if not re.search(r"(^|\.)yandex\.[a-z]+$", u.hostname or ""):
+        return None
+    p = u.path
+    m = re.search(r"/users/([^/]+)/playlists/(\d+)", p)
+    if m:
+        return "playlist", f"{YM_API}/users/{quote(m.group(1))}/playlists/{m.group(2)}"
+    m = re.search(r"/playlists/([\w.-]+)", p)
+    if m:
+        return "playlist", f"{YM_API}/playlist/{quote(m.group(1))}"
+    m = re.search(r"/album/(\d+)", p)
+    if m:
+        return "album", f"{YM_API}/albums/{m.group(1)}/with-tracks"
+    return None
+
+
+def ym_fetch(link: str) -> tuple[int, dict]:
+    import urllib.request
+    import urllib.error
+
+    target = ym_target(link)
+    if not target:
+        return 400, {"error": "Это не похоже на ссылку на плейлист или альбом Яндекс Музыки"}
+    kind, url = target
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            j = json.loads(r.read().decode("utf-8")).get("result") or {}
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return 404, {"error": "Не найдено — возможно, плейлист закрыт (приватный)"}
+        if e.code == 451:
+            return 502, {"error": "Яндекс Музыка недоступна из этой страны (нужен российский интернет или VPN в РФ)"}
+        return 502, {"error": f"Яндекс Музыка ответила {e.code}"}
+    except Exception as e:  # noqa: BLE001
+        return 502, {"error": f"Не удалось связаться с Яндекс Музыкой: {e}"}
+
+    def cover(uri):
+        return f"https://{uri.replace('%%', '400x400')}" if uri else None
+
+    def names(x):
+        return ", ".join(a.get("name", "") for a in (x.get("artists") or []) if a.get("name"))
+
+    def item(t):
+        if not t or not t.get("title"):
+            return None
+        title = t["title"] + (f" ({t['version']})" if t.get("version") else "")
+        d = t.get("durationMs")
+        return {"title": title, "artist": names(t), "duration": round(d / 1000) if d else None, "cover": cover(t.get("coverUri"))}
+
+    if kind == "album":
+        tracks = [x for vol in (j.get("volumes") or []) for x in map(item, vol) if x]
+        return 200, {"kind": "album", "title": j.get("title", ""), "owner": names(j), "cover": cover(j.get("coverUri")), "tracks": tracks}
+    if j.get("visibility") and j["visibility"] != "public":
+        return 403, {"error": "Плейлист приватный — откройте к нему доступ в ЯМ"}
+    tracks = [x for x in (item(e.get("track")) for e in (j.get("tracks") or [])) if x]
+    owner = (j.get("owner") or {}).get("name", "")
+    return 200, {
+        "kind": "playlist",
+        "title": j.get("title", ""),
+        "owner": owner,
+        "cover": cover((j.get("cover") or {}).get("uri") or j.get("ogImage")),
+        "tracks": tracks,
+        "total": j.get("trackCount"),
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "msc-transcriber/1.0"
 
@@ -297,6 +378,12 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 {"ok": True, "model": STATE["model"], "device": STATE["device"], "ready": STATE["ready"], "error": STATE["error"]},
             )
+        if self.path.startswith("/ym?") or self.path.startswith("/ym/?"):
+            from urllib.parse import urlparse, parse_qs
+
+            link = (parse_qs(urlparse(self.path).query).get("url") or [""])[0]
+            code, body = ym_fetch(link)
+            return self.send_json(code, body)
         m = re.fullmatch(r"/jobs/([0-9a-f]{32})/?", self.path)
         if m:
             with JOBS_LOCK:

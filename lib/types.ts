@@ -139,7 +139,12 @@ export interface Playlist {
   trackIds: string[];
   createdAt: number;
   /** Треки из импортированного списка, которых нет в библиотеке */
-  missing?: { title: string; artist: string }[];
+  missing?: { title: string; artist: string; duration?: number }[];
+  /** Импорт из ЯМ: обложка (ссылка), чей плейлист/альбом, откуда взят, альбом или плейлист */
+  cover?: string;
+  owner?: string;
+  source?: string;
+  kind?: "album" | "playlist";
 }
 
 export interface StylePreset {

@@ -1,4 +1,7 @@
 "use client";
+import Link from "next/link";
+import { albumHref } from "@/lib/albums";
+import { splitArtists } from "@/lib/artists";
 import { ArtistLinks } from "./ArtistLinks";
 import { memo, useState } from "react";
 import type { Track } from "@/lib/types";
@@ -113,7 +116,13 @@ const Row = memo(function Row({
         <div className={`${s.title} ellipsis`}>{track.title}</div>
         <ArtistLinks artist={track.artist} className={`${s.artist} ellipsis`} />
       </div>
-      <div className={`${s.album} ellipsis`}>{track.album}</div>
+      <div className={`${s.album} ellipsis`}>
+        {track.album && (
+          <Link href={albumHref(track.album, splitArtists(track.artist)[0])} onClick={(e) => e.stopPropagation()} className="link-quiet">
+            {track.album}
+          </Link>
+        )}
+      </div>
       <div className={s.badges}>
         {track.hasLyrics && <span title="Есть текст"><Icon name="lyrics-t" size={14} /></span>}
         {track.background && <span title="Есть фон"><Icon name="image" size={14} /></span>}

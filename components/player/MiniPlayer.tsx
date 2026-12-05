@@ -1,5 +1,6 @@
 "use client";
 import { ArtistLinks } from "../track/ArtistLinks";
+import { TrackTitle } from "../track/TrackTitle";
 import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
 import { useUI } from "@/store/ui";
@@ -32,7 +33,11 @@ export function MiniPlayer() {
       <div className={s.miniLeft} onClick={openFull} role="button" title="Развернуть">
         <Cover track={track} size={48} radius={8} />
         <div className={s.miniMeta}>
-          <div className={`${s.miniTitle} ellipsis`}>{track?.title ?? "Ничего не играет"}</div>
+          {track ? (
+            <TrackTitle track={track} className={`${s.miniTitle} ellipsis`} />
+          ) : (
+            <div className={`${s.miniTitle} ellipsis`}>Ничего не играет</div>
+          )}
           {track ? (
             <ArtistLinks artist={track.artist} className={`${s.miniArtist} ellipsis`} />
           ) : (
