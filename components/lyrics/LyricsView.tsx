@@ -364,7 +364,8 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
             style={lineStyle}
             onClick={seekable ? () => jumpTo(line.time + offset + 0.01, i) : undefined}
           >
-            <div className={s.inner} ref={isActive ? pulseEl : undefined}>
+            {/* проигрыш и финал — без стиля строк (контур, тень, пульс): это интерфейс, а не текст песни */}
+            <div className={`${s.inner} ${empty ? s.plain : ""}`} ref={isActive && !empty ? pulseEl : undefined}>
               {empty ? (
                 // проигрыш — полоски в такт, после последней строки — финал
                 isActive && !leaving && i > firstTextIdx ? (
