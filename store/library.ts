@@ -60,6 +60,12 @@ interface LibState {
   organizeLoose(): Promise<void>;
   /** «Нет» — больше не спрашивать про эти же файлы. */
   dismissLoose(): void;
+  /** После раскладки в папке остались файлы-повторы уже добавленных треков. */
+  leftovers: { names: string[]; files: LooseFile[] } | null;
+  /** Удалить файлы-повторы с диска. */
+  removeLeftovers(): Promise<void>;
+  /** Оставить их в папке и больше не предлагать разложить. */
+  keepLeftovers(): Promise<void>;
 
   /** Облако: вошёл владелец — можно менять и удалять. */
   isAdmin: boolean;
@@ -284,6 +290,7 @@ export const useLibrary = create<LibState>((set, get) => {
     progress: null,
     importing: null,
     loose: null,
+    leftovers: null,
     isAdmin: false,
     canEdit: () => !guest(),
 
@@ -296,7 +303,34 @@ export const useLibrary = create<LibState>((set, get) => {
         loose.items.map(({ file, path }) => ({ file, path })),
         { sources },
       );
+      if (!get().leftovers) checkLoose();
+    },
+
+    async removeLeftovers() {
+      const left = get().leftovers;
+      const root = get().root;
+      if (!left || !root) return set({ leftovers: null });
+      set({ leftovers: null });
+      const dirs = new Set<FileSystemDirectoryHandle>();
+      let n = 0;
+      for (const src of left.files) {
+        try {
+          await removeEntry(src.dir, src.name);
+          dirs.add(src.dir);
+          n++;
+        } catch (e) {
+          console.warn("Не удалил повтор", src.path, e);
+        }
+      }
+      await removeEmptyDirs(root, dirs);
+      toast(`Повторы удалены из папки: ${left.names.length}${n < left.files.length ? " (часть файлов не удалилась)" : ""}`);
       checkLoose();
+    },
+
+    async keepLeftovers() {
+      set({ leftovers: null });
+      await checkLoose();
+      if (get().loose) get().dismissLoose();
     },
 
     dismissLoose() {
@@ -417,6 +451,7 @@ export const useLibrary = create<LibState>((set, get) => {
       const added: string[] = [];
       const moved: (typeof groups)[number][] = [];
       let skipped = 0;
+      const dupGroups: (typeof groups)[number][] = [];
       let tooBig = 0;
       set({ importing: { done: 0, total: groups.length } });
       for (const g of groups) {
@@ -428,7 +463,10 @@ export const useLibrary = create<LibState>((set, get) => {
             tooBig++;
             t = null;
           } else t = await importToCloud(g, isDuplicate);
-          if (t === "duplicate") skipped++;
+          if (t === "duplicate") {
+            skipped++;
+            dupGroups.push(g);
+          }
           else if (t) {
             added.push(t.id);
             moved.push(g);
@@ -475,12 +513,23 @@ export const useLibrary = create<LibState>((set, get) => {
           }
         }
         await removeEmptyDirs(root, dirs);
+        // Повторы уже добавленных треков остались в папке — спросим, удалить ли их.
+        const srcMap = opts.sources;
+        const files: LooseFile[] = [];
+        const names: string[] = [];
+        for (const g of dupGroups) {
+          const own = [g.audio, g.cover, g.lyrics, g.background, g.meta].map((f) => f && srcMap.get(f)).filter((x): x is LooseFile => !!x);
+          if (!own.length) continue;
+          files.push(...own);
+          names.push(srcMap.get(g.audio)?.path ?? g.audio.name);
+        }
+        if (files.length) set({ leftovers: { names, files } });
       }
       importAbort = null;
       set({ importing: null });
       toast(
         (opts?.sources ? `Разложено треков: ${added.length}` : `Добавлено треков: ${added.length}`) +
-          (skipped ? ` · уже были: ${skipped}` : "") +
+          (skipped ? ` · повторы пропущены: ${skipped}` : "") +
           (tooBig ? ` · больше 50 МБ, не загружены: ${tooBig}` : ""),
       );
     },

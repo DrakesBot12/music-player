@@ -9,6 +9,7 @@ import { listEntries } from "@/lib/storage/fs";
 import { toast, useUI } from "@/store/ui";
 import { Field, Slider, Switch, Section } from "@/components/panels/controls";
 import { Icon } from "@/components/ui/Icon";
+import { DuplicatesButton } from "@/components/track/DuplicatesButton";
 import s from "./settings.module.css";
 import { nTracks } from "@/lib/plural";
 
@@ -149,6 +150,7 @@ export default function SettingsPage() {
         >
           <Icon name="folder" size={16} /> Другая библиотека
         </button>
+        <DuplicatesButton />
       </div>
       <p className="muted" style={{ fontSize: 12, lineHeight: 1.6, display: kind === "cloud" ? "none" : undefined }}>
         Чтобы перенести музыку на телефон: скачайте zip здесь, откройте приложение на телефоне и перетащите/выберите этот zip в «Треки → Добавить

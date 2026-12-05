@@ -285,3 +285,76 @@
     font-size: 11px;
   }
 }
+
+/* ── версия и «Что нового?» ── */
+.versionDock {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: 20;
+}
+.version {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--bg-2) 70%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.version:hover {
+  color: var(--text);
+  background: var(--bg-2);
+}
+.versionDot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.releases {
+  max-height: 62vh;
+  overflow-y: auto;
+  margin: -4px -6px 0 0;
+  padding-right: 6px;
+}
+.release + .release {
+  border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.releaseHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.releaseHead span {
+  font-size: 13px;
+}
+.releaseIntro {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.releaseList {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.releaseList li + li {
+  margin-top: 4px;
+}

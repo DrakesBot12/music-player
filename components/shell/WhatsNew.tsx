@@ -1,0 +1,53 @@
+"use client";
+import { useState } from "react";
+import { APP_VERSION, CHANGELOG, formatReleaseDate } from "@/lib/changelog";
+import { Modal } from "../ui/Modal";
+import s from "./shell.module.css";
+
+const SEEN_KEY = "lira:seen-version";
+
+/** Значок версии в углу (как в ЯМ). Клик — «Что нового?». Точка — пока новую версию не открывали. */
+export function VersionBadge() {
+  const [open, setOpen] = useState(false);
+  // рисуется только в браузере (после открытия библиотеки), так что localStorage уже доступен
+  const [fresh, setFresh] = useState(() => typeof window !== "undefined" && localStorage.getItem(SEEN_KEY) !== APP_VERSION);
+
+  const show = () => {
+    setOpen(true);
+    setFresh(false);
+    localStorage.setItem(SEEN_KEY, APP_VERSION);
+  };
+
+  return (
+    <div className={s.versionDock}>
+      <button className={s.version} onClick={show} title="Что нового?">
+        {APP_VERSION}
+        {fresh && <span className={s.versionDot} aria-label="новая версия" />}
+      </button>
+      {open && <WhatsNewModal onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+export function WhatsNewModal({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Что нового?" onClose={onClose}>
+      <div className={s.releases}>
+        {CHANGELOG.map((r) => (
+          <section key={r.version} className={s.release}>
+            <div className={s.releaseHead}>
+              <b>{r.version}</b>
+              <span className="muted">{formatReleaseDate(r.date)}</span>
+            </div>
+            {r.intro && <p className={s.releaseIntro}>{r.intro}</p>}
+            <ul className={s.releaseList}>
+              {r.changes.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </Modal>
+  );
+}
