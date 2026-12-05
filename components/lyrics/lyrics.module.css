@@ -201,7 +201,8 @@
   padding: 10px 12px 10px 10px;
   border: 0;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.12);
+  /* подложка и кольцо — от цвета текста: на светлом фоне тёмные, на тёмном светлые */
+  background: color-mix(in srgb, currentColor 10%, transparent);
   backdrop-filter: blur(14px);
   color: inherit;
   font: inherit;
@@ -212,7 +213,7 @@
   animation: outroIn 0.9s 0.5s var(--ease-out, ease-out) both;
 }
 .upNext:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, currentColor 17%, transparent);
   transform: translateY(-2px);
 }
 .upNextText {
@@ -253,10 +254,10 @@
   stroke-width: 3;
 }
 .ringBg {
-  stroke: rgba(255, 255, 255, 0.18);
+  stroke: color-mix(in srgb, currentColor 20%, transparent);
 }
 .ringFg {
-  stroke: #fff;
+  stroke: currentColor;
   stroke-linecap: round;
   stroke-dasharray: 94.25;
   transition: stroke-dashoffset 0.3s linear;
@@ -279,6 +280,12 @@
   line-height: 1;
   text-shadow: 0 0 0.5em currentColor;
   filter: saturate(1.4) brightness(1.25);
+}
+/* светлый фон: ноты темнее и насыщеннее, без «свечения» — иначе бледные */
+.outroLight .burst,
+.outroLight .float {
+  text-shadow: none;
+  filter: saturate(1.6) brightness(0.8);
 }
 .burst {
   opacity: 0;

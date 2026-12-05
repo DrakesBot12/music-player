@@ -95,6 +95,16 @@ export function Outro() {
   // полный круг отсчёта — сколько оставалось, когда финал появился
   const [total] = useState(() => Math.max(1, left));
   const color = (i: number) => palette[i % palette.length];
+  const ref = useRef<HTMLDivElement>(null);
+
+  // текст тёмный — значит, фон светлый: ноты и подложку делаем под светлый фон
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const m = getComputedStyle(el).color.match(/[\d.]+/g);
+    const [r, g, b] = (m ?? ["255", "255", "255"]).map(Number);
+    el.classList.toggle(s.outroLight, 0.299 * r + 0.587 * g + 0.114 * b < 128);
+  });
 
   // очередь кончилась — плеер всё равно включит случайный трек; выбираем его сейчас, чтобы показать
   useEffect(() => {
@@ -102,7 +112,7 @@ export function Outro() {
   }, [nextId]);
 
   return (
-    <div className={s.outro} onClick={(e) => e.stopPropagation()}>
+    <div ref={ref} className={s.outro} onClick={(e) => e.stopPropagation()}>
       <div className={s.confetti} aria-hidden>
         {BURST.map((p, i) => (
           <span

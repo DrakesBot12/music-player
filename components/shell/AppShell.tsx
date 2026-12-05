@@ -10,7 +10,8 @@ import { FullscreenPlayer } from "../player/FullscreenPlayer";
 import { QueuePanel } from "../player/QueuePanel";
 import { Toasts } from "./Toasts";
 import { DropZone } from "./DropZone";
-import { LoosePrompt } from "./LoosePrompt";
+import { LeftoversPrompt, LoosePrompt } from "./LoosePrompt";
+import { VersionBadge } from "./WhatsNew";
 import { Hotkeys } from "./Hotkeys";
 import { LibraryGate } from "./LibraryGate";
 import s from "./shell.module.css";
@@ -56,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className={s.app} data-fullscreen={fullscreen || undefined}>
       <Sidebar />
       <main className={s.main} id="main-scroll">
+        <VersionBadge />
         {children}
       </main>
       <MiniPlayer />
@@ -63,6 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <FullscreenPlayer />
       <DropZone />
       <LoosePrompt />
+      <LeftoversPrompt />
       <Hotkeys />
       <Toasts />
     </div>
