@@ -233,15 +233,18 @@ export function FullscreenPlayer() {
                     </button>
                   </div>
                 </div>
-                <Swap id={track.id} dir={dir} variant="rise" ms={380}>
-                  <div className={s.meta}>
-                    <div className={`${s.title} ellipsis`}>{track.title}</div>
-                    <ArtistLinks artist={track.artist} className={`${s.artist} ellipsis`} />
+                {/* название и полоска висят под обложкой — по центру экрана стоит сама обложка */}
+                <div className={s.below}>
+                  <Swap id={track.id} dir={dir} variant="rise" ms={380}>
+                    <div className={s.meta}>
+                      <div className={`${s.title} ellipsis`}>{track.title}</div>
+                      <ArtistLinks artist={track.artist} className={`${s.artist} ellipsis`} />
+                    </div>
+                  </Swap>
+                  <div className={s.progressWrap}>
+                    <ProgressBar timesOnHover={splitLayout && !isMobile} collapse={bratOn && splitLayout && !isMobile} />
                   </div>
-                </Swap>
-                <div className={s.progressWrap}>
-                  <ProgressBar timesOnHover={splitLayout && !isMobile} collapse={bratOn && splitLayout && !isMobile} />
-                </div>
+                  </div>
                 {isMobile && (
                   <>
                     <div className={s.mobileControls}>
@@ -301,7 +304,7 @@ export function FullscreenPlayer() {
                       overrides={track.overrides}
                       wordMode={wordMode}
                       offset={offset}
-                      anchor={wallpaper ? 0.5 : 0.42}
+                      anchor={0.5}
                     />
                   ) : null}
                 </Swap>
