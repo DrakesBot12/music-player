@@ -21,12 +21,24 @@ interface Props {
   leftInset?: number;
   /** Показать конкретный текст (предпросмотр в редакторе) */
   previewText?: string;
-  /** Цвета живого фона (пятна) — для тем со свечением, как у «Неона» в классическом виде */
+  /** Цвета живого фона (пятна) — цвета обложки */
   blobs?: string[];
+  /** Цвет обложки — для фона «Обложка» */
+  coverColor?: string;
+  /** Под текстом лежит фон трека (картинка/видео) — сцену делаем прозрачной */
+  media?: boolean;
   className?: string;
 }
 
-export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previewText, blobs, className }: Props) {
+/** Яркость цвета 0–1 (для выбора чёрного/белого текста). */
+function lum(hex: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return 0.5;
+  const n = parseInt(m[1], 16);
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+
+export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previewText, blobs, coverColor, media, className }: Props) {
   const opts = style.brat;
   const theme = BRAT_THEMES[opts.theme] ?? BRAT_THEMES.green;
   const box = useRef<HTMLDivElement>(null);
@@ -81,7 +93,8 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
   const rawText =
     previewText ??
     (lyrics && idx >= 0 ? lyrics.lines[idx].text.trim() || "…" : idleText);
-  const text = theme.upper ? rawText.toLocaleUpperCase() : rawText.toLocaleLowerCase();
+  const upper = opts.textCase === "upper" || ((opts.textCase ?? "theme") === "theme" && !!theme.upper);
+  const text = upper ? rawText.toLocaleUpperCase() : rawText.toLocaleLowerCase();
   const family = opts.fontFamily || theme.font;
 
   const padX = size.w * 0.06;
@@ -109,11 +122,19 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
   );
 
   const [bg, fg] = theme.cycle ? theme.cycle[cycle % theme.cycle.length] : [theme.bg, theme.color];
-  const color = opts.color || fg;
-  const background = opts.bg || bg;
+  const bgMode = opts.bgMode ?? (opts.bg ? "color" : "theme");
+  const onMedia = bgMode === "media" && !!media;
+  const background =
+    bgMode === "cover" && coverColor ? coverColor : bgMode === "color" && opts.bg ? opts.bg : onMedia ? "transparent" : bg;
+  // на обложке и фоне трека цвет темы может слиться — подбираем чёрный/белый, если свой не задан
+  const color =
+    opts.color || (onMedia ? "#fff" : bgMode === "cover" && coverColor ? (lum(coverColor) > 0.55 ? "#000" : "#fff") : fg);
+  const live = (opts.live ?? (!!theme.glow && style.visualizer)) && !!blobs?.length;
+  const darkBg = onMedia || lum(background) < 0.45;
   const blur = opts.blur * ((layout?.size ?? 100) / 100);
 
   const stageStyle = { background } as CSSProperties;
+  const mediaShadow = onMedia ? "0 2px 18px rgba(0,0,0,0.45)" : undefined;
   const blockStyle = {
     left: `calc(${leftInset * 100}% + ${padX}px)`,
     width: areaW,
@@ -123,9 +144,9 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
 
   return (
     <div ref={box} className={`${s.stage} ${className ?? ""}`} style={stageStyle}>
-      {theme.glow && blobs?.length && style.visualizer ? (
-        <div className={s.viz}>
-          <Visualizer colors={blobs} intensity={0.8} />
+      {live ? (
+        <div className={`${s.viz} ${darkBg ? "" : s.vizSoft}`}>
+          <Visualizer colors={blobs!} intensity={0.8} />
         </div>
       ) : null}
       <div className={s.block} style={blockStyle}>
@@ -142,6 +163,7 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
                 transform: `scaleX(${opts.stretch * (theme.mirror ? -1 : 1)})`,
                 width: areaW / opts.stretch,
                 lineHeight: layout.lineHeight,
+                textShadow: mediaShadow,
               }}
             >
               {layout.rows.map((row, r) => (

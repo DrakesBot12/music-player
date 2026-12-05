@@ -115,9 +115,9 @@ export function StyleEditor({ track }: { track: Track }) {
       </div>
 
       {mode === "basic" ? (
-        <Basic track={track} eff={eff} layer={layer} patch={patch} applyPreset={applyPreset} savePreset={savePreset} />
+        <Basic track={track} eff={eff} layer={layer} patch={patch} patchBrat={patchBrat} applyPreset={applyPreset} savePreset={savePreset} />
       ) : (
-        <Advanced track={track} eff={eff} patchBrat={patchBrat} patch={patch} scope={scope} />
+        <Advanced track={track} eff={eff} patch={patch} scope={scope} />
       )}
 
       <Section>Файл стиля</Section>
@@ -150,6 +150,7 @@ function Basic({
   eff,
   layer,
   patch,
+  patchBrat,
   applyPreset,
   savePreset,
 }: {
@@ -157,6 +158,7 @@ function Basic({
   eff: ReturnType<typeof resolveStyle>;
   layer: LyricStyle;
   patch: (p: Partial<LyricStyle>) => void;
+  patchBrat: (p: Partial<BratOptions>) => void;
   applyPreset: (s: LyricStyle) => void;
   savePreset: () => void;
 }) {
@@ -303,11 +305,7 @@ function Basic({
         </Modal>
       )}
 
-      {brat && (
-        <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
-          Растяжение, размытие, свои цвета и шрифт brat — в разделе «Расширенный».
-        </div>
-      )}
+      {brat && <BratSettings track={track} eff={eff} patch={patch} patchBrat={patchBrat} />}
 
       {!brat && (
         <>
@@ -419,18 +417,100 @@ function Basic({
   );
 }
 
+// ── brat: те же разделы, что у классического ─────────────────────
+
+function BratSettings({
+  track,
+  eff,
+  patch,
+  patchBrat,
+}: {
+  track: Track;
+  eff: ReturnType<typeof resolveStyle>;
+  patch: (p: Partial<LyricStyle>) => void;
+  patchBrat: (p: Partial<BratOptions>) => void;
+}) {
+  const o = eff.brat;
+  const th = BRAT_THEMES[o.theme] ?? BRAT_THEMES.green;
+  const bgMode = o.bgMode ?? (o.bg ? "color" : "theme");
+  const bgOptions: [NonNullable<BratOptions["bgMode"]>, string][] = [
+    ["theme", "Тема"],
+    ["cover", "Обложка"],
+    ["color", "Свой цвет"],
+  ];
+  if (track.background) bgOptions.push(["media", "Фон трека"]);
+
+  return (
+    <>
+      <Section>Шрифт</Section>
+      <FontPicker value={o.fontFamily ?? ""} onChange={(fontFamily) => patchBrat({ fontFamily })} weight={th.weight} italic={false} />
+      {o.fontFamily && (
+        <button className="btn small ghost" onClick={() => patchBrat({ fontFamily: undefined })}>
+          Шрифт темы
+        </button>
+      )}
+      <Field label="Регистр">
+        <Seg
+          value={o.textCase ?? "theme"}
+          onChange={(textCase) => patchBrat({ textCase })}
+          options={[
+            ["theme", "Как в теме"],
+            ["upper", "АА"],
+            ["lower", "аа"],
+          ]}
+        />
+      </Field>
+      <Field label="Растяжение">
+        <Slider value={o.stretch} min={0.6} max={1.6} step={0.01} onChange={(stretch) => patchBrat({ stretch })} format={(v) => `×${v.toFixed(2)}`} />
+      </Field>
+      <Field label="Размытие">
+        <Slider value={o.blur} min={0} max={5} step={0.1} onChange={(blur) => patchBrat({ blur })} format={(v) => `${v}`} />
+      </Field>
+
+      <Section>Цвет текста</Section>
+      <Field label="Цвет" hint="Пусто — цвет темы; на обложке и фоне трека подбирается чёрный или белый">
+        <Color value={o.color ?? th.color} onChange={(color) => patchBrat({ color })} />
+        {o.color && (
+          <button className="btn small ghost" onClick={() => patchBrat({ color: undefined })}>
+            Авто
+          </button>
+        )}
+      </Field>
+
+      <Section>Движение</Section>
+      <Field label="Пульс в бит" hint="Текст чуть подпрыгивает на долях">
+        <Switch value={eff.beatPulse} onChange={(beatPulse) => patch({ beatPulse })} />
+      </Field>
+
+      <Section>Фон</Section>
+      <Field label="Фон экрана">
+        <Seg value={bgMode} onChange={(m) => patchBrat({ bgMode: m, bg: m === "color" ? (o.bg ?? th.bg) : o.bg })} options={bgOptions} />
+      </Field>
+      {bgMode === "color" && (
+        <Field label="Цвет фона">
+          <Color value={o.bg ?? th.bg} onChange={(bg) => patchBrat({ bg })} />
+        </Field>
+      )}
+      {bgMode === "media" && !track.background && (
+        <div className="muted" style={{ fontSize: 12 }}>У трека нет своего фона — добавьте его в «Текст → Фон трека».</div>
+      )}
+      <Field label="Живой фон" hint="Цветные пятна из цветов обложки, которые дышат под музыку">
+        <Switch value={o.live ?? (!!th.glow && eff.visualizer)} onChange={(live) => patchBrat({ live })} />
+      </Field>
+    </>
+  );
+}
+
 // ── расширенный режим ─────────────────────────────────────────────
 
 function Advanced({
   track,
   eff,
-  patchBrat,
   patch,
   scope,
 }: {
   track: Track;
   eff: ReturnType<typeof resolveStyle>;
-  patchBrat: (p: Partial<BratOptions>) => void;
   patch: (p: Partial<LyricStyle>) => void;
   scope: Scope;
 }) {
@@ -488,34 +568,6 @@ function Advanced({
           <Color value={eff.strokeColor} onChange={(strokeColor) => patch({ strokeColor })} />
         </Field>
       )}
-
-      <Section>brat</Section>
-      {eff.display !== "brat" && (
-        <div className="muted" style={{ fontSize: 12 }}>
-          Включается в «Обычном» → «Вид: brat». Настройки ниже применятся, когда brat включён.
-        </div>
-      )}
-      <Field label="Растяжение">
-        <Slider value={eff.brat.stretch} min={0.6} max={1.6} step={0.01} onChange={(stretch) => patchBrat({ stretch })} format={(v) => `×${v.toFixed(2)}`} />
-      </Field>
-      <Field label="Размытие">
-        <Slider value={eff.brat.blur} min={0} max={5} step={0.1} onChange={(blur) => patchBrat({ blur })} format={(v) => `${v}`} />
-      </Field>
-      <Field label="Свой фон">
-        <Color value={eff.brat.bg ?? BRAT_THEMES[eff.brat.theme].bg} onChange={(bg) => patchBrat({ bg })} />
-      </Field>
-      <Field label="Свой цвет текста">
-        <Color value={eff.brat.color ?? BRAT_THEMES[eff.brat.theme].color} onChange={(color) => patchBrat({ color })} />
-      </Field>
-      {(eff.brat.bg || eff.brat.color || eff.brat.fontFamily) && (
-        <button className="btn small ghost" onClick={() => patchBrat({ bg: undefined, color: undefined, fontFamily: undefined })}>
-          Вернуть цвета и шрифт темы
-        </button>
-      )}
-      <div style={{ marginTop: 8 }}>
-        <span className="label">Шрифт brat</span>
-        <FontPicker value={eff.brat.fontFamily ?? ""} onChange={(fontFamily) => patchBrat({ fontFamily })} weight={400} italic={false} compact />
-      </div>
 
       <Section>Отдельные строки и слова</Section>
       {scope !== "track" && <div className="muted" style={{ fontSize: 12 }}>Стили строк и слов задаются только для конкретного трека.</div>}

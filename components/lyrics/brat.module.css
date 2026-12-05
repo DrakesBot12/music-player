@@ -49,3 +49,8 @@
   mix-blend-mode: screen;
   pointer-events: none;
 }
+/* на светлом фоне «screen» не виден — пятна просто подкрашивают фон */
+.vizSoft {
+  mix-blend-mode: normal;
+  opacity: 0.5;
+}
