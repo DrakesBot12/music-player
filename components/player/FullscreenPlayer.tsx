@@ -233,7 +233,7 @@ export function FullscreenPlayer() {
                     </button>
                   </div>
                 </div>
-                {/* название и полоска висят под обложкой — по центру экрана стоит сама обложка */}
+                {/* название и полоска — под обложкой, по центру экрана весь блок */}
                 <div className={s.below}>
                   <Swap id={track.id} dir={dir} variant="rise" ms={380}>
                     <div className={s.meta}>

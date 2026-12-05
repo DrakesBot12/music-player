@@ -136,3 +136,192 @@
     --mobile-k: 0.78;
   }
 }
+
+/* ── проигрыш: полоски в такт ── */
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.14em;
+  height: 1.1em;
+  padding: 0.2em 0;
+  vertical-align: middle;
+}
+.bars i {
+  width: 0.17em;
+  height: 100%;
+  border-radius: 0.09em;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  transform: scaleY(0.22);
+  box-shadow: 0 0 0.3em color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* ── финал: ноты, титры и «Дальше» ── */
+.outro {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1em;
+  font-size: 0.34em;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  font-style: normal;
+  line-height: 1.25;
+  cursor: default;
+  color: inherit;
+  animation: outroIn 0.9s var(--ease-out, ease-out) both;
+}
+@keyframes outroIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.8em) scale(0.96);
+  }
+}
+.credits {
+  text-align: center;
+}
+.creditsTitle {
+  font-size: 2.1em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.creditsArtist {
+  margin-top: 0.25em;
+  font-size: 1.15em;
+  opacity: 0.7;
+}
+.upNext {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, 80vw);
+  padding: 10px 12px 10px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+  animation: outroIn 0.9s 0.5s var(--ease-out, ease-out) both;
+}
+.upNext:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+}
+.upNextText {
+  display: grid;
+  min-width: 0;
+}
+.upNextLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+}
+.upNextTitle {
+  font-weight: 700;
+}
+.upNextArtist {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+.ring {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.ringBg {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+.ringFg {
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 94.25;
+  transition: stroke-dashoffset 0.3s linear;
+}
+
+.confetti {
+  position: absolute;
+  left: 50%;
+  top: 35%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.burst,
+.float {
+  position: absolute;
+  left: 0;
+  top: 0;
+  line-height: 1;
+  text-shadow: 0 0 0.5em currentColor;
+  filter: saturate(1.4) brightness(1.25);
+}
+.burst {
+  opacity: 0;
+  animation: burst 3.2s cubic-bezier(0.15, 0.7, 0.3, 1) both;
+}
+@keyframes burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(calc(var(--rot) * 0.5));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx) * 1.15), calc(-50% + var(--dy) + 240px)) scale(0.8) rotate(var(--rot));
+  }
+}
+.float {
+  top: 260px;
+  opacity: 0;
+  animation: floatUp 6s ease-in-out infinite;
+}
+@keyframes floatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) rotate(-10deg);
+  }
+  20%,
+  70% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -520px) rotate(14deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .burst,
+  .float {
+    display: none;
+  }
+}
