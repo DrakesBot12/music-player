@@ -45,7 +45,7 @@ export const useLyrics = create<LyricsState>((set, get) => ({
       raw = await autoFindLyrics(t.title, t.artist, t.duration);
       if (my !== token) return;
       lib.updateTrack(id, { lyricsAutoSearched: true }).catch(() => {});
-      if (raw) await lib.writeLyrics(id, raw);
+      if (raw) await lib.writeLyrics(id, raw, { quiet: true }).catch(() => {});
     }
     if (!raw) {
       // Текст без таймингов из папки трека — его можно расставить в «Синхронизации».

@@ -5,10 +5,14 @@
 
 import { get, set, del } from "idb-keyval";
 
-export type StorageKind = "disk" | "browser";
+export type StorageKind = "disk" | "browser" | "cloud";
 
 const ROOT_KEY = "msc:root";
 const KIND_KEY = "msc:root-kind";
+
+/** Какую библиотеку открывали в прошлый раз (null — ещё не выбирали). */
+export const getSavedKind = () => get<StorageKind>(KIND_KEY).then((k) => k ?? null);
+export const saveCloudKind = () => set(KIND_KEY, "cloud");
 
 export const supportsDiskFolders = () =>
   typeof window !== "undefined" && "showDirectoryPicker" in window;
@@ -22,7 +26,7 @@ export async function getSavedRoot(): Promise<{
   permission: PermissionState;
 } | null> {
   const kind = (await get<StorageKind>(KIND_KEY)) ?? null;
-  if (!kind) return null;
+  if (!kind || kind === "cloud") return null;
   if (kind === "browser") {
     const handle = await navigator.storage.getDirectory();
     const lib = await handle.getDirectoryHandle("library", { create: true });

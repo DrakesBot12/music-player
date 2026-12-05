@@ -6,6 +6,7 @@ import { usePlayer } from "@/store/player";
 import { useUI } from "@/store/ui";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
+import { RequestDeleteModal } from "./RequestDeleteModal";
 
 /** Меню «…» трека — как в ЯМ: нравится, следующим, в очередь, в плейлист и т. д. */
 export function TrackMenu({
@@ -22,6 +23,9 @@ export function TrackMenu({
   const liked = useLibrary((s) => s.data.liked.includes(track.id));
   const playlists = useLibrary((s) => s.data.playlists);
   const [info, setInfo] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  const cloudLib = useLibrary((s) => s.kind === "cloud");
+  const canEdit = useLibrary((s) => s.kind !== "cloud" || s.isAdmin);
   const openingInfo = useRef(false);
   const lib = useLibrary.getState();
   const P = usePlayer.getState();
@@ -40,28 +44,32 @@ export function TrackMenu({
     },
     { label: "Играть следующим", icon: "next", onClick: () => P.playNext(track.id) },
     { label: "Добавить в конец очереди", icon: "queue", onClick: () => P.enqueue(track.id) },
-    {
-      label: "Добавить в плейлист",
-      icon: "plus",
-      submenu: [
+    ...(canEdit
+      ? [
         {
-          label: "Новый плейлист",
+          label: "Добавить в плейлист",
           icon: "plus",
-          onClick: () => {
-            const p = lib.createPlaylist(track.title, [track.id]);
-            useUI.getState().toast(`Создан плейлист «${p.name}»`);
-          },
+          submenu: [
+            {
+              label: "Новый плейлист",
+              icon: "plus",
+              onClick: () => {
+                const p = lib.createPlaylist(track.title, [track.id]);
+                useUI.getState().toast(`Создан плейлист «${p.name}»`);
+              },
+            },
+            ...playlists.map((p) => ({
+              label: p.name,
+              icon: "list",
+              onClick: () => {
+                lib.addToPlaylist(p.id, [track.id]);
+                useUI.getState().toast(`Добавлено в «${p.name}»`);
+              },
+            })),
+          ],
         },
-        ...playlists.map((p) => ({
-          label: p.name,
-          icon: "list",
-          onClick: () => {
-            lib.addToPlaylist(p.id, [track.id]);
-            useUI.getState().toast(`Добавлено в «${p.name}»`);
-          },
-        })),
-      ],
-    },
+        ]
+      : []),
     ...(playlistId
       ? [
           {
@@ -84,16 +92,28 @@ export function TrackMenu({
         setInfo(true);
       },
     },
-    {
-      label: "Удалить из библиотеки",
-      icon: "trash",
-      danger: true,
-      onClick: () => {
-        if (confirm(`Удалить «${track.title}» вместе с папкой трека? Это нельзя отменить.`)) lib.deleteTrack(track.id);
-      },
-    },
+    canEdit
+      ? {
+          label: "Удалить из библиотеки",
+          icon: "trash",
+          danger: true,
+          onClick: () => {
+            const what = cloudLib ? "из общей библиотеки (у всех)" : "вместе с папкой трека";
+            if (confirm(`Удалить «${track.title}» ${what}? Это нельзя отменить.`)) lib.deleteTrack(track.id);
+          },
+        }
+      : {
+          label: "Попросить удалить",
+          icon: "trash",
+          danger: true,
+          onClick: () => {
+            openingInfo.current = true;
+            setAskDelete(true);
+          },
+        },
   ];
 
+  if (askDelete) return <RequestDeleteModal track={track} onClose={onClose} />;
   if (info) return <TrackInfoModal track={track} onClose={onClose} />;
   return (
     <Menu

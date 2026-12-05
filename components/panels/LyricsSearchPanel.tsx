@@ -5,7 +5,7 @@ import { searchLrclib, rankResults, type LrclibResult } from "@/lib/lyrics/lrcli
 import { pingTranscriber, transcribe } from "@/lib/transcribe";
 import { decodeText } from "@/lib/library";
 import { useLyrics } from "@/store/lyrics";
-import { useLibrary } from "@/store/library";
+import { getAudioFile, useLibrary } from "@/store/library";
 import { useUI, toast } from "@/store/ui";
 import { formatDur } from "../hooks";
 import { Icon } from "../ui/Icon";
@@ -182,11 +182,12 @@ function Transcribe({ track }: { track: Track }) {
   }, [base]);
 
   const run = async () => {
-    const root = useLibrary.getState().root;
-    if (!root) return;
-    const dir = await root.getDirectoryHandle(track.id);
-    const file = await (await dir.getFileHandle(track.audioFile)).getFile();
     setProgress(0);
+    const file = await getAudioFile(track).catch(() => null);
+    if (!file) {
+      setProgress(null);
+      return toast("Не удалось прочитать аудио");
+    }
     try {
       const lrc = await transcribe(base, file, { language: lang || undefined, words }, (p) => setProgress(p));
       await save(track.id, lrc);

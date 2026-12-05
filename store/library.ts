@@ -19,7 +19,11 @@ import {
   tryGetFile,
   extOf,
   listEntries,
+  getSavedKind,
+  saveCloudKind,
 } from "@/lib/storage/fs";
+import { MemDir } from "@/lib/storage/mem";
+import * as cloud from "@/lib/cloud";
 import {
   LIBRARY_JSON,
   TRACK_JSON,
@@ -30,6 +34,7 @@ import {
   importGroup,
   findLooseFiles,
   type LooseFile,
+  type ImportGroup,
 } from "@/lib/library";
 import { toast } from "./ui";
 
@@ -55,10 +60,15 @@ interface LibState {
   /** «Нет» — больше не спрашивать про эти же файлы. */
   dismissLoose(): void;
 
+  /** Облако: вошёл владелец — можно менять и удалять. */
+  isAdmin: boolean;
+  /** Облако: можно ли менять общую библиотеку (локальные библиотеки — всегда). */
+  canEdit(): boolean;
   init(): Promise<void>;
   grant(): Promise<void>;
   chooseDisk(): Promise<void>;
   chooseBrowser(): Promise<void>;
+  chooseCloud(): Promise<void>;
   switchLibrary(): Promise<void>;
   rescan(): Promise<void>;
   importFiles(files: { file: File; path: string }[], opts?: { sources?: Map<File, LooseFile> }): Promise<void>;
@@ -71,7 +81,8 @@ interface LibState {
   readLyrics(id: string): Promise<string | null>;
   /** Текст без таймингов (lyrics.txt), если он есть. */
   readPlainLyrics(id: string): Promise<string | null>;
-  writeLyrics(id: string, text: string | null): Promise<void>;
+  /** quiet — не ругаться, если менять нельзя (автопоиск текста у гостя). */
+  writeLyrics(id: string, text: string | null, opts?: { quiet?: boolean }): Promise<void>;
   setCover(id: string, blob: Blob): Promise<void>;
   setBackgroundFile(id: string, file: File): Promise<void>;
   setBackground(id: string, spec: BackgroundSpec | null): Promise<void>;
@@ -87,9 +98,11 @@ const fac = typeof window !== "undefined" ? new FastAverageColor() : null;
 
 function revokeTrackUrls(id: string) {
   for (const m of [coverUrls, thumbUrls, bgUrls]) {
-    const u = m.get(id);
-    if (u) URL.revokeObjectURL(u);
-    m.delete(id);
+    for (const [k, u] of m) {
+      if (k !== id && !k.startsWith(`thumb:${id}`)) continue;
+      URL.revokeObjectURL(u);
+      m.delete(k);
+    }
   }
 }
 
@@ -121,6 +134,46 @@ if (typeof window !== "undefined") {
 }
 
 const indexKey = (kind: StorageKind) => `msc:index:${kind}`;
+
+// ── облако: что хранится у каждого слушателя отдельно ─────────────
+/** Лайки, история и настройки воспроизведения — свои у каждого. */
+const CLOUD_LOCAL_KEY = "msc:cloud-local";
+/** Свои мелочи о треках: скрыт ли текст, кэш цветов. */
+const CLOUD_OVERLAY_KEY = "msc:cloud-overlay";
+const OVERLAY_FIELDS = ["color", "palette", "lyricsAutoSearched", "lyricsHidden"] as const;
+type Overlay = Record<string, Partial<Pick<TrackMeta, (typeof OVERLAY_FIELDS)[number]>>>;
+let overlay: Overlay = {};
+/** Тексты, найденные у гостя автопоиском: видны ему до перезагрузки. */
+const guestLyrics = new Map<string, string | null>();
+
+let deniedAt = 0;
+function denied() {
+  if (Date.now() - deniedAt < 4000) return;
+  deniedAt = Date.now();
+  toast("Менять общую библиотеку может только владелец — вход в Настройках");
+}
+
+function localPart(d: LibraryData) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { defaultStyle, ...settings } = d.settings;
+  return { liked: d.liked, history: d.history, settings };
+}
+
+function composeCloudData(shared: Partial<cloud.SharedData> | null, local: Partial<ReturnType<typeof localPart>> | null): LibraryData {
+  const e = emptyLibraryData();
+  return {
+    ...e,
+    playlists: shared?.playlists ?? [],
+    presets: shared?.presets ?? [],
+    artistStyles: shared?.artistStyles ?? {},
+    googleFonts: shared?.googleFonts ?? [],
+    liked: local?.liked ?? [],
+    history: local?.history ?? [],
+    settings: { ...e.settings, ...local?.settings, defaultStyle: shared?.defaultStyle ?? e.settings.defaultStyle },
+  };
+}
+
+const withOverlay = (t: Track): Track => (overlay[t.id] ? { ...t, ...overlay[t.id] } : t);
 
 export const useLibrary = create<LibState>((set, get) => {
   const trackDir = async (id: string) => {
@@ -160,6 +213,50 @@ export const useLibrary = create<LibState>((set, get) => {
     set({ status: "ready" });
   };
 
+  const isCloud = () => get().kind === "cloud";
+  /** Облако и не владелец: менять общее нельзя. */
+  const guest = () => isCloud() && !get().isAdmin;
+
+  let authWired = false;
+  const wireAuth = () => {
+    if (authWired || !cloud.cloudConfigured) return;
+    authWired = true;
+    const client = cloud.sb();
+    client.auth.getSession().then(({ data }) => set({ isAdmin: !!data.session }));
+    client.auth.onAuthStateChange((_e, session) => set({ isAdmin: !!session }));
+  };
+
+  const openCloud = async () => {
+    set({ root: null, kind: "cloud", status: "loading", pendingRoot: null, loose: null });
+    wireAuth();
+    const [cached, local, ov] = await Promise.all([
+      idbGet<Track[]>(indexKey("cloud")),
+      idbGet<Partial<ReturnType<typeof localPart>>>(CLOUD_LOCAL_KEY),
+      idbGet<Overlay>(CLOUD_OVERLAY_KEY),
+    ]).catch(() => [null, null, null] as const);
+    overlay = ov ?? {};
+    let shared: Partial<cloud.SharedData> | null = null;
+    try {
+      shared = await cloud.fetchShared();
+    } catch (e) {
+      console.warn(e);
+    }
+    set({ data: composeCloudData(shared, local ?? null) });
+    if (cached?.length) {
+      setTracks(cached);
+      set({ status: "ready" });
+    }
+    await get().rescan();
+    set({ status: "ready" });
+  };
+
+  const saveOverlay = (id: string, patch: Partial<TrackMeta>) => {
+    const cur = { ...overlay[id] };
+    for (const k of OVERLAY_FIELDS) if (k in patch) (cur as Record<string, unknown>)[k] = patch[k];
+    overlay = { ...overlay, [id]: cur };
+    idbSet(CLOUD_OVERLAY_KEY, overlay).catch(() => {});
+  };
+
   const looseKey = () => `msc:loose-dismissed:${get().kind}`;
   /** Есть ли в библиотеке треки «не по формату». */
   const checkLoose = async () => {
@@ -188,6 +285,8 @@ export const useLibrary = create<LibState>((set, get) => {
     progress: null,
     importing: null,
     loose: null,
+    isAdmin: false,
+    canEdit: () => !guest(),
 
     async organizeLoose() {
       const loose = get().loose;
@@ -212,6 +311,10 @@ export const useLibrary = create<LibState>((set, get) => {
 
     async init() {
       if (typeof window === "undefined") return;
+      wireAuth();
+      // Кто зашёл впервые — сразу видит общую библиотеку; свою папку можно выбрать в Настройках.
+      const savedKind = await getSavedKind().catch(() => null);
+      if (cloud.cloudConfigured && (savedKind === "cloud" || !savedKind)) return openCloud();
       const hasDisk = "showDirectoryPicker" in window;
       const hasOpfs = !!navigator.storage?.getDirectory;
       if (!hasDisk && !hasOpfs) return set({ status: "unsupported" });
@@ -241,12 +344,30 @@ export const useLibrary = create<LibState>((set, get) => {
       await open(h, "browser");
     },
 
+    async chooseCloud() {
+      await saveCloudKind();
+      await openCloud();
+    },
+
     async switchLibrary() {
+      flushPendingWrites();
       await forgetRoot();
-      set({ status: "need-root", root: null, tracks: [], byId: {}, data: emptyLibraryData() });
+      // «Выбор библиотеки» — не облако по умолчанию, а экран выбора
+      await idbSet("msc:root-kind", "none");
+      set({ status: "need-root", root: null, kind: null, tracks: [], byId: {}, data: emptyLibraryData() });
     },
 
     async rescan() {
+      if (isCloud()) {
+        try {
+          const tracks = await cloud.fetchTracks();
+          setTracks(tracks.map(withOverlay));
+        } catch (e) {
+          console.warn(e);
+          toast("Не удалось загрузить общую библиотеку — проверьте интернет");
+        }
+        return;
+      }
       const root = get().root;
       if (!root) return;
       set({ progress: { done: 0, total: 0 } });
@@ -260,7 +381,7 @@ export const useLibrary = create<LibState>((set, get) => {
 
     async importFiles(files, opts) {
       const root = get().root;
-      if (!root) return;
+      if (!root && !isCloud()) return;
       if (importAbort) {
         toast("Уже добавляю — дождитесь или остановите");
         return;
@@ -288,11 +409,17 @@ export const useLibrary = create<LibState>((set, get) => {
       const added: string[] = [];
       const moved: (typeof groups)[number][] = [];
       let skipped = 0;
+      let tooBig = 0;
       set({ importing: { done: 0, total: groups.length } });
       for (const g of groups) {
         if (ctrl.signal.aborted) break;
         try {
-          const t = await importGroup(root, g, isDuplicate);
+          let t: Track | "duplicate" | null;
+          if (root) t = await importGroup(root, g, isDuplicate);
+          else if (g.audio.size > cloud.MAX_FILE_BYTES) {
+            tooBig++;
+            t = null;
+          } else t = await importToCloud(g, isDuplicate);
           if (t === "duplicate") skipped++;
           else if (t) {
             added.push(t.id);
@@ -301,15 +428,24 @@ export const useLibrary = create<LibState>((set, get) => {
           }
         } catch (e) {
           console.warn("Импорт не удался", g.audio.name, e);
+          if (!root) toast(`«${g.audio.name}» не загрузился: ${(e as Error).message}`);
         }
-        set({ importing: { done: added.length + skipped, total: groups.length } });
+        set({ importing: { done: added.length + skipped + tooBig, total: groups.length } });
       }
 
+      if (ctrl.signal.aborted && guest()) {
+        // Гость удалять не может — уже загруженное остаётся.
+        importAbort = null;
+        set({ importing: null });
+        toast(`Загрузка остановлена, добавлено треков: ${added.length}`);
+        return;
+      }
       if (ctrl.signal.aborted) {
         // Откат: стираем папки всех треков этого импорта.
         set({ importing: { done: 0, total: added.length } });
         for (const id of added) {
-          await removeEntry(root, id, true).catch(() => {});
+          if (root) await removeEntry(root, id, true).catch(() => {});
+          else await cloud.deleteCloudTrack(id).catch(() => {});
           revokeTrackUrls(id);
         }
         const gone = new Set(added);
@@ -320,7 +456,7 @@ export const useLibrary = create<LibState>((set, get) => {
         return;
       }
       // Раскладка папки: оригиналы убираем только теперь, когда все копии записаны.
-      if (opts?.sources) {
+      if (opts?.sources && root) {
         const dirs = new Set<FileSystemDirectoryHandle>();
         for (const g of moved) {
           for (const f of [g.audio, g.cover, g.lyrics, g.background, g.meta]) {
@@ -336,7 +472,8 @@ export const useLibrary = create<LibState>((set, get) => {
       set({ importing: null });
       toast(
         (opts?.sources ? `Разложено треков: ${added.length}` : `Добавлено треков: ${added.length}`) +
-          (skipped ? ` · уже были: ${skipped}` : ""),
+          (skipped ? ` · уже были: ${skipped}` : "") +
+          (tooBig ? ` · больше 50 МБ, не загружены: ${tooBig}` : ""),
       );
     },
 
@@ -347,6 +484,23 @@ export const useLibrary = create<LibState>((set, get) => {
     async updateTrack(id, patch) {
       const t = get().byId[id];
       if (!t) return;
+      if (guest()) {
+        // Гостю можно только своё: скрыть текст, кэш цветов.
+        const own: Partial<TrackMeta> = {};
+        for (const k of OVERLAY_FIELDS) if (k in patch) (own as Record<string, unknown>)[k] = patch[k];
+        if (Object.keys(patch).some((k) => !(OVERLAY_FIELDS as readonly string[]).includes(k))) denied();
+        if (!Object.keys(own).length) return;
+        replaceTrack({ ...t, ...own });
+        saveOverlay(id, own);
+        return;
+      }
+      if (isCloud() && overlay[id] && OVERLAY_FIELDS.some((k) => k in patch && overlay[id][k] !== undefined)) {
+        // Владелец меняет то, что раньше менял как гость, — его прежнее «своё» больше не нужно.
+        const cur = { ...overlay[id] };
+        for (const k of OVERLAY_FIELDS) if (k in patch) delete cur[k];
+        overlay = { ...overlay, [id]: cur };
+        idbSet(CLOUD_OVERLAY_KEY, overlay).catch(() => {});
+      }
       // Состояние — сразу (интерфейс отзывается мгновенно), файл — с задержкой,
       // чтобы ползунки не писали track.json 60 раз в секунду.
       replaceTrack({ ...t, ...patch });
@@ -358,6 +512,10 @@ export const useLibrary = create<LibState>((set, get) => {
           try {
             const cur = get().byId[id];
             if (!cur) return;
+            if (isCloud()) {
+              await cloud.patchTrackRow(id, { meta: stripRuntime(cur) });
+              return;
+            }
             const dir = await trackDir(id);
             const meta = (await readJSON<TrackMeta>(dir, TRACK_JSON)) ?? ({} as TrackMeta);
             await writeJSON(dir, TRACK_JSON, { ...meta, ...stripRuntime(cur), version: 1 });
@@ -375,8 +533,16 @@ export const useLibrary = create<LibState>((set, get) => {
 
     async deleteTrack(id) {
       const root = get().root;
-      if (!root) return;
-      await removeEntry(root, id, true);
+      if (guest()) return denied();
+      if (isCloud()) {
+        try {
+          await cloud.deleteCloudTrack(id);
+        } catch (e) {
+          toast((e as Error).message);
+          return;
+        }
+      } else if (!root) return;
+      else await removeEntry(root, id, true);
       revokeTrackUrls(id);
       setTracks(get().tracks.filter((t) => t.id !== id));
       get().updateData((d) => {
@@ -386,15 +552,35 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     updateData(fn) {
-      const copy: LibraryData = structuredClone(get().data);
+      const prev = get().data;
+      const copy: LibraryData = structuredClone(prev);
       const res = fn(copy) ?? copy;
+      let sharedChanged = false;
+      if (isCloud()) {
+        sharedChanged = JSON.stringify(cloud.sharedPart(prev)) !== JSON.stringify(cloud.sharedPart(res));
+        if (sharedChanged && guest()) {
+          // Плейлисты, стили и шрифты — общие: гость их не меняет.
+          Object.assign(res, { playlists: prev.playlists, presets: prev.presets, artistStyles: prev.artistStyles, googleFonts: prev.googleFonts });
+          res.settings = { ...res.settings, defaultStyle: prev.settings.defaultStyle };
+          sharedChanged = false;
+          denied();
+        }
+      }
       set({ data: res });
       if (saveTimer) clearTimeout(saveTimer);
-      saveRun = () => {
+      const pendingShared = sharedChanged || (saveRun as { shared?: boolean } | null)?.shared === true;
+      const run = () => {
         saveRun = null;
+        const data = get().data;
+        if (get().kind === "cloud") {
+          idbSet(CLOUD_LOCAL_KEY, localPart(data)).catch(() => {});
+          if (pendingShared) cloud.saveShared(cloud.sharedPart(data)).catch((e) => toast((e as Error).message));
+          return;
+        }
         const root = get().root;
-        if (root) writeJSON(root, LIBRARY_JSON, get().data).catch((e) => console.warn("library.json", e));
+        if (root) writeJSON(root, LIBRARY_JSON, data).catch((e) => console.warn("library.json", e));
       };
+      saveRun = Object.assign(run, { shared: pendingShared });
       saveTimer = setTimeout(saveRun, 400);
     },
 
@@ -424,6 +610,10 @@ export const useLibrary = create<LibState>((set, get) => {
     async readLyrics(id) {
       const t = get().byId[id];
       if (!t) return null;
+      if (isCloud()) {
+        if (guestLyrics.has(id)) return guestLyrics.get(id) ?? null;
+        return t.hasLyrics ? fetchText(cloud.trackFileUrl(t, "lyrics.lrc")) : null;
+      }
       const dir = await trackDir(id);
       const names = (await listEntries(dir)).map((e) => e.name);
       const lrc = names.find((n) => n.toLowerCase() === "lyrics.lrc") ?? names.find((n) => extOf(n) === "lrc");
@@ -431,12 +621,34 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     async readPlainLyrics(id) {
-      if (!get().byId[id]) return null;
+      const t = get().byId[id];
+      if (!t) return null;
+      if (isCloud()) return t.hasPlainLyrics ? fetchText(cloud.trackFileUrl(t, "lyrics.txt")) : null;
       const dir = await trackDir(id);
       return readText(dir, "lyrics.txt").catch(() => null);
     },
 
-    async writeLyrics(id, text) {
+    async writeLyrics(id, text, opts) {
+      if (isCloud()) {
+        const t = get().byId[id];
+        if (!t) return;
+        if (guest()) {
+          guestLyrics.set(id, text);
+          if (!opts?.quiet) toast("Текст виден только вам — сохранить в общую библиотеку может только владелец");
+          replaceTrack({ ...t, hasLyrics: text != null });
+          set({ version: get().version + 1 });
+          return;
+        }
+        guestLyrics.delete(id);
+        const rev = Date.now();
+        if (text == null) await cloud.removeObjects([`${id}/lyrics.lrc`]);
+        else await cloud.uploadObject(`${id}/lyrics.lrc`, text, true);
+        await cloud.patchTrackRow(id, { has_lyrics: text != null, rev });
+        const cur = get().byId[id] ?? t;
+        replaceTrack({ ...cur, hasLyrics: text != null, rev });
+        set({ version: get().version + 1 });
+        return;
+      }
       const dir = await trackDir(id);
       if (text == null) await removeEntry(dir, "lyrics.lrc");
       else await writeFile(dir, "lyrics.lrc", text);
@@ -446,6 +658,20 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     async setCover(id, blob) {
+      if (guest()) return denied();
+      if (isCloud()) {
+        const t = get().byId[id];
+        if (!t) return;
+        const name = blob.type.includes("png") ? "cover.png" : blob.type.includes("webp") ? "cover.webp" : "cover.jpg";
+        if (t.coverFile && t.coverFile !== name) await cloud.removeObjects([`${id}/${t.coverFile}`]);
+        await cloud.uploadObject(`${id}/${name}`, blob, true);
+        const fresh: Track = { ...t, coverFile: name, rev: Date.now(), color: undefined, palette: undefined };
+        await cloud.patchTrackRow(id, { cover_file: name, rev: fresh.rev, meta: stripRuntime(fresh) });
+        revokeTrackUrls(id);
+        replaceTrack(fresh);
+        set({ version: get().version + 1 });
+        return;
+      }
       const dir = await trackDir(id);
       const t = get().byId[id];
       if (t?.coverFile) await removeEntry(dir, t.coverFile);
@@ -462,6 +688,22 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     async setBackgroundFile(id, file) {
+      if (guest()) return denied();
+      if (isCloud()) {
+        const t = get().byId[id];
+        if (!t) return;
+        if (file.size > cloud.MAX_FILE_BYTES) return toast("Файл больше 50 МБ — в общую библиотеку не влезет");
+        const name = `background.${extOf(file.name) || "mp4"}`;
+        if (t.backgroundFile && t.backgroundFile !== name) await cloud.removeObjects([`${id}/${t.backgroundFile}`]);
+        await cloud.uploadObject(`${id}/${name}`, file, true);
+        const media = file.type.startsWith("image/") ? "image" : "video";
+        const fresh: Track = { ...t, backgroundFile: name, background: { kind: "file", file: name, media }, rev: Date.now() };
+        await cloud.patchTrackRow(id, { background_file: name, rev: fresh.rev, meta: stripRuntime(fresh) });
+        revokeTrackUrls(id);
+        replaceTrack(fresh);
+        set({ version: get().version + 1 });
+        return;
+      }
       const dir = await trackDir(id);
       const t = get().byId[id];
       if (t?.backgroundFile) await removeEntry(dir, t.backgroundFile);
@@ -478,7 +720,13 @@ export const useLibrary = create<LibState>((set, get) => {
     async setBackground(id, spec) {
       const t = get().byId[id];
       if (!t) return;
-      if (spec?.kind !== "file" && t.backgroundFile) {
+      if (guest()) return denied();
+      if (spec?.kind !== "file" && t.backgroundFile && isCloud()) {
+        await cloud.removeObjects([`${id}/${t.backgroundFile}`]);
+        await cloud.patchTrackRow(id, { background_file: null });
+        bgUrls.delete(id);
+        replaceTrack({ ...t, backgroundFile: undefined });
+      } else if (spec?.kind !== "file" && t.backgroundFile) {
         const dir = await trackDir(id);
         await removeEntry(dir, t.backgroundFile);
         const u = bgUrls.get(id);
@@ -498,9 +746,49 @@ export const useLibrary = create<LibState>((set, get) => {
 
 function stripRuntime(t: Track): TrackMeta {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id, audioFile, coverFile, hasLyrics, backgroundFile, ...meta } = t;
+  const { id, audioFile, coverFile, hasLyrics, backgroundFile, hasPlainLyrics, rev, ...meta } = t;
   return meta;
 }
+
+async function fetchText(url: string): Promise<string | null> {
+  const r = await fetch(url);
+  return r.ok ? r.text() : null;
+}
+
+/** Облачный импорт: раскладываем трек в памяти общим кодом, потом заливаем файлы. */
+async function importToCloud(
+  g: ImportGroup,
+  isDuplicate: (title: string, artist: string, duration?: number) => boolean,
+): Promise<Track | "duplicate" | null> {
+  const mem = new MemDir("import");
+  const t = await importGroup(mem.asHandle(), g, isDuplicate);
+  if (!t || t === "duplicate") return t;
+  const dir = await mem.getDirectoryHandle(t.id);
+  // Слишком большой фон или обложку пропускаем, трек всё равно добавляем.
+  const files = dir
+    .files()
+    .filter((f) => f.name !== TRACK_JSON && f.blob.size <= cloud.MAX_FILE_BYTES)
+    .map((f) => ({ name: f.name, blob: f.blob }));
+  const has = (n?: string) => !!n && files.some((f) => f.name === n);
+  const ready: Track = {
+    ...t,
+    coverFile: has(t.coverFile) ? t.coverFile : undefined,
+    backgroundFile: has(t.backgroundFile) ? t.backgroundFile : undefined,
+    background: t.background?.kind === "file" && !has(t.backgroundFile) ? null : t.background,
+  };
+  return cloud.createCloudTrack(ready, files, stripRuntime(ready));
+}
+
+/** Файл аудио целиком (для авторасшифровки). */
+export async function getAudioFile(t: Track): Promise<File | null> {
+  if (useLibrary.getState().kind === "cloud") {
+    const r = await fetch(cloud.trackFileUrl(t, t.audioFile));
+    return r.ok ? new File([await r.blob()], t.audioFile) : null;
+  }
+  return fileOf(t.id, t.audioFile);
+}
+
+const inCloud = () => useLibrary.getState().kind === "cloud";
 
 // ── файлы трека как URL ───────────────────────────────────────────
 
@@ -518,6 +806,7 @@ async function fileOf(id: string, name: string | undefined) {
 
 export async function getCoverUrl(t: Track): Promise<string | null> {
   if (!t.coverFile) return null;
+  if (inCloud()) return cloud.trackFileUrl(t, t.coverFile);
   const hit = coverUrls.get(t.id);
   if (hit) return hit;
   const f = await fileOf(t.id, t.coverFile);
@@ -530,29 +819,33 @@ export async function getCoverUrl(t: Track): Promise<string | null> {
 /** Уменьшенная обложка для списков (кэш в IndexedDB). */
 export async function getThumbUrl(t: Track): Promise<string | null> {
   if (!t.coverFile) return null;
-  const hit = thumbUrls.get(t.id);
+  const key = `thumb:${t.id}${t.rev ? `:${t.rev}` : ""}`;
+  const hit = thumbUrls.get(key);
   if (hit) return hit;
-  let blob = await idbGet<Blob>(`thumb:${t.id}`);
+  let blob = await idbGet<Blob>(key);
   if (!blob) {
-    const f = await fileOf(t.id, t.coverFile);
+    const f = inCloud()
+      ? await fetch(cloud.trackFileUrl(t, t.coverFile)).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
+      : await fileOf(t.id, t.coverFile);
     if (!f) return null;
     try {
       const bmp = await createImageBitmap(f, { resizeWidth: 160, resizeHeight: 160, resizeQuality: "high" });
       const c = new OffscreenCanvas(160, 160);
       c.getContext("2d")!.drawImage(bmp, 0, 0);
       blob = await c.convertToBlob({ type: "image/webp", quality: 0.85 });
-      idbSet(`thumb:${t.id}`, blob).catch(() => {});
+      idbSet(key, blob).catch(() => {});
     } catch {
       blob = f;
     }
   }
   const url = URL.createObjectURL(blob);
-  thumbUrls.set(t.id, url);
+  thumbUrls.set(key, url);
   return url;
 }
 
 export async function getBackgroundUrl(t: Track): Promise<string | null> {
   if (t.background?.kind !== "file") return null;
+  if (inCloud()) return t.backgroundFile ? cloud.trackFileUrl(t, t.backgroundFile) : null;
   const hit = bgUrls.get(t.id);
   if (hit) return hit;
   const f = await fileOf(t.id, t.backgroundFile ?? t.background.file);
@@ -564,6 +857,8 @@ export async function getBackgroundUrl(t: Track): Promise<string | null> {
 
 /** URL аудио. Держим не больше трёх (текущий, следующий при кроссфейде, запас). */
 export async function getAudioUrl(t: Track): Promise<string | null> {
+  // облако: отдаём адрес — браузер качает и играет по кусочкам
+  if (inCloud()) return cloud.trackFileUrl(t, t.audioFile);
   const hit = audioUrl.find((a) => a.id === t.id);
   if (hit) return hit.url;
   const f = await fileOf(t.id, t.audioFile);
@@ -682,6 +977,21 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
 const loadedFonts = new Set<string>();
 
 export async function listLibraryFonts(): Promise<string[]> {
+  if (inCloud()) {
+    const fonts = await cloud.listCloudFonts();
+    for (const f of fonts) {
+      if (loadedFonts.has(f.family)) continue;
+      try {
+        const face = new FontFace(f.family, `url(${f.url})`);
+        await face.load();
+        document.fonts.add(face);
+        loadedFonts.add(f.family);
+      } catch (err) {
+        console.warn("Шрифт не загрузился", f.family, err);
+      }
+    }
+    return fonts.map((f) => f.family);
+  }
   const root = useLibrary.getState().root;
   if (!root) return [];
   const dir = await root.getDirectoryHandle(FONTS_DIR, { create: true });
@@ -706,6 +1016,11 @@ export async function listLibraryFonts(): Promise<string[]> {
 }
 
 export async function addLibraryFont(file: File) {
+  if (inCloud()) {
+    if (!useLibrary.getState().canEdit()) return denied();
+    await cloud.uploadCloudFont(file);
+    return listLibraryFonts();
+  }
   const root = useLibrary.getState().root;
   if (!root) return;
   const dir = await root.getDirectoryHandle(FONTS_DIR, { create: true });
