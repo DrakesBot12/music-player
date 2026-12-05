@@ -39,11 +39,15 @@ export default function Home() {
   };
 
   return (
-    <div>
-      <section className={s.hero} style={{ "--c": color } as React.CSSProperties}>
+    <div className={s.home}>
+      {/* Живой фон на всю страницу: без обрезки по краям, книзу растворяется, сверху — матовое стекло */}
+      <div className={s.glow} aria-hidden>
         <div className={s.blob}>
           <Visualizer colors={track ? palette : ["#4d7cff", "#7a5cff", "#2fb4ff"]} intensity={1.2} />
         </div>
+        <div className={s.frost} />
+      </div>
+      <section className={s.hero} style={{ "--c": color } as React.CSSProperties}>
         <div className={s.heroInner}>
           <h1 className={s.big} key={track?.id ?? "none"}>
             {track ? <ArtistLinks artist={track.artist} /> : "Поток"}
