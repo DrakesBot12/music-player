@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { engine } from "@/lib/audio/engine";
 import { getAudioUrl, getCoverUrl, useLibrary } from "./library";
 import { toast } from "./ui";
+import { resolveStyle } from "@/lib/defaults";
 
 export type Repeat = "off" | "all" | "one";
 
@@ -28,6 +29,8 @@ interface PlayerState {
   play(): void;
   pause(): void;
   next(auto?: boolean): Promise<void>;
+  /** Очередь кончается — заранее выбрать случайный следующий трек (чтобы его можно было показать). */
+  ensureNext(): void;
   prev(): Promise<void>;
   seek(t: number): void;
   playNext(id: string): void;
@@ -193,6 +196,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!rnd) return;
       set({ queue: [...get().queue, rnd] });
       return loadIndex(get().queue.length - 1);
+    },
+
+    ensureNext() {
+      if (get().repeat === "one" || nextIndex() !== null || get().index < 0) return;
+      const rnd = randomFromLibrary();
+      if (rnd) set({ queue: [...get().queue, rnd] });
     },
 
     async prev() {
@@ -394,6 +403,22 @@ export function wirePlayer() {
     const st = useLibrary.getState().data.settings;
     engine.setEq(st.eq, st.eqEnabled);
   };
+  // Скорость — часть стиля (трек → исполнитель → общий), поэтому следим и за треком, и за данными библиотеки.
+  const applyRate = () => {
+    const { queue, index } = P.getState();
+    const lib = useLibrary.getState();
+    const t = lib.byId[queue[index]];
+    const st = resolveStyle(t ?? null, lib.data);
+    engine.setRate(st.speed, st.keepPitch);
+  };
+  P.subscribe((s, prev) => {
+    if (s.queue !== prev.queue || s.index !== prev.index) applyRate();
+  });
+  useLibrary.subscribe((s, prev) => {
+    if (s.data !== prev.data || s.byId !== prev.byId) applyRate();
+  });
+  applyRate();
+
   useLibrary.subscribe((s, prev) => {
     if (s.data.settings !== prev.data.settings) applySettings();
     if (s.status === "ready" && prev.status !== "ready") {

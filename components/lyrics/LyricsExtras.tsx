@@ -96,6 +96,11 @@ export function Outro() {
   const [total] = useState(() => Math.max(1, left));
   const color = (i: number) => palette[i % palette.length];
 
+  // очередь кончилась — плеер всё равно включит случайный трек; выбираем его сейчас, чтобы показать
+  useEffect(() => {
+    if (!nextId) usePlayer.getState().ensureNext();
+  }, [nextId]);
+
   return (
     <div className={s.outro} onClick={(e) => e.stopPropagation()}>
       <div className={s.confetti} aria-hidden>
