@@ -12,6 +12,11 @@ interface PlayerState {
   index: number;
   /** Порядок до перемешивания — чтобы вернуть его */
   unshuffled: string[] | null;
+  /**
+   * Что уже отыграло в ЭТОМ прослушивании (старые → новые), как временная история в ЯМ.
+   * Включили другой плейлист/альбом/трек — начинается заново; общая история — в library.data.history.
+   */
+  played: { id: string; at: number }[];
   playing: boolean;
   time: number; // грубое время для интерфейса (4 раза в секунду)
   duration: number;
@@ -53,6 +58,7 @@ interface SavedSession {
   repeat: Repeat;
   shuffle: boolean;
   unshuffled: string[] | null;
+  played?: { id: string; at: number }[];
 }
 
 const sessionKey = () => `msc:session:${useLibrary.getState().kind ?? "none"}`;
@@ -68,6 +74,18 @@ function shuffled<T>(arr: T[]): T[] {
 
 let gapTimer: ReturnType<typeof setTimeout> | null = null;
 let loadToken = 0;
+/** Какой трек сейчас загружен — при смене он уходит во временную историю */
+let loadedId: string | null = null;
+/** Начался новый контекст — уходящий трек в историю этого прослушивания не пишем */
+let freshContext = false;
+
+/** Тот же список, что играет сейчас (порядок и добавленные в конец случайные треки не важны)? */
+function sameContext(ids: string[], base: string[]): boolean {
+  if (!base.length || ids.length > base.length) return false;
+  const a = new Set(ids);
+  const b = base.slice(0, ids.length);
+  return a.size === new Set(b).size && b.every((x) => a.has(x));
+}
 
 export const usePlayer = create<PlayerState>((set, get) => {
   /** Загрузить трек по индексу очереди и (по желанию) запустить. */
@@ -83,7 +101,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
       toast("Файл трека не найден");
       return;
     }
-    set({ index: i, time: startAt, duration: t.duration ?? 0, gapUntil: 0 });
+    const prev = loadedId;
+    const played = freshContext ? [] : get().played;
+    set({
+      index: i,
+      time: startAt,
+      duration: t.duration ?? 0,
+      gapUntil: 0,
+      played: !freshContext && prev && prev !== id ? [...played, { id: prev, at: Date.now() }].slice(-100) : played,
+    });
+    freshContext = false;
+    loadedId = id;
     engine.load(url, startAt);
     if (autoplay) await engine.play();
     if (record) afterTrackChange(id);
@@ -119,6 +147,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     queue: [],
     index: -1,
     unshuffled: null,
+    played: [],
     playing: false,
     time: 0,
     duration: 0,
@@ -132,6 +161,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     async playList(ids, start = 0) {
       if (!ids.length) return;
+      const { unshuffled, queue: was } = get();
+      if (!sameContext(ids, unshuffled ?? was)) freshContext = true;
       let queue = ids;
       let index = start;
       if (get().shuffle) {
@@ -304,7 +335,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
         repeat: saved.repeat ?? "off",
         shuffle: !!saved.shuffle,
         unshuffled: saved.unshuffled?.filter((id) => byId[id]) ?? null,
+        played: (saved.played ?? []).filter((h) => byId[h.id]),
       });
+      loadedId = null;
+      freshContext = false;
       const dur = byId[cur].duration ?? 0;
       const at = Math.max(0, saved.time || 0);
       await loadIndex(index, false, dur && at > dur - 3 ? 0 : at, false);
@@ -322,6 +356,7 @@ function saveSession() {
     repeat: s.repeat,
     shuffle: s.shuffle,
     unshuffled: s.unshuffled,
+    played: s.played,
   };
   try {
     localStorage.setItem(sessionKey(), JSON.stringify(data));

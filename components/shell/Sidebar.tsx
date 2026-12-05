@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
+import { Cover } from "../ui/Cover";
 import { LyreMark } from "../ui/LyreMark";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
@@ -71,9 +72,7 @@ function SidebarInner() {
           href={`/playlist/?id=${p.id}`}
           className={`${s.plist} ${params.get("id") === p.id ? s.active : ""}`}
         >
-          <span className={s.plistIcon}>
-            <Icon name="music" size={16} />
-          </span>
+          <PlaylistThumb cover={p.cover} trackIds={p.trackIds} />
           <span className="ellipsis">{p.name}</span>
         </Link>
       ))}
@@ -87,5 +86,22 @@ function SidebarInner() {
             : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "общая библиотека" : "в браузере"}`}
       </div>
     </nav>
+  );
+}
+
+/** Обложка плейлиста: своя (из ЯМ), иначе — первого трека, иначе значок. */
+function PlaylistThumb({ cover, trackIds }: { cover?: string; trackIds: string[] }) {
+  const first = useLibrary((l) => trackIds.map((id) => l.byId[id]).find(Boolean));
+  return (
+    <span className={s.plistIcon}>
+      {cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt="" loading="lazy" />
+      ) : first ? (
+        <Cover track={first} size={36} radius={8} />
+      ) : (
+        <Icon name="music" size={16} />
+      )}
+    </span>
   );
 }
