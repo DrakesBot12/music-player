@@ -72,6 +72,12 @@
   filter: var(--outline, ) var(--shadow, );
 }
 
+.inner.plain {
+  filter: none !important;
+  transform: none !important;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
 /* ── пословная подсветка ── */
 .word {
   transition: color 0.18s ease, opacity 0.18s ease;
@@ -159,6 +165,7 @@
 /* ── финал: ноты, титры и «Дальше» ── */
 .outro {
   position: relative;
+  font-family: var(--font-ui), system-ui, sans-serif;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
