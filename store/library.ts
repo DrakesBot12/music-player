@@ -37,6 +37,8 @@ import {
   type ImportGroup,
 } from "@/lib/library";
 import { toast } from "./ui";
+import { norm } from "@/lib/match";
+import { splitArtists } from "@/lib/artists";
 
 export type LibStatus = "init" | "need-root" | "need-permission" | "loading" | "ready" | "unsupported";
 
@@ -110,6 +112,8 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let importAbort: AbortController | null = null;
 const dupKey = (title: string, artist: string) =>
   `${title} | ${artist}`.toLowerCase().replace(/\s+/g, " ").trim();
+/** Нестрогий ключ: название без скобок, feat. и знаков + главный исполнитель. */
+const dupLooseKey = (title: string, artist: string) => `${norm(title)} | ${norm(splitArtists(artist)[0] ?? "")}`;
 
 const trackWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; resolve?: () => void; run: () => void }>();
 let saveRun: (() => void) | null = null;
@@ -393,17 +397,26 @@ export const useLibrary = create<LibState>((set, get) => {
       }
       const ctrl = new AbortController();
       importAbort = ctrl;
-      // Уже есть в библиотеке (название + исполнитель, длительность ±2 с) — второй раз не добавляем.
-      const known = new Map<string, number | undefined>();
-      for (const t of get().tracks) known.set(dupKey(t.title, t.artist), t.duration);
+      // Уже есть в библиотеке — второй раз не добавляем. Два уровня:
+      //  • то же название и исполнитель буква в букву (длительность ±2 с, если известна);
+      //  • «похоже» — без скобок «(Official Audio)», «feat.», знаков и регистра, по главному исполнителю —
+      //    только если длительность тоже совпала (±2 с): так ремиксы и slowed-версии не считаются дублями.
+      const known = new Map<string, { exact: string; d?: number }[]>();
+      const remember = (title: string, artist: string, d?: number) => {
+        const k = dupLooseKey(title, artist);
+        const list = known.get(k) ?? [];
+        list.push({ exact: dupKey(title, artist), d });
+        known.set(k, list);
+      };
+      for (const t of get().tracks) remember(t.title, t.artist, t.duration);
       const isDuplicate = (title: string, artist: string, duration?: number) => {
-        const k = dupKey(title, artist);
-        if (!known.has(k)) {
-          known.set(k, duration);
-          return false;
-        }
-        const d = known.get(k);
-        return !d || !duration || Math.abs(d - duration) < 2;
+        const exact = dupKey(title, artist);
+        const near = (d?: number) => !!d && !!duration && Math.abs(d - duration) < 2;
+        const hit = (known.get(dupLooseKey(title, artist)) ?? []).some(
+          (e) => (e.exact === exact && (!e.d || !duration || near(e.d))) || near(e.d),
+        );
+        if (!hit) remember(title, artist, duration);
+        return hit;
       };
 
       const added: string[] = [];

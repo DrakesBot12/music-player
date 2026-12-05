@@ -87,8 +87,9 @@ class AudioEngine {
         return g;
       });
       this.els.forEach((el) => (el.volume = 1));
-      this.applyEq();
-      this.applyVolume();
+      // Сразу ставим нужные значения, без плавного подхода: иначе первые миллисекунды идут на 100% — слышен стук.
+      this.eq.forEach((b, i) => (b.gain.value = this.eqEnabled ? this.eqGains[i] ?? 0 : 0));
+      this.master.gain.value = this.targetVolume();
     } catch (e) {
       console.warn("Web Audio недоступен, играем без эквалайзера", e);
     }
@@ -122,6 +123,14 @@ class AudioEngine {
     this.ensureGraph();
     const el = this.el;
     if (!el || !el.src) return;
+    // Старт с тишины и короткое нарастание — без щелчка, даже если начинаем с середины трека.
+    if (el.paused && this.master && this.ctx) {
+      const g = this.master.gain;
+      const now = this.ctx.currentTime;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(0, now);
+      g.linearRampToValueAtTime(this.targetVolume(), now + 0.08);
+    }
     try {
       await el.play();
     } catch (e) {
@@ -206,8 +215,11 @@ class AudioEngine {
     this.muted = m;
     this.applyVolume();
   }
+  private targetVolume() {
+    return this.muted ? 0 : this.volume * this.volume; // квадрат — ближе к восприятию громкости
+  }
   private applyVolume() {
-    const v = this.muted ? 0 : this.volume * this.volume; // квадрат — ближе к восприятию громкости
+    const v = this.targetVolume();
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
     else this.els.forEach((el) => (el.volume = v));
   }
