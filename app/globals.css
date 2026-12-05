@@ -407,3 +407,13 @@ input[type="color"]::-webkit-color-swatch {
     font-size: 26px;
   }
 }
+
+/* тихая ссылка: как обычный текст, подчёркивается при наведении */
+.link-quiet {
+  color: inherit;
+  text-decoration: none;
+}
+.link-quiet:hover {
+  text-decoration: underline;
+  color: var(--text);
+}

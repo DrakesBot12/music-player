@@ -1,5 +1,6 @@
 "use client";
 import { ArtistLinks } from "../track/ArtistLinks";
+import { TrackTitle } from "../track/TrackTitle";
 import { useEffect, useRef, useState } from "react";
 import { useUI, toast } from "@/store/ui";
 import { usePlayer } from "@/store/player";
@@ -243,7 +244,7 @@ export function FullscreenPlayer() {
                 <div className={s.below}>
                   <Swap id={track.id} dir={dir} variant="rise" ms={380}>
                     <div className={s.meta}>
-                      <div className={`${s.title} ellipsis`}>{track.title}</div>
+                      <TrackTitle track={track} className={`${s.title} ellipsis`} />
                       <ArtistLinks artist={track.artist} className={`${s.artist} ellipsis`} />
                     </div>
                   </Swap>

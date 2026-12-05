@@ -3,7 +3,7 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
-import { matchTrack } from "@/lib/match";
+import { MissingTracks } from "@/components/track/MissingTracks";
 import { TrackList } from "@/components/track/TrackList";
 import { Icon } from "@/components/ui/Icon";
 import { nTracks } from "@/lib/plural";
@@ -21,28 +21,31 @@ function PlaylistInner() {
   const router = useRouter();
   const p = useLibrary((l) => l.data.playlists.find((x) => x.id === id));
   const byId = useLibrary((l) => l.byId);
-  const tracks = useLibrary((l) => l.tracks);
   const [editing, setEditing] = useState(false);
   const lib = useLibrary.getState();
 
   if (!p) return <div className="page">Плейлист не найден.</div>;
   const ids = p.trackIds.filter((x) => byId[x]);
 
-  const recheckMissing = () =>
-    lib.updateData((d) => {
-      const x = d.playlists.find((q) => q.id === p.id);
-      if (!x?.missing) return;
-      const still: typeof x.missing = [];
-      for (const m of x.missing) {
-        const t = matchTrack(m, tracks);
-        if (t && !x.trackIds.includes(t.id)) x.trackIds.push(t.id);
-        else if (!t) still.push(m);
-      }
-      x.missing = still;
-    });
-
   return (
     <div className="page fade-in">
+      {(p.cover || p.kind) && (
+        <div className="row" style={{ gap: 20, alignItems: "flex-end", marginBottom: 8 }}>
+          {p.cover && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.cover} alt="" width={160} height={160} style={{ borderRadius: 14, objectFit: "cover", boxShadow: "0 12px 40px rgba(0,0,0,.4)" }} />
+          )}
+          <div className="muted" style={{ fontSize: 13, paddingBottom: 6 }}>
+            <div style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 12 }}>{p.kind === "album" ? "Альбом" : "Плейлист"}</div>
+            {p.owner && <div style={{ marginTop: 4 }}>{p.owner}</div>}
+            {p.source && (
+              <a href={p.source} target="_blank" rel="noreferrer" style={{ color: "inherit" }}>
+                открыть в Яндекс Музыке
+              </a>
+            )}
+          </div>
+        </div>
+      )}
       {editing ? (
         <input
           className="input"
@@ -105,19 +108,9 @@ function PlaylistInner() {
         <>
           <h2>Нет в библиотеке ({p.missing.length})</h2>
           <p className="muted" style={{ fontSize: 13 }}>
-            Добавьте аудиофайлы этих треков и нажмите «Проверить снова» — они сами встанут в плейлист.
+            Скачайте эти треки сами и добавьте файлы — они сразу встанут в плейлист. Лупа откроет трек в Яндекс Музыке.
           </p>
-          <button className="btn small" onClick={recheckMissing} style={{ marginBottom: 12 }}>
-            Проверить снова
-          </button>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {p.missing.map((m, i) => (
-              <div key={i} className="muted" style={{ fontSize: 14 }}>
-                {m.artist ? `${m.artist} — ` : ""}
-                {m.title}
-              </div>
-            ))}
-          </div>
+          <MissingTracks playlistId={p.id} />
         </>
       )}
     </div>
