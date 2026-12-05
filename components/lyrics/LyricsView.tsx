@@ -8,6 +8,7 @@ import { engine } from "@/lib/audio/engine";
 import { usePlayer } from "@/store/player";
 import { BeatDetector } from "@/lib/audio/beat";
 import { useLeaving } from "../ui/Swap";
+import { BeatBars, Outro } from "./LyricsExtras";
 import s from "./lyrics.module.css";
 
 interface Props {
@@ -71,6 +72,8 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
   const leaving = useLeaving();
 
   const lines = lyrics.lines;
+  const lastTextIdx = useMemo(() => lines.findLastIndex((l) => l.text.trim()), [lines]);
+  const track = usePlayer((p) => p.queue[p.index]);
   const shown = previewIndex ?? active;
 
   // Слова считаем один раз на текст.
@@ -310,11 +313,16 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
           >
             <div className={s.inner} ref={isActive ? pulseEl : undefined}>
               {empty ? (
-                <span className={s.dotsInner}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
+                // проигрыш — полоски в такт, после последней строки — финал
+                isActive && !leaving ? (
+                  i > lastTextIdx ? <Outro key={track} /> : <BeatBars />
+                ) : (
+                  <span className={s.dotsInner}>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )
               ) : ws ? (
                 ws.map((w, j) => (
                   <span

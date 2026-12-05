@@ -268,19 +268,7 @@
 .progressWrap {
   margin-top: 18px;
 }
-/* на ПК по вертикали центрируется обложка, а название и полоска свисают под ней */
-@media (min-width: 861px) {
-  .side {
-    position: relative;
-  }
-  .below {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-  }
-}
-
+/* весь левый блок (обложка, название, полоска) стоит по центру экрана */
 .lyricsCol {
   position: relative;
   height: 100%;
