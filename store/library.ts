@@ -37,8 +37,7 @@ import {
   type ImportGroup,
 } from "@/lib/library";
 import { toast } from "./ui";
-import { norm } from "@/lib/match";
-import { splitArtists } from "@/lib/artists";
+import { dupKey, dupLooseKey } from "@/lib/dupes";
 
 export type LibStatus = "init" | "need-root" | "need-permission" | "loading" | "ready" | "unsupported";
 
@@ -110,10 +109,6 @@ function revokeTrackUrls(id: string) {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let importAbort: AbortController | null = null;
-const dupKey = (title: string, artist: string) =>
-  `${title} | ${artist}`.toLowerCase().replace(/\s+/g, " ").trim();
-/** Нестрогий ключ: название без скобок, feat. и знаков + главный исполнитель. */
-const dupLooseKey = (title: string, artist: string) => `${norm(title)} | ${norm(splitArtists(artist)[0] ?? "")}`;
 
 const trackWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; resolve?: () => void; run: () => void }>();
 let saveRun: (() => void) | null = null;

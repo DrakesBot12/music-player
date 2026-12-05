@@ -2,6 +2,7 @@
 import { expandZips, fromFileList } from "@/lib/library";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
+import { DuplicatesButton } from "./DuplicatesButton";
 
 /** Кнопки добавления треков: файлы, папка, zip. Перетаскивание работает в любом месте окна. */
 export function ImportButtons() {
@@ -52,6 +53,7 @@ export function ImportButtons() {
           }}
         />
       </label>
+      {!importing && <DuplicatesButton />}
     </div>
   );
 }
