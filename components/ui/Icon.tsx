@@ -1,5 +1,6 @@
-// Набор простых иконок (24×24, линия 2px).
+// Иконки: в основном набор Cunia Icons (cunia.ts), свои — где в наборе нет подходящей.
 import type { CSSProperties } from "react";
+import { CUNIA } from "./cunia";
 
 const P: Record<string, string> = {
   play: "M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z",
@@ -70,6 +71,20 @@ export function Icon({
   className?: string;
   style?: CSSProperties;
 }) {
+  const parts = CUNIA[name];
+  if (parts) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden>
+        {parts.map(([d, kind], i) =>
+          kind === "s" ? (
+            <path key={i} d={d} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          ) : (
+            <path key={i} d={d} fill="currentColor" opacity={kind === "h" ? 0.5 : undefined} />
+          ),
+        )}
+      </svg>
+    );
+  }
   const d = P[name] ?? P.music;
   const filled = FILLED.has(name);
   return (
