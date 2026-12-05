@@ -19,13 +19,26 @@ export function VersionBadge() {
   };
 
   return (
-    <div className={s.versionDock}>
+    <>
       <button className={s.version} onClick={show} title="Что нового?">
         {APP_VERSION}
         {fresh && <span className={s.versionDot} aria-label="новая версия" />}
       </button>
       {open && <WhatsNewModal onClose={() => setOpen(false)} />}
-    </div>
+    </>
+  );
+}
+
+/** Для Настроек (на телефоне боковой панели с версией нет): «Лира 1.1.3 · Что нового?» */
+export function VersionLine() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn ghost" onClick={() => setOpen(true)}>
+        Лира {APP_VERSION} · Что нового?
+      </button>
+      {open && <WhatsNewModal onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

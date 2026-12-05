@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
 import { LyreMark } from "../ui/LyreMark";
+import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
 
@@ -39,12 +40,15 @@ function SidebarInner() {
 
   return (
     <nav className={s.side}>
-      <Link href="/" className={s.logo}>
-        <span className={s.logoMark}>
-          <LyreMark size={19} />
-        </span>
-        Лира
-      </Link>
+      <div className={s.logoRow}>
+        <Link href="/" className={s.logo}>
+          <span className={s.logoMark}>
+            <LyreMark size={19} />
+          </span>
+          Лира
+        </Link>
+        <VersionBadge />
+      </div>
       {NAV.map((n) => {
         const active = n.href === "/" ? path === "/" : norm(path).startsWith(n.href);
         return (
