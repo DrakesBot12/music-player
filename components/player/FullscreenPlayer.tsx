@@ -82,6 +82,8 @@ export function FullscreenPlayer() {
   const wordMode = track?.lyricsMode === "word";
   const base = style.background === "color" ? style.backgroundColor : shade(color, 0.42);
   const hasBg = !!track?.background;
+  // brat поверх фона трека (картинка/видео)
+  const bratMedia = bratOn && hasBg && style.brat.bgMode === "media";
   const rightCol = (showLyrics && !brat) || historyOn;
   const splitLayout = (showLyrics || historyOn) && !wallpaper && !(isMobile && mobileLyrics);
 
@@ -158,7 +160,7 @@ export function FullscreenPlayer() {
               <Visualizer colors={palette} intensity={0.8} />
             </div>
           )}
-          {hasBg && !bratOn && <TrackBackground track={track} color={base} />}
+          {hasBg && (!bratOn || bratMedia) && <TrackBackground track={track} color={base} />}
           {bratOn && (
             <BratView
               lyrics={hasLyrics ? lyr.lyrics : null}
@@ -167,6 +169,8 @@ export function FullscreenPlayer() {
               idleText={track.title}
               leftInset={splitLayout && !isMobile ? 0.4 : 0}
               blobs={palette}
+              coverColor={color}
+              media={bratMedia}
             />
           )}
 
