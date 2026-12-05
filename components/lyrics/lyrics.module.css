@@ -10,6 +10,7 @@
   letter-spacing: var(--ls);
   text-align: var(--align);
   user-select: none;
+  touch-action: none; /* листаем сами — без «потянуть, чтобы обновить» */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
 }

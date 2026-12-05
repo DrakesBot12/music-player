@@ -21,6 +21,8 @@ import { TrackBackground } from "./TrackBackground";
 import { SidePanels } from "./SidePanels";
 import { VolumePop } from "./VolumePop";
 import { HistoryView } from "./HistoryView";
+import { useSwipeTrack } from "./useSwipeTrack";
+import { LyricPeek } from "./LyricPeek";
 import s from "./fullscreen.module.css";
 
 /** Последнее «устоявшееся» значение: пока settled=false, держим прошлое (без мигания раскладки). */
@@ -46,6 +48,7 @@ export function FullscreenPlayer() {
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const lyr = useLyrics();
   const isMobile = useMediaQuery("(max-width: 860px)");
+  const swipe = useSwipeTrack();
   const [mobileLyrics, setMobileLyrics] = useState(false);
   const [chrome, setChrome] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,6 +90,8 @@ export function FullscreenPlayer() {
   const bratMedia = bratOn && hasBg && style.brat.bgMode === "media";
   const rightCol = (showLyrics && !brat) || historyOn;
   const splitLayout = (showLyrics || historyOn) && !wallpaper && !(isMobile && mobileLyrics);
+  /** Телефон, экран с обложкой (не текст, не обои) */
+  const mobileCover = isMobile && !wallpaper && (!mobileLyrics || !showLyrics);
 
   // Чистый экран: в обоях и в режиме текста верхние кнопки и курсор прячутся, пока не двигаешь мышью.
   // Пока открыто меню или панель — не прячем.
@@ -192,7 +197,19 @@ export function FullscreenPlayer() {
             )}
           </div>
 
-          <div className={`${s.content} ${splitLayout ? s.split : s.solo} ${bratOn ? s.isBrat : ""}`}>
+          <div
+            className={`${s.content} ${splitLayout ? s.split : s.solo} ${bratOn ? s.isBrat : ""} ${mobileCover ? s.mobileCover : ""}`}
+            {...(isMobile && !wallpaper ? swipe : {})}
+          >
+            {/* телефон: сверху бегущий текст (или имя исполнителя), всё остальное — внизу */}
+            {mobileCover && (
+              <LyricPeek
+                track={track}
+                lyrics={hasLyrics && !lyricsHidden ? lyr.lyrics : null}
+                offset={offset}
+                onOpen={() => setMobileLyrics(true)}
+              />
+            )}
             {(!isMobile || !mobileLyrics || !showLyrics) && !wallpaper && (
               <div className={s.side}>
                 <div className={s.coverWrap}>
@@ -311,7 +328,7 @@ export function FullscreenPlayer() {
                       overrides={track.overrides}
                       wordMode={wordMode}
                       offset={offset}
-                      anchor={0.5}
+                      anchor={isMobile ? 0.36 : 0.5}
                     />
                   ) : null}
                 </Swap>

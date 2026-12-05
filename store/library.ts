@@ -143,11 +143,14 @@ const indexKey = (kind: StorageKind) => `msc:index:${kind}`;
 // ── облако: что хранится у каждого слушателя отдельно ─────────────
 /** Лайки, история и настройки воспроизведения — свои у каждого. */
 const CLOUD_LOCAL_KEY = "msc:cloud-local";
-/** Свои мелочи о треках: скрыт ли текст, кэш цветов. */
+/** Свои правки треков у гостя: скрыт ли текст, кэш цветов, а также оформление — видны только ему. */
 const CLOUD_OVERLAY_KEY = "msc:cloud-overlay";
+/** Мелочи, которые у каждого свои и о которых не надо предупреждать. */
 const OVERLAY_FIELDS = ["color", "palette", "lyricsAutoSearched", "lyricsHidden"] as const;
-type Overlay = Record<string, Partial<Pick<TrackMeta, (typeof OVERLAY_FIELDS)[number]>>>;
+type Overlay = Record<string, Partial<TrackMeta>>;
 let overlay: Overlay = {};
+/** Гость поменял общие стили/плейлисты — его версия живёт только у него. */
+let guestShared: Partial<cloud.SharedData> = {};
 /** Тексты, найденные у гостя автопоиском: видны ему до перезагрузки. */
 const guestLyrics = new Map<string, string | null>();
 
@@ -158,14 +161,29 @@ function denied() {
   toast("Менять общую библиотеку может только владелец — вход в Настройках");
 }
 
+const TOLD_KEY = "lira:local-edits-told";
+/** Один раз: гостю объясняем, что его правки — только у него. */
+function toldLocal() {
+  try {
+    if (localStorage.getItem(TOLD_KEY)) return;
+    localStorage.setItem(TOLD_KEY, "1");
+  } catch {
+    return;
+  }
+  toast("Изменения сохранятся только у вас на этом устройстве. Чтобы поменять для всех, нужен вход владельца — Настройки → Админка", undefined, 9000);
+}
+
 function localPart(d: LibraryData) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { defaultStyle, ...settings } = d.settings;
-  return { liked: d.liked, history: d.history, settings };
+  return { liked: d.liked, history: d.history, settings, guestShared };
 }
 
 function composeCloudData(shared: Partial<cloud.SharedData> | null, local: Partial<ReturnType<typeof localPart>> | null): LibraryData {
   const e = emptyLibraryData();
+  guestShared = local?.guestShared ?? {};
+  // правки гостя поверх общих — у него на устройстве
+  shared = { ...shared, ...guestShared };
   return {
     ...e,
     playlists: shared?.playlists ?? [],
@@ -256,9 +274,7 @@ export const useLibrary = create<LibState>((set, get) => {
   };
 
   const saveOverlay = (id: string, patch: Partial<TrackMeta>) => {
-    const cur = { ...overlay[id] };
-    for (const k of OVERLAY_FIELDS) if (k in patch) (cur as Record<string, unknown>)[k] = patch[k];
-    overlay = { ...overlay, [id]: cur };
+    overlay = { ...overlay, [id]: { ...overlay[id], ...patch } };
     idbSet(CLOUD_OVERLAY_KEY, overlay).catch(() => {});
   };
 
@@ -542,13 +558,10 @@ export const useLibrary = create<LibState>((set, get) => {
       const t = get().byId[id];
       if (!t) return;
       if (guest()) {
-        // Гостю можно только своё: скрыть текст, кэш цветов.
-        const own: Partial<TrackMeta> = {};
-        for (const k of OVERLAY_FIELDS) if (k in patch) (own as Record<string, unknown>)[k] = patch[k];
-        if (Object.keys(patch).some((k) => !(OVERLAY_FIELDS as readonly string[]).includes(k))) denied();
-        if (!Object.keys(own).length) return;
-        replaceTrack({ ...t, ...own });
-        saveOverlay(id, own);
+        // Гость меняет только у себя: правки лежат в его «слое» поверх общей библиотеки.
+        if (Object.keys(patch).some((k) => !(OVERLAY_FIELDS as readonly string[]).includes(k))) toldLocal();
+        replaceTrack({ ...t, ...patch });
+        saveOverlay(id, patch);
         return;
       }
       if (isCloud() && overlay[id] && OVERLAY_FIELDS.some((k) => k in patch && overlay[id][k] !== undefined)) {
@@ -616,11 +629,14 @@ export const useLibrary = create<LibState>((set, get) => {
       if (isCloud()) {
         sharedChanged = JSON.stringify(cloud.sharedPart(prev)) !== JSON.stringify(cloud.sharedPart(res));
         if (sharedChanged && guest()) {
-          // Плейлисты, стили и шрифты — общие: гость их не меняет.
-          Object.assign(res, { playlists: prev.playlists, presets: prev.presets, artistStyles: prev.artistStyles, googleFonts: prev.googleFonts });
-          res.settings = { ...res.settings, defaultStyle: prev.settings.defaultStyle };
+          // Плейлисты, стили и шрифты — общие: гость меняет их только у себя.
+          const a = cloud.sharedPart(prev);
+          const b = cloud.sharedPart(res);
+          for (const k of Object.keys(b) as (keyof cloud.SharedData)[]) {
+            if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) (guestShared as Record<string, unknown>)[k] = b[k];
+          }
           sharedChanged = false;
-          denied();
+          toldLocal();
         }
       }
       set({ data: res });
@@ -777,7 +793,13 @@ export const useLibrary = create<LibState>((set, get) => {
     async setBackground(id, spec) {
       const t = get().byId[id];
       if (!t) return;
-      if (guest()) return denied();
+      if (guest()) {
+        // фон-цвет/градиент гость ставит себе; свой файл — только владелец
+        if (spec?.kind === "file") return denied();
+        await get().updateTrack(id, { background: spec });
+        set({ version: get().version + 1 });
+        return;
+      }
       if (spec?.kind !== "file" && t.backgroundFile && isCloud()) {
         await cloud.removeObjects([`${id}/${t.backgroundFile}`]);
         await cloud.patchTrackRow(id, { background_file: null });

@@ -1,7 +1,9 @@
 "use client";
+import { useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { useUI, type FullscreenPanel } from "@/store/ui";
 import { Icon } from "../ui/Icon";
+import { useMediaQuery } from "../hooks";
 import { LyricsSearchPanel } from "../panels/LyricsSearchPanel";
 import { SyncEditor } from "../panels/SyncEditor";
 import { StyleEditor } from "../panels/StyleEditor";
@@ -20,11 +22,57 @@ const TITLES: Record<Exclude<FullscreenPanel, null>, string> = {
 export function SidePanels({ track, panel }: { track: Track; panel: FullscreenPanel }) {
   const close = () => useUI.getState().setPanel(null);
   const wide = panel === "sync";
+  const isMobile = useMediaQuery("(max-width: 860px)");
+  const box = useRef<HTMLElement>(null);
+  /** Где верх шторки на телефоне (px от верха экрана); null — как по умолчанию */
+  const [top, setTop] = useState<number | null>(null);
+  const drag = useRef<{ y: number; top: number; t: number; last: number } | null>(null);
+
+  // Шторку на телефоне тянут за шапку: вверх-вниз; утянули низко или смахнули — закрылась.
+  const onDown = (e: React.PointerEvent) => {
+    if (!isMobile || (e.target as HTMLElement).closest("button")) return;
+    const el = box.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    drag.current = { y: e.clientY, top: r.top, t: performance.now(), last: r.top };
+    el.style.transition = "none";
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const el = box.current;
+    if (!d || !el) return;
+    const next = Math.max(8, Math.min(window.innerHeight - 90, d.top + e.clientY - d.y));
+    d.last = next;
+    el.style.top = `${next}px`;
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const el = box.current;
+    drag.current = null;
+    if (!d || !el) return;
+    el.style.transition = "";
+    const v = (e.clientY - d.y) / Math.max(1, performance.now() - d.t); // px/мс
+    if (d.last > window.innerHeight * 0.75 || (v > 0.9 && e.clientY - d.y > 60)) {
+      el.style.top = "";
+      setTop(null);
+      close();
+      return;
+    }
+    setTop(d.last);
+  };
+
   return (
-    <aside className={`${s.drawer} ${panel ? s.drawerOpen : ""} ${wide ? s.drawerWide : ""}`} data-own-drop>
+    <aside
+      ref={box}
+      className={`${s.drawer} ${panel ? s.drawerOpen : ""} ${wide ? s.drawerWide : ""}`}
+      style={isMobile && top != null ? { top } : undefined}
+      data-own-drop
+    >
       {panel && (
         <>
-          <div className={s.drawerHead}>
+          <div className={s.drawerHead} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+            <span className={s.grabber} aria-hidden />
             <h3>{TITLES[panel]}</h3>
             <span className="muted ellipsis" style={{ fontSize: 12, flex: 1 }}>
               {track.title}

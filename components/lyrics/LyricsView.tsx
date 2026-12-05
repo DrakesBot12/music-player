@@ -247,7 +247,38 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
 
   // Ручная прокрутка колёсиком: через 3 с текст сам возвращается к текущей строке.
   // Дальше 20rem за первую и последнюю строку не уезжаем — текст не теряется с экрана.
-  const onWheel = (e: React.WheelEvent) => {
+  const onWheel = (e: React.WheelEvent) => scrollBy(e.deltaY, "120ms");
+
+  // Телефон: текст листают пальцем (вверх-вниз). Свайп вбок — это смена трека, его не трогаем.
+  const touch = useRef<{ y: number; x: number; vert: boolean | null; moved: boolean } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    touch.current = { y: t.clientY, x: t.clientX, vert: null, moved: false };
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = touch.current;
+    if (!s) return;
+    const t = e.touches[0];
+    const dy = t.clientY - s.y;
+    if (s.vert == null) {
+      if (Math.hypot(t.clientX - s.x, dy) < 8) return;
+      s.vert = Math.abs(dy) >= Math.abs(t.clientX - s.x);
+    }
+    if (!s.vert) return;
+    s.moved = true;
+    scrollBy(-dy, "0ms");
+    s.y = t.clientY;
+    s.x = t.clientX;
+  };
+  /** После листания «клик» по строке не перематывает трек */
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (!touch.current?.moved) return;
+    touch.current = null;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const scrollBy = (delta: number, ms: string) => {
     const el = box.current;
     const target = lineEls.current[Math.max(0, shown)];
     const last = lineEls.current[lines.length - 1];
@@ -261,10 +292,10 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     let hi = margin;
     lo = Math.min(lo, base);
     hi = Math.max(hi, base);
-    const y = Math.max(lo, Math.min(hi, base - (userScroll.current + e.deltaY)));
+    const y = Math.max(lo, Math.min(hi, base - (userScroll.current + delta)));
     userScroll.current = base - y;
     lastWheel.current = performance.now();
-    lineEls.current.forEach((ln) => ln && (ln.style.transitionDuration = "120ms"));
+    lineEls.current.forEach((ln) => ln && (ln.style.transitionDuration = ms));
     layout(true);
     if (scrollTimer.current) clearTimeout(scrollTimer.current);
     scrollTimer.current = setTimeout(returnToCurrent, 3000);
@@ -306,6 +337,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
       className={`${s.lyrics} ${s["t_" + transition]} ${className ?? ""}`}
       style={vars}
       onWheel={onWheel}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onClickCapture={onClickCapture}
       data-karaoke={wordMode ? style.karaoke : undefined}
       data-outline={strokeW > 0 ? (hollow ? "hollow" : "solid") : undefined}
     >
