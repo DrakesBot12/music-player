@@ -1,6 +1,4 @@
 // Сканирование и импорт библиотеки «папка = трек».
-import { parseBlob, selectCover } from "music-metadata";
-import { unzipSync } from "fflate";
 import type { BackgroundSpec, Track, TrackMeta } from "./types";
 import {
   AUDIO_EXT,
@@ -71,6 +69,8 @@ function splitFileName(name: string) {
 
 async function readTags(file: File) {
   try {
+    // теги читаем только при импорте — библиотеку грузим по требованию, а не при открытии сайта
+    const { parseBlob, selectCover } = await import("music-metadata");
     const md = await parseBlob(file, { duration: true, skipPostHeaders: true });
     const pic = selectCover(md.common.picture);
     return {
@@ -284,7 +284,7 @@ export async function decodeText(file: Blob): Promise<string> {
  * Привести файл текста к нашему формату: с таймингами → lyrics.lrc (UTF-8),
  * без таймингов → lyrics.txt (из него расставляются тайминги в «Синхронизации»).
  */
-export async function normalizeLyrics(file: Blob): Promise<{ name: string; text: string } | null> {
+async function normalizeLyrics(file: Blob): Promise<{ name: string; text: string } | null> {
   const text = await decodeText(file);
   if (!text.trim()) return null;
   return /\[\d{1,3}:\d{1,2}([.:]\d{1,3})?\]/.test(text) ? { name: "lyrics.lrc", text } : { name: "lyrics.txt", text };
@@ -396,6 +396,7 @@ export async function expandZips(files: { file: File; path: string }[]) {
       out.push(f);
       continue;
     }
+    const { unzipSync } = await import("fflate");
     const data = unzipSync(new Uint8Array(await f.file.arrayBuffer()));
     for (const [p, bytes] of Object.entries(data)) {
       if (p.endsWith("/") || !bytes.length) continue;

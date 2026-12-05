@@ -23,7 +23,7 @@ const canvas = typeof document !== "undefined" ? document.createElement("canvas"
 const ctx = canvas?.getContext("2d") ?? null;
 
 /** Раскрыть var(--x) из CSS в реальные имена семейств (canvas не понимает переменные). */
-export function resolveFontFamily(font: string): string {
+function resolveFontFamily(font: string): string {
   if (typeof document === "undefined") return font;
   const css = getComputedStyle(document.documentElement);
   return font.replace(/var\((--[\w-]+)\)/g, (_, name) => css.getPropertyValue(name).trim() || "sans-serif");

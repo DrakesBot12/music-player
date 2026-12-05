@@ -42,7 +42,7 @@ export function VersionLine() {
   );
 }
 
-export function WhatsNewModal({ onClose }: { onClose: () => void }) {
+function WhatsNewModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Что нового?" onClose={onClose}>
       <div className={s.releases}>

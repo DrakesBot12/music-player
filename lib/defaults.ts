@@ -1,9 +1,9 @@
 import type { LibraryData, LyricStyle, Settings, Track, BratOptions } from "./types";
 
-export const DEFAULT_BRAT: BratOptions = { theme: "green", stretch: 1, blur: 1.6 };
+const DEFAULT_BRAT: BratOptions = { theme: "green", stretch: 1, blur: 1.6 };
 
 /** Стиль текста по умолчанию — похож на ЯМ: жирный, белый, соседние строки серые. */
-export const BASE_STYLE: Required<Omit<LyricStyle, "brat" | "backgroundColor">> & {
+const BASE_STYLE: Required<Omit<LyricStyle, "brat" | "backgroundColor">> & {
   brat: BratOptions;
   backgroundColor: string;
 } = {

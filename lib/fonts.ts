@@ -97,15 +97,6 @@ export function loadGoogleFont(name: string): Promise<boolean> {
   return p;
 }
 
-/** Если fontFamily — Google-шрифт из списка пользователя, подгрузить его. */
-export function ensureFontsFor(families: (string | undefined)[], googleFonts: string[]) {
-  for (const f of families) {
-    if (!f) continue;
-    const name = f.replace(/^'|'$/g, "");
-    if (googleFonts.includes(name)) loadGoogleFont(name);
-  }
-}
-
 export async function listSystemFonts(): Promise<string[] | null> {
   if (!window.queryLocalFonts) return null;
   try {

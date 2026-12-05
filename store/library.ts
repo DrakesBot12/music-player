@@ -120,7 +120,7 @@ const trackWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; reso
 let saveRun: (() => void) | null = null;
 
 /** Записать отложенные track.json и library.json сразу — когда вкладку прячут или закрывают. */
-export function flushPendingWrites() {
+function flushPendingWrites() {
   for (const w of [...trackWrites.values()]) {
     clearTimeout(w.timer);
     w.run();
