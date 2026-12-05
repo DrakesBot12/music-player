@@ -60,6 +60,10 @@ export interface LyricStyle {
   transitionMs?: number;
   karaoke?: KaraokeStyle;
   beatPulse?: boolean;
+  /** Скорость воспроизведения, 0.5–2 (текст идёт по времени трека и не сбивается) */
+  speed?: number;
+  /** При ускорении сохранять тон голоса (иначе — как speed up: выше и быстрее) */
+  keepPitch?: boolean;
   background?: "cover" | "color";
   backgroundColor?: string;
   visualizer?: boolean;

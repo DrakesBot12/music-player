@@ -29,6 +29,8 @@ export const BASE_STYLE: Required<Omit<LyricStyle, "brat" | "backgroundColor">> 
   transitionMs: 520,
   karaoke: "sweep",
   beatPulse: false,
+  speed: 1,
+  keepPitch: false,
   background: "cover",
   backgroundColor: "#202024",
   visualizer: true,

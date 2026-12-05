@@ -27,6 +27,9 @@ class AudioEngine {
   private baseT = 0;
   private basePerf = 0;
   private freqBuf: Uint8Array<ArrayBuffer> | null = null;
+  // скорость воспроизведения
+  private rate = 1;
+  private keepPitch = false;
 
   private ensureEls() {
     if (this.els.length || typeof window === "undefined") return;
@@ -41,6 +44,7 @@ class AudioEngine {
       el.addEventListener("loadedmetadata", () => i === this.active && this.emit("loaded"));
       el.addEventListener("error", () => i === this.active && this.emit("error"));
       this.els.push(el);
+      this.applyRate(el);
     }
     this.applyVolume();
   }
@@ -109,6 +113,7 @@ class AudioEngine {
     const el = this.el;
     if (!el) return;
     el.src = url;
+    this.applyRate(el);
     el.currentTime = startAt;
     this.resetClock(startAt);
   }
@@ -177,6 +182,22 @@ class AudioEngine {
     return Math.min(est, ct + 0.35);
   }
 
+  /** Скорость: смена src сбрасывает playbackRate, поэтому храним и ставим заново при каждой загрузке. */
+  setRate(rate: number, keepPitch: boolean) {
+    const r = Math.max(0.25, Math.min(4, rate || 1));
+    if (r === this.rate && keepPitch === this.keepPitch) return;
+    this.rate = r;
+    this.keepPitch = keepPitch;
+    this.els.forEach((el) => this.applyRate(el));
+    if (this.el) this.resetClock(this.el.currentTime);
+  }
+
+  private applyRate(el: HTMLAudioElement) {
+    el.defaultPlaybackRate = this.rate;
+    el.playbackRate = this.rate;
+    el.preservesPitch = this.keepPitch;
+  }
+
   setVolume(v: number) {
     this.volume = Math.max(0, Math.min(1, v));
     this.applyVolume();
@@ -214,6 +235,7 @@ class AudioEngine {
     const now = this.ctx.currentTime;
     const next = this.els[to];
     next.src = url;
+    this.applyRate(next);
     next.currentTime = 0;
     this.gains[to].gain.cancelScheduledValues(now);
     this.gains[to].gain.setValueAtTime(0, now);

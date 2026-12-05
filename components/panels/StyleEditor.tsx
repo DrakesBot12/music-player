@@ -387,6 +387,7 @@ function Basic({
           />
         </Field>
       )}
+      <SpeedFields eff={eff} patch={patch} />
       <Field label="Пульс в бит" hint="Экспериментально: текущая строка чуть подпрыгивает на долях — ловит и бас, и мелодию">
         <Switch value={eff.beatPulse} onChange={(beatPulse) => patch({ beatPulse })} />
         <span className="muted" style={{ fontSize: 11 }}>эксперимент</span>
@@ -412,6 +413,32 @@ function Basic({
         <Switch value={eff.visualizer} onChange={(visualizer) => patch({ visualizer })} />
       </Field>
         </>
+      )}
+    </>
+  );
+}
+
+// ── скорость воспроизведения ──────────────────────────────────────
+
+const SPEEDS = ["0.75", "1", "1.25", "1.5", "2"] as const;
+
+function SpeedFields({ eff, patch }: { eff: ReturnType<typeof resolveStyle>; patch: (p: Partial<LyricStyle>) => void }) {
+  return (
+    <>
+      <Field label="Скорость" hint="Ускоряет или замедляет музыку — текст идёт по времени трека и остаётся в синхроне">
+        <Seg
+          value={String(eff.speed)}
+          onChange={(v) => patch({ speed: Number(v) })}
+          options={SPEEDS.map((v) => [v, `×${v.replace(".", ",")}`] as [string, string])}
+        />
+      </Field>
+      <Field label="Точно">
+        <Slider value={eff.speed} min={0.5} max={2} step={0.05} onChange={(speed) => patch({ speed })} format={(v) => `×${v.toFixed(2).replace(".", ",")}`} />
+      </Field>
+      {eff.speed !== 1 && (
+        <Field label="Сохранять тон" hint="Выкл — как speed up: голос выше. Вкл — тот же тон, только быстрее или медленнее">
+          <Switch value={eff.keepPitch} onChange={(keepPitch) => patch({ keepPitch })} />
+        </Field>
       )}
     </>
   );
@@ -478,6 +505,7 @@ function BratSettings({
       </Field>
 
       <Section>Движение</Section>
+      <SpeedFields eff={eff} patch={patch} />
       <Field label="Пульс в бит" hint="Текст чуть подпрыгивает на долях">
         <Switch value={eff.beatPulse} onChange={(beatPulse) => patch({ beatPulse })} />
       </Field>
