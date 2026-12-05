@@ -9,6 +9,8 @@ import { findLineIndex } from "@/lib/lyrics/lrc";
 import { engine } from "@/lib/audio/engine";
 import { BeatDetector } from "@/lib/audio/beat";
 import { Visualizer } from "../player/Visualizer";
+import { luminance, readableOn } from "@/lib/color";
+import { BeatBars, Outro } from "./LyricsExtras";
 import s from "./brat.module.css";
 
 interface Props {
@@ -28,14 +30,6 @@ interface Props {
   /** Под текстом лежит фон трека (картинка/видео) — сцену делаем прозрачной */
   media?: boolean;
   className?: string;
-}
-
-/** Яркость цвета 0–1 (для выбора чёрного/белого текста). */
-function lum(hex: string): number {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return 0.5;
-  const n = parseInt(m[1], 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
 
 export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previewText, blobs, coverColor, media, className }: Props) {
@@ -90,9 +84,27 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
     return () => cancelAnimationFrame(raf);
   }, [lyrics, offset, previewText, theme.cycle, style.beatPulse]);
 
+  // Пустая строка: после последней — финал, между куплетами — полоски в такт.
+  // Текст прошлой строки при этом уходит вверх и гаснет (как в классическом виде).
+  const { first, last } = useMemo(() => {
+    const ls = lyrics?.lines ?? [];
+    let f = -1;
+    let l = -1;
+    ls.forEach((x, i) => {
+      if (x.text.trim()) {
+        if (f < 0) f = i;
+        l = i;
+      }
+    });
+    return { first: f, last: l };
+  }, [lyrics]);
+  const emptyNow = previewText == null && !!lyrics && idx >= 0 && !lyrics.lines[idx].text.trim();
+  const phase: "outro" | "break" | null = emptyNow && idx > first && first >= 0 ? (idx > last ? "outro" : "break") : null;
+  let prevText = "";
+  if (phase && lyrics) for (let i = idx; i >= 0 && !prevText; i--) prevText = lyrics.lines[i].text.trim();
   const rawText =
     previewText ??
-    (lyrics && idx >= 0 ? lyrics.lines[idx].text.trim() || "…" : idleText);
+    (phase ? prevText : lyrics && idx >= 0 ? lyrics.lines[idx].text.trim() || idleText : idleText);
   const upper = opts.textCase === "upper" || ((opts.textCase ?? "theme") === "theme" && !!theme.upper);
   const text = upper ? rawText.toLocaleUpperCase() : rawText.toLocaleLowerCase();
   const family = opts.fontFamily || theme.font;
@@ -126,11 +138,10 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
   const onMedia = bgMode === "media" && !!media;
   const background =
     bgMode === "cover" && coverColor ? coverColor : bgMode === "color" && opts.bg ? opts.bg : onMedia ? "transparent" : bg;
-  // на обложке и фоне трека цвет темы может слиться — подбираем чёрный/белый, если свой не задан
-  const color =
-    opts.color || (onMedia ? "#fff" : bgMode === "cover" && coverColor ? (lum(coverColor) > 0.55 ? "#000" : "#fff") : fg);
+  // фон не из темы — цвет текста подбираем сам (чёрный/белый), если свой не задан
+  const color = opts.color || (onMedia ? "#fff" : bgMode === "theme" ? fg : readableOn(background));
   const live = (opts.live ?? (!!theme.glow && style.visualizer)) && !!blobs?.length;
-  const darkBg = onMedia || lum(background) < 0.45;
+  const darkBg = onMedia || luminance(background) < 0.2;
   const blur = opts.blur * ((layout?.size ?? 100) / 100);
 
   const stageStyle = { background } as CSSProperties;
@@ -153,8 +164,8 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
         <div ref={pulseEl} className={s.pulse}>
           {layout && (
             <div
-              key={`${idx}|${text}`}
-              className={`${s.text} ${theme.strike ? s.strike : ""} ${theme.glow ? s.glow : ""}`}
+              key={phase ? `leave|${text}` : `${idx}|${text}`}
+              className={`${s.text} ${phase ? s.leaveUp : ""} ${theme.strike ? s.strike : ""} ${theme.glow ? s.glow : ""}`}
               style={{
                 color,
                 fontFamily: family,
@@ -187,6 +198,11 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
             </div>
           )}
         </div>
+        {phase && (
+          <div className={s.extra} style={{ color }}>
+            {phase === "outro" ? <Outro key={idleText} /> : <BeatBars />}
+          </div>
+        )}
       </div>
     </div>
   );

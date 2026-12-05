@@ -13,6 +13,8 @@ import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
 import { Field, Slider, Color, Switch, Seg, Section } from "./controls";
 import { FontPicker } from "./FontPicker";
+import { useTrackColor, shade } from "../hooks";
+import { contrast, readableOn, POOR_CONTRAST } from "@/lib/color";
 import s from "./panels.module.css";
 
 type Scope = "track" | "artist" | "all";
@@ -409,12 +411,30 @@ function Basic({
           <Color value={eff.backgroundColor} onChange={(backgroundColor) => patch({ backgroundColor })} />
         </Field>
       )}
+      {eff.background === "color" && <ContrastWarn fg={eff.color} bg={eff.backgroundColor} />}
       <Field label="Живой фон" hint="Цветные пятна из цветов обложки, которые дышат под музыку (когда нет своего фона)">
         <Switch value={eff.visualizer} onChange={(visualizer) => patch({ visualizer })} />
       </Field>
         </>
       )}
     </>
+  );
+}
+
+// ── предупреждение о плохом контрасте ─────────────────────────────
+
+/** Свой цвет текста почти сливается с фоном — подсказываем. Крестик прячет до смены цветов. */
+function ContrastWarn({ fg, bg }: { fg: string; bg: string }) {
+  const key = `${fg}|${bg}`.toLowerCase();
+  const [hidden, setHidden] = useState<string | null>(null);
+  if (hidden === key || contrast(fg, bg) >= POOR_CONTRAST) return null;
+  return (
+    <div className={s.warn} role="status">
+      <span>На этом фоне текст будет плохо читаться — попробуйте {readableOn(bg) === "#000000" ? "тёмный" : "светлый"} цвет текста или другой фон.</span>
+      <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => setHidden(key)} title="Скрыть">
+        <Icon name="close" size={12} />
+      </button>
+    </div>
   );
 }
 
@@ -466,6 +486,10 @@ function BratSettings({
     ["color", "Свой цвет"],
   ];
   if (track.background) bgOptions.push(["media", "Фон трека"]);
+  const coverColor = useTrackColor(track);
+  // какой фон сейчас под текстом (у мигающих тем и фона-картинки — неизвестно)
+  const bgNow = bgMode === "cover" ? coverColor : bgMode === "color" ? (o.bg ?? th.bg) : bgMode === "theme" && !th.cycle ? th.bg : null;
+  const autoColor = bgMode === "theme" ? th.color : bgMode === "media" ? "#ffffff" : bgNow ? readableOn(bgNow) : th.color;
 
   return (
     <>
@@ -495,14 +519,15 @@ function BratSettings({
       </Field>
 
       <Section>Цвет текста</Section>
-      <Field label="Цвет" hint="Пусто — цвет темы; на обложке и фоне трека подбирается чёрный или белый">
-        <Color value={o.color ?? th.color} onChange={(color) => patchBrat({ color })} />
+      <Field label="Цвет" hint="«Авто» — цвет темы, а на обложке и своём фоне — чёрный или белый, что лучше читается">
+        <Color value={o.color ?? autoColor} onChange={(color) => patchBrat({ color })} />
         {o.color && (
           <button className="btn small ghost" onClick={() => patchBrat({ color: undefined })}>
             Авто
           </button>
         )}
       </Field>
+      {o.color && bgNow && <ContrastWarn fg={o.color} bg={bgNow} />}
 
       <Section>Движение</Section>
       <SpeedFields eff={eff} patch={patch} />
@@ -519,6 +544,7 @@ function BratSettings({
           <Color value={o.bg ?? th.bg} onChange={(bg) => patchBrat({ bg })} />
         </Field>
       )}
+      {o.color && bgNow && bgMode !== "theme" && <ContrastWarn fg={o.color} bg={bgNow} />}
       {bgMode === "media" && !track.background && (
         <div className="muted" style={{ fontSize: 12 }}>У трека нет своего фона — добавьте его в «Текст → Фон трека».</div>
       )}
@@ -561,6 +587,7 @@ function Advanced({
   const patchPart = (p: Partial<PartStyle>) => setPart({ ...(current ?? {}), ...p });
 
   const lines = useMemo(() => lyrics?.lines ?? [], [lyrics]);
+  const coverColor = useTrackColor(track);
 
   return (
     <>
@@ -568,6 +595,7 @@ function Advanced({
       <Field label="Текущая строка">
         <Color value={eff.color} onChange={(color) => patch({ color })} />
       </Field>
+      <ContrastWarn fg={eff.color} bg={eff.background === "color" ? eff.backgroundColor : shade(coverColor, 0.42)} />
       <Field label="Остальные строки">
         <Color value={eff.dimColor} onChange={(dimColor) => patch({ dimColor })} />
       </Field>

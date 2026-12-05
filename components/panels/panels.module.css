@@ -376,3 +376,21 @@
     height: 30px !important;
   }
 }
+
+/* предупреждение: текст плохо читается на фоне */
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 184, 0, 0.12);
+  border: 1px solid rgba(255, 184, 0, 0.35);
+  color: #ffd36b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.warn span {
+  flex: 1;
+}
