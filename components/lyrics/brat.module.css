@@ -1,0 +1,51 @@
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: background-color 0.12s linear;
+}
+.block {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+.pulse {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+.text {
+  white-space: nowrap;
+  transform-origin: center;
+  animation: bratIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  font-kerning: normal;
+  -webkit-font-smoothing: antialiased;
+}
+.row {
+  display: flex;
+  width: 100%;
+}
+.strike .row span {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.075em;
+}
+.glow {
+  text-shadow:
+    0 0 0.08em currentColor,
+    0 0 0.35em color-mix(in srgb, currentColor 60%, transparent);
+}
+@keyframes bratIn {
+  from {
+    opacity: 0;
+    translate: 0 0.15em;
+  }
+}
+/* живой фон под текстом (тема neon) — как в классическом виде */
+.viz {
+  position: absolute;
+  inset: -12%;
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}

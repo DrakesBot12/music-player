@@ -1,0 +1,86 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import { useLibrary } from "@/store/library";
+import { Icon } from "../ui/Icon";
+import s from "./shell.module.css";
+import { nTracks } from "@/lib/plural";
+
+const NAV = [
+  { href: "/", icon: "home", label: "Поток" },
+  { href: "/search/", icon: "search", label: "Поиск" },
+  { href: "/library/", icon: "library", label: "Треки" },
+  { href: "/liked/", icon: "heart", label: "Мне нравится" },
+  { href: "/playlists/", icon: "list", label: "Плейлисты" },
+  { href: "/history/", icon: "history", label: "История" },
+  { href: "/settings/", icon: "settings", label: "Настройки" },
+];
+
+export function Sidebar() {
+  return (
+    <Suspense fallback={<nav className={s.side} />}>
+      <SidebarInner />
+    </Suspense>
+  );
+}
+
+function SidebarInner() {
+  const path = usePathname();
+  const params = useSearchParams();
+  const playlists = useLibrary((st) => st.data.playlists);
+  const count = useLibrary((st) => st.tracks.length);
+  const kind = useLibrary((st) => st.kind);
+  const progress = useLibrary((st) => st.progress);
+  const importing = useLibrary((st) => st.importing);
+  const createPlaylist = useLibrary((st) => st.createPlaylist);
+  const norm = (p: string) => (p.endsWith("/") ? p : p + "/");
+
+  return (
+    <nav className={s.side}>
+      <Link href="/" className={s.logo}>
+        <span className={s.logoMark}>
+          <Icon name="music" size={17} />
+        </span>
+        msc
+      </Link>
+      {NAV.map((n) => {
+        const active = n.href === "/" ? path === "/" : norm(path).startsWith(n.href);
+        return (
+          <Link key={n.href} href={n.href} className={`${s.nav} ${active ? s.active : ""} ${n.href === "/history/" ? s.desktopOnly : ""}`}>
+            <Icon name={n.icon} size={20} />
+            <span>{n.label}</span>
+          </Link>
+        );
+      })}
+
+      <div className={s.sideTitle}>
+        Плейлисты
+        <button className="icon-btn" style={{ width: 26, height: 26 }} title="Новый плейлист" onClick={() => createPlaylist(`Плейлист ${playlists.length + 1}`)}>
+          <Icon name="plus" size={16} />
+        </button>
+      </div>
+      {playlists.map((p) => (
+        <Link
+          key={p.id}
+          href={`/playlist/?id=${p.id}`}
+          className={`${s.plist} ${params.get("id") === p.id ? s.active : ""}`}
+        >
+          <span className={s.plistIcon}>
+            <Icon name="music" size={16} />
+          </span>
+          <span className="ellipsis">{p.name}</span>
+        </Link>
+      ))}
+
+      <div className={s.sideFoot}>
+        <Icon name={kind === "disk" ? "folder" : "globe"} size={14} />
+        {importing
+          ? `Импорт ${importing.done}/${importing.total}…`
+          : progress && progress.total
+            ? `Сканирую ${progress.done}/${progress.total}…`
+            : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : "в браузере"}`}
+      </div>
+    </nav>
+  );
+}

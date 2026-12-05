@@ -1,0 +1,38 @@
+.eq {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 16px 12px;
+  border-radius: 16px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  transition: opacity 0.2s;
+}
+.off {
+  opacity: 0.5;
+}
+.band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.vslider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 150px;
+  width: 22px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.db {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  min-height: 14px;
+}
+.freq {
+  font-size: 11px;
+  color: var(--text-3);
+}

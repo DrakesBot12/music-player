@@ -1,0 +1,30 @@
+{
+  "name": "msc",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/postexport.mjs out",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "fast-average-color": "^9.6.0",
+    "fflate": "^0.8.3",
+    "idb-keyval": "^6.3.0",
+    "music-metadata": "^13.0.5",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "babel-plugin-react-compiler": "1.0.0",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "typescript": "^5"
+  }
+}

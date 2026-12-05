@@ -1,0 +1,463 @@
+.fs {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  /* clip — не даёт ни фокусу, ни прокрутке внутри панелей сдвинуть весь экран */
+  overflow: clip;
+  background: var(--base);
+  transform: translate3d(0, 100%, 0);
+  visibility: hidden;
+  transition:
+    transform 0.5s var(--ease-out),
+    visibility 0s 0.5s;
+}
+.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.5s var(--ease-out);
+}
+
+.bgBase {
+  position: absolute;
+  inset: 0;
+  background: var(--base);
+  transition: background-color 0.9s ease;
+}
+.viz {
+  position: absolute;
+  inset: -12%;
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* ── фон трека ── */
+.trackBg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bgMedia {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt {
+  overflow: hidden;
+  transition: opacity 0.6s ease;
+}
+/* плеер крупнее экрана: полосы заголовка и логотипа уходят за края; клики сквозь него */
+.yt iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  height: max(100vh, 56.25vw);
+  transform: translate(-50%, -50%) scale(1.35);
+  border: 0;
+  pointer-events: none;
+}
+.bgScrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15) 45%, rgba(0, 0, 0, 0.45)),
+    rgba(0, 0, 0, 0.15);
+}
+.bgPause {
+  position: absolute;
+  inset: 0;
+  transition:
+    opacity 0.9s ease,
+    background-color 0.9s ease;
+}
+
+/* ── верхняя панель ── */
+.top {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 22px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.4s;
+}
+.roundBtn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  transition: background 0.15s, transform 0.15s;
+}
+.roundBtn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.topBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  font-weight: 700;
+  font-size: 13px;
+}
+.topBtn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.searching {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  animation: blink 1.2s ease-in-out infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ── содержимое ── */
+.content {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  /* ряд строго по высоте экрана — иначе длинный текст растягивает его, и всё уезжает */
+  grid-template-rows: minmax(0, 1fr);
+  z-index: 2;
+  overflow: clip;
+}
+.split {
+  grid-template-columns: 40% 60%;
+}
+.solo {
+  place-items: center;
+}
+
+.side {
+  align-self: center;
+  justify-self: center;
+  width: min(41vh, 30vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  animation: sideIn 0.5s var(--ease-out);
+}
+.solo .side {
+  width: min(41vh, 70vw);
+}
+@keyframes sideIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.coverWrap {
+  position: relative;
+  border-radius: 10px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.35);
+}
+.cover {
+  width: 100%;
+}
+.coverSwap {
+  border-radius: 10px;
+  overflow: hidden;
+}
+.coverControls {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.coverWrap:hover .coverControls {
+  opacity: 1;
+}
+.cc {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(28, 28, 30, 0.62);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  transition: transform 0.15s, background 0.15s;
+}
+.cc:hover {
+  transform: scale(1.06);
+  background: rgba(28, 28, 30, 0.8);
+}
+.ccOn {
+  color: var(--accent);
+}
+.ccQueue {
+  top: 12px;
+  right: 12px;
+}
+.ccVol {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+}
+.ccMore {
+  bottom: 12px;
+  left: 12px;
+}
+.ccLyrics {
+  bottom: 12px;
+  left: calc(50% - 23px);
+}
+.ccLike {
+  bottom: 12px;
+  right: 12px;
+}
+.ccCenter {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ccCenter .cc {
+  position: static;
+}
+.ccSm {
+  width: 36px;
+  height: 36px;
+}
+.ccNav {
+  width: 46px;
+  height: 46px;
+}
+.bigPlay {
+  width: 60px;
+  height: 60px;
+}
+
+.meta {
+  text-align: center;
+  margin-top: 22px;
+}
+.title {
+  font-size: clamp(15px, 1.75vh, 22px);
+  font-weight: 800;
+}
+.artist {
+  font-size: clamp(14px, 1.6vh, 20px);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 4px;
+}
+.progressWrap {
+  margin-top: 18px;
+}
+
+.lyricsCol {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 6% 0 3%;
+  /* строки мягко гаснут у краёв экрана */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%);
+  min-width: 0;
+}
+
+.historyCol {
+  padding: 0;
+}
+
+.isBrat .side {
+  position: relative;
+  z-index: 3;
+}
+.isBrat .meta,
+.isBrat .progressWrap {
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.isBrat .progressWrap {
+  --text-2: rgba(255, 255, 255, 0.8);
+}
+/* brat-фон бывает белым или кислотным — кнопкам сверху нужна тёмная подложка */
+.bratMode .topBtn,
+.bratMode .roundBtn {
+  background: rgba(16, 16, 18, 0.55);
+  color: #fff;
+}
+.bratMode .topBtn:hover,
+.bratMode .roundBtn:hover {
+  background: rgba(16, 16, 18, 0.72);
+}
+.bratMode .searching {
+  background: rgba(16, 16, 18, 0.55);
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+
+/* ── обои ── */
+.wallpaper .content {
+  grid-template-columns: 1fr;
+}
+.wallpaper .lyricsCol {
+  padding: 0 10%;
+  --wall-k: 1.45; /* в обоях текст крупнее — он здесь главный */
+}
+.noChrome {
+  cursor: none;
+}
+.noChrome .top {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── телефон ── */
+.mobileControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.mobileExtra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.mobileBack {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  text-align: left;
+  margin: 70px 0 8px;
+  z-index: 3;
+}
+
+@media (max-width: 860px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    width: min(82vw, 46vh);
+  }
+  .lyricsCol {
+    padding: 0 18px;
+    display: flex;
+    flex-direction: column;
+  }
+  .lyricsCol > div:last-child {
+    flex: 1;
+    min-height: 0;
+  }
+  .coverControls {
+    display: none;
+  }
+}
+
+/* ── история на месте текста ── */
+/* список стоит ровно посередине между обложкой и правым краем экрана:
+   колонка начинается с 40%, обложка — по центру левых 40% шириной min(41vh, 30vw),
+   поэтому справа добавляем отступ 20vw − ширина/2 */
+.history {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 0 calc(20vw - min(41vh, 30vw) / 2) 0 0;
+}
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  width: min(640px, 100% - 32px);
+  will-change: transform;
+  transition: transform 0.6s var(--ease-out);
+}
+.hRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  text-align: left;
+  color: #fff;
+  transition:
+    background 0.2s,
+    opacity 0.4s;
+}
+button.hRow:hover {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+.hPast {
+  opacity: 0.5;
+}
+.hCur {
+  background: rgba(255, 255, 255, 0.12);
+  padding: 12px 14px;
+  margin: 8px 0;
+}
+.hCur .hMeta b {
+  font-size: 18px;
+}
+.hMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hMeta b {
+  font-size: 15px;
+  font-weight: 800;
+}
+.hMeta span {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+.hDur {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.hLabel {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 10px 12px 4px;
+}
+.ccCenter .bigPlay {
+  width: 62px;
+  height: 62px;
+  flex: none;
+}

@@ -1,0 +1,38 @@
+// После `next build` (output: "export").
+// Next 16 кладёт данные сегментов как  library/__next.library/__PAGE__.txt,
+// а клиент при предзагрузке просит     library/__next.library.__PAGE__.txt.
+// Кладём копии по второму пути — тогда работает на любом статическом хостинге.
+import { readdir, copyFile, stat } from "node:fs/promises";
+import path from "node:path";
+
+const OUT = path.resolve(process.argv[2] ?? "out");
+let made = 0;
+
+async function walk(dir) {
+  for (const name of await readdir(dir)) {
+    const full = path.join(dir, name);
+    if (!(await stat(full)).isDirectory()) continue;
+    if (name.startsWith("__next.")) await flatten(full, dir, name);
+    else await walk(full);
+  }
+}
+
+/** Все .txt внутри папки «__next.X» → копии «__next.X.<путь через точки>.txt» рядом с ней. */
+async function flatten(segDir, parent, prefix) {
+  const files = [];
+  const collect = async (d, rel) => {
+    for (const n of await readdir(d)) {
+      const f = path.join(d, n);
+      if ((await stat(f)).isDirectory()) await collect(f, [...rel, n]);
+      else if (n.endsWith(".txt")) files.push({ f, rel: [...rel, n] });
+    }
+  };
+  await collect(segDir, []);
+  for (const { f, rel } of files) {
+    await copyFile(f, path.join(parent, `${prefix}.${rel.join(".")}`));
+    made++;
+  }
+}
+
+await walk(OUT);
+console.log(`postexport: создано копий сегментов: ${made}`);

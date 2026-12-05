@@ -1,0 +1,283 @@
+// Аудиодвижок: два <audio> (для кроссфейда) → эквалайзер → громкость → анализатор.
+// time() — плавные часы для текста: между обновлениями currentTime досчитываем по performance.now().
+import { EQ_FREQS } from "../defaults";
+
+type EngineEvent = "ended" | "play" | "pause" | "duration" | "error" | "loaded";
+
+class AudioEngine {
+  private els: HTMLAudioElement[] = [];
+  private gains: GainNode[] = [];
+  private eq: BiquadFilterNode[] = [];
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  analyser: AnalyserNode | null = null;
+  /** Отдельный анализатор без сглаживания — для поиска долей (сглаженный их размывает) */
+  private onsetAnalyser: AnalyserNode | null = null;
+  private onsetBuf: Uint8Array<ArrayBuffer> | null = null;
+  private active = 0;
+  private listeners = new Map<EngineEvent, Set<() => void>>();
+  private volume = 0.8;
+  private muted = false;
+  private eqGains = new Array(10).fill(0);
+  private eqEnabled = false;
+  private fading = false;
+  private fadeTimer: number | null = null;
+  // плавные часы
+  private rawT = 0;
+  private baseT = 0;
+  private basePerf = 0;
+  private freqBuf: Uint8Array<ArrayBuffer> | null = null;
+
+  private ensureEls() {
+    if (this.els.length || typeof window === "undefined") return;
+    for (let i = 0; i < 2; i++) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.crossOrigin = "anonymous";
+      el.addEventListener("ended", () => i === this.active && !this.fading && this.emit("ended"));
+      el.addEventListener("play", () => i === this.active && this.emit("play"));
+      el.addEventListener("pause", () => i === this.active && !this.fading && this.emit("pause"));
+      el.addEventListener("durationchange", () => i === this.active && this.emit("duration"));
+      el.addEventListener("loadedmetadata", () => i === this.active && this.emit("loaded"));
+      el.addEventListener("error", () => i === this.active && this.emit("error"));
+      this.els.push(el);
+    }
+    this.applyVolume();
+  }
+
+  /** AudioContext создаём только после жеста пользователя. */
+  private ensureGraph() {
+    this.ensureEls();
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      return;
+    }
+    try {
+      const ctx = new AudioContext({ latencyHint: "playback" });
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.eq = EQ_FREQS.map((f, i) => {
+        const b = ctx.createBiquadFilter();
+        b.type = i === 0 ? "lowshelf" : i === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
+        b.frequency.value = f;
+        b.Q.value = 1.1;
+        return b;
+      });
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0.8;
+      for (let i = 0; i < this.eq.length - 1; i++) this.eq[i].connect(this.eq[i + 1]);
+      this.eq[this.eq.length - 1].connect(this.master);
+      this.master.connect(this.analyser);
+      this.onsetAnalyser = ctx.createAnalyser();
+      this.onsetAnalyser.fftSize = 1024;
+      this.onsetAnalyser.smoothingTimeConstant = 0.15;
+      this.master.connect(this.onsetAnalyser);
+      this.analyser.connect(ctx.destination);
+      this.gains = this.els.map((el, i) => {
+        const src = ctx.createMediaElementSource(el);
+        const g = ctx.createGain();
+        g.gain.value = i === this.active ? 1 : 0;
+        src.connect(g);
+        g.connect(this.eq[0]);
+        return g;
+      });
+      this.els.forEach((el) => (el.volume = 1));
+      this.applyEq();
+      this.applyVolume();
+    } catch (e) {
+      console.warn("Web Audio недоступен, играем без эквалайзера", e);
+    }
+  }
+
+  on(ev: EngineEvent, fn: () => void) {
+    if (!this.listeners.has(ev)) this.listeners.set(ev, new Set());
+    this.listeners.get(ev)!.add(fn);
+    return () => this.listeners.get(ev)!.delete(fn);
+  }
+  private emit(ev: EngineEvent) {
+    this.listeners.get(ev)?.forEach((fn) => fn());
+  }
+
+  get el(): HTMLAudioElement | null {
+    this.ensureEls();
+    return this.els[this.active] ?? null;
+  }
+
+  load(url: string, startAt = 0) {
+    this.cancelFade();
+    const el = this.el;
+    if (!el) return;
+    el.src = url;
+    el.currentTime = startAt;
+    this.resetClock(startAt);
+  }
+
+  async play() {
+    this.ensureGraph();
+    const el = this.el;
+    if (!el || !el.src) return;
+    try {
+      await el.play();
+    } catch (e) {
+      if ((e as DOMException).name !== "AbortError") console.warn(e);
+    }
+    this.resetClock(el.currentTime);
+  }
+
+  pause() {
+    this.el?.pause();
+  }
+
+  get paused() {
+    return this.el?.paused ?? true;
+  }
+
+  seek(t: number) {
+    const el = this.el;
+    if (!el) return;
+    el.currentTime = Math.max(0, Math.min(t, (el.duration || t) - 0.05));
+    this.resetClock(el.currentTime);
+  }
+
+  get duration() {
+    const d = this.el?.duration;
+    return d && Number.isFinite(d) ? d : 0;
+  }
+
+  get currentTime() {
+    return this.el?.currentTime ?? 0;
+  }
+
+  private resetClock(t: number) {
+    this.rawT = t;
+    this.baseT = t;
+    this.basePerf = performance.now();
+  }
+
+  /** Плавное время для анимаций, секунды. */
+  time(): number {
+    const el = this.el;
+    if (!el) return 0;
+    const now = performance.now();
+    const ct = el.currentTime;
+    if (el.paused) {
+      this.resetClock(ct);
+      return ct;
+    }
+    if (ct !== this.rawT) {
+      // браузер обновил время — подтягиваемся, не прыгая назад на мелочи
+      const predicted = this.baseT + ((now - this.basePerf) / 1000) * el.playbackRate;
+      this.rawT = ct;
+      this.baseT = Math.abs(predicted - ct) < 0.08 ? Math.max(ct, predicted) : ct;
+      this.basePerf = now;
+      return this.baseT;
+    }
+    const est = this.baseT + ((now - this.basePerf) / 1000) * el.playbackRate;
+    return Math.min(est, ct + 0.35);
+  }
+
+  setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    this.applyVolume();
+  }
+  setMuted(m: boolean) {
+    this.muted = m;
+    this.applyVolume();
+  }
+  private applyVolume() {
+    const v = this.muted ? 0 : this.volume * this.volume; // квадрат — ближе к восприятию громкости
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+    else this.els.forEach((el) => (el.volume = v));
+  }
+
+  setEq(gains: number[], enabled: boolean) {
+    this.eqGains = gains;
+    this.eqEnabled = enabled;
+    this.applyEq();
+  }
+  private applyEq() {
+    if (!this.ctx) return;
+    this.eq.forEach((b, i) => b.gain.setTargetAtTime(this.eqEnabled ? this.eqGains[i] ?? 0 : 0, this.ctx!.currentTime, 0.03));
+  }
+
+  /** Кроссфейд в следующий трек: новый играет на втором <audio>. */
+  crossfadeTo(url: string, seconds: number) {
+    this.ensureGraph();
+    if (!this.ctx || this.gains.length < 2) {
+      this.load(url);
+      this.play();
+      return;
+    }
+    const from = this.active;
+    const to = 1 - from;
+    const now = this.ctx.currentTime;
+    const next = this.els[to];
+    next.src = url;
+    next.currentTime = 0;
+    this.gains[to].gain.cancelScheduledValues(now);
+    this.gains[to].gain.setValueAtTime(0, now);
+    this.gains[to].gain.linearRampToValueAtTime(1, now + seconds);
+    this.gains[from].gain.cancelScheduledValues(now);
+    this.gains[from].gain.setValueAtTime(this.gains[from].gain.value, now);
+    this.gains[from].gain.linearRampToValueAtTime(0, now + seconds);
+    this.fading = true;
+    this.active = to;
+    next.play().catch(() => {});
+    this.resetClock(0);
+    this.emit("duration");
+    this.fadeTimer = window.setTimeout(() => {
+      this.els[from].pause();
+      this.els[from].removeAttribute("src");
+      this.els[from].load();
+      this.fading = false;
+      this.fadeTimer = null;
+    }, seconds * 1000 + 50);
+  }
+
+  private cancelFade() {
+    if (this.fadeTimer != null) {
+      clearTimeout(this.fadeTimer);
+      this.fadeTimer = null;
+      const other = this.els[1 - this.active];
+      other?.pause();
+    }
+    this.fading = false;
+    if (this.ctx && this.gains.length === 2) {
+      const now = this.ctx.currentTime;
+      this.gains.forEach((g, i) => {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(i === this.active ? 1 : 0, now);
+      });
+    }
+  }
+
+  get isCrossfading() {
+    return this.fading;
+  }
+
+  /** Спектр без сглаживания (0–255 по корзинам) и ширина корзины в Гц — для детектора долей. */
+  spectrum(): { data: Uint8Array; binHz: number } | null {
+    const a = this.onsetAnalyser;
+    if (!a || !this.ctx) return null;
+    if (!this.onsetBuf || this.onsetBuf.length !== a.frequencyBinCount) this.onsetBuf = new Uint8Array(a.frequencyBinCount);
+    a.getByteFrequencyData(this.onsetBuf);
+    return { data: this.onsetBuf, binHz: this.ctx.sampleRate / a.fftSize };
+  }
+
+  /** Энергия диапазона частот 0–1 (для визуализатора и пульса). */
+  energy(fromHz: number, toHz: number): number {
+    const a = this.analyser;
+    if (!a || !this.ctx) return 0;
+    if (!this.freqBuf || this.freqBuf.length !== a.frequencyBinCount) this.freqBuf = new Uint8Array(a.frequencyBinCount);
+    a.getByteFrequencyData(this.freqBuf);
+    const binHz = this.ctx.sampleRate / a.fftSize;
+    const lo = Math.max(0, Math.floor(fromHz / binHz));
+    const hi = Math.min(this.freqBuf.length - 1, Math.ceil(toHz / binHz));
+    let sum = 0;
+    for (let i = lo; i <= hi; i++) sum += this.freqBuf[i];
+    return sum / ((hi - lo + 1) * 255);
+  }
+}
+
+export const engine = new AudioEngine();
