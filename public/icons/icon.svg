@@ -7,8 +7,7 @@
       <stop offset="1" stop-color="#ff4fa3"/>
     </radialGradient>
   </defs>
-  <rect width="512" height="512" fill="#0b0b0d"/>
-  <rect x="56" y="56" width="400" height="400" rx="112" fill="url(#a)"/>
+  <rect width="512" height="512" rx="128" fill="url(#a)"/>
   <g transform="translate(100 97.4) scale(13)" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
     <g stroke-width="1.9">
       <path d="M8 18.5C5.2 16.6 4.4 13 5.6 10.2C6.5 8.1 7.9 7.4 7.6 5.4C7.4 4.3 6.6 3.6 5.6 3.4"/>
