@@ -325,3 +325,23 @@
     display: none;
   }
 }
+
+/* ── вступление: три точки до первой строки ── */
+.introDots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: var(--align);
+  color: var(--c);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-160%);
+  transition:
+    opacity 0.4s ease,
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+.introOn {
+  opacity: 1;
+  transform: translateY(-50%);
+}

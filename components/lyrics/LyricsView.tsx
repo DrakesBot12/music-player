@@ -91,6 +91,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     };
   }, [previewIndex]);
   const lastTextIdx = useMemo(() => lines.findLastIndex((l) => l.text.trim()), [lines]);
+  const firstTextIdx = useMemo(() => lines.findIndex((l) => l.text.trim()), [lines]);
+  /** До первой строки — три прыгающие точки по центру, текст стоит под ними. */
+  const introEl = useRef<HTMLDivElement>(null);
   const track = usePlayer((p) => p.queue[p.index]);
   const shown = previewIndex ?? active;
 
@@ -110,7 +113,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
       const target = lineEls.current[idx];
       if (!target) return;
       const center = target.offsetTop + target.offsetHeight / 2;
-      const y = H * anchor - center - userScroll.current;
+      // во вступлении первая строка уходит под точки
+      const introShift = shown < 0 ? target.offsetHeight / 2 + (introEl.current?.offsetHeight ?? 0) / 2 + 8 : 0;
+      const y = H * anchor - center - userScroll.current + introShift;
       lineEls.current.forEach((ln, i) => {
         if (!ln) return;
         const d = i - shown;
@@ -307,6 +312,15 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
           </filter>
         </svg>
       )}
+      {previewIndex == null && (
+        <div ref={introEl} className={`${s.introDots} ${shown < 0 ? s.introOn : ""}`} style={{ top: `${anchor * 100}%` }} aria-hidden>
+          <span className={s.dotsInner}>
+            <i />
+            <i />
+            <i />
+          </span>
+        </div>
+      )}
       {lines.map((line, i) => {
         const d = i - shown;
         const ad = Math.abs(d);
@@ -332,7 +346,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
             <div className={s.inner} ref={isActive ? pulseEl : undefined}>
               {empty ? (
                 // проигрыш — полоски в такт, после последней строки — финал
-                isActive && !leaving ? (
+                isActive && !leaving && i > firstTextIdx ? (
                   i > lastTextIdx ? <Outro key={track} /> : <BeatBars />
                 ) : (
                   <span className={s.dotsInner}>
