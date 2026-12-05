@@ -15,7 +15,8 @@
 }
 
 .line {
-  padding: 0.2em 0;
+  /* по бокам — запас под пульс и контур/наклон букв, чтобы края не обрезались */
+  padding: 0.2em calc(var(--pad-r, 0%) + 0.08em) 0.2em calc(var(--pad-l, 0%) + 0.08em);
   color: var(--dim);
   transform-origin: var(--origin);
   will-change: transform, opacity;

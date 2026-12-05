@@ -12,6 +12,11 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.2",
+    date: "2026-12-05",
+    changes: ["Длинная текущая строка больше не обрезается по краям, когда включён «Пульс в бит»."],
+  },
+  {
     version: "1.1.1",
     date: "2026-12-05",
     changes: [
