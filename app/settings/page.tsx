@@ -10,6 +10,7 @@ import { toast, useUI } from "@/store/ui";
 import { Field, Slider, Switch, Section } from "@/components/panels/controls";
 import { Icon } from "@/components/ui/Icon";
 import { DuplicatesButton } from "@/components/track/DuplicatesButton";
+import { VersionLine } from "@/components/shell/WhatsNew";
 import s from "./settings.module.css";
 import { nTracks } from "@/lib/plural";
 
@@ -177,6 +178,7 @@ export default function SettingsPage() {
       <p className="muted" style={{ fontSize: 12, lineHeight: 1.7 }}>
         Клавиши: пробел — пауза · ←/→ — 5 с · Shift+←/→ — трек · ↑/↓ — громкость · M — звук · L — нравится · F — полный экран · Esc — назад
       </p>
+      <VersionLine />
     </div>
   );
 }

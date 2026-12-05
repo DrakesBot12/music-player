@@ -28,11 +28,16 @@
   overflow-y: auto;
   border-right: 1px solid var(--line);
 }
-.logo {
+.logoRow {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 4px 12px 18px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 800;
   font-size: 22px;
   letter-spacing: -0.04em;
@@ -251,7 +256,7 @@
     border-top: 1px solid var(--line);
     overflow: hidden;
   }
-  .logo,
+  .logoRow,
   .sideTitle,
   .plist,
   .sideFoot,
@@ -287,17 +292,10 @@
 }
 
 /* ── версия и «Что нового?» ── */
-.versionDock {
-  position: sticky;
-  top: 0;
-  height: 0;
-  z-index: 20;
-}
 .version {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  padding: 4px 9px;
+  position: relative;
+  margin-top: 2px;
+  padding: 3px 8px;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
