@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { zipSync } from "fflate";
 import { useLibrary } from "@/store/library";
 import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
@@ -16,6 +17,7 @@ export default function SettingsPage() {
   const kind = useLibrary((l) => l.kind);
   const root = useLibrary((l) => l.root);
   const count = useLibrary((l) => l.tracks.length);
+  const isAdmin = useLibrary((l) => l.isAdmin);
   const lib = useLibrary.getState();
   const [helper, setHelper] = useState<string>("проверяю…");
   const [zipping, setZipping] = useState(false);
@@ -119,15 +121,26 @@ export default function SettingsPage() {
 
       <Section>Библиотека</Section>
       <p className="muted" style={{ lineHeight: 1.6, marginTop: 0 }}>
-        {nTracks(count)} · {kind === "disk" ? `папка «${root?.name}» на компьютере` : "хранится внутри браузера"}
+        {nTracks(count)} ·{" "}
+        {kind === "cloud"
+          ? `общая библиотека сайта — её видят все. ${isAdmin ? "Вы вошли как владелец." : "Лайки, история и эквалайзер — только ваши."}`
+          : kind === "disk"
+            ? `папка «${root?.name}» на компьютере`
+            : "хранится внутри браузера"}
       </p>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button className="btn" onClick={() => lib.rescan()}>
-          <Icon name="undo" size={16} /> Перечитать
+          <Icon name="undo" size={16} /> {kind === "cloud" ? "Обновить" : "Перечитать"}
         </button>
-        <button className="btn" onClick={exportZip} disabled={zipping}>
-          <Icon name="download" size={16} /> {zipping ? "Собираю zip…" : "Скачать всё в zip"}
-        </button>
+        {kind === "cloud" ? (
+          <Link className="btn" href="/admin/">
+            <Icon name="settings" size={16} /> {isAdmin ? "Запросы на удаление" : "Вход для владельца"}
+          </Link>
+        ) : (
+          <button className="btn" onClick={exportZip} disabled={zipping}>
+            <Icon name="download" size={16} /> {zipping ? "Собираю zip…" : "Скачать всё в zip"}
+          </button>
+        )}
         <button
           className="btn ghost"
           onClick={() => {
@@ -137,7 +150,7 @@ export default function SettingsPage() {
           <Icon name="folder" size={16} /> Другая библиотека
         </button>
       </div>
-      <p className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+      <p className="muted" style={{ fontSize: 12, lineHeight: 1.6, display: kind === "cloud" ? "none" : undefined }}>
         Чтобы перенести музыку на телефон: скачайте zip здесь, откройте приложение на телефоне и перетащите/выберите этот zip в «Треки → Добавить
         треки».
       </p>

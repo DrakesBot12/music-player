@@ -74,12 +74,12 @@ function SidebarInner() {
       ))}
 
       <div className={s.sideFoot}>
-        <Icon name={kind === "disk" ? "folder" : "globe"} size={14} />
+        <Icon name={kind === "disk" ? "folder" : kind === "cloud" ? "music" : "globe"} size={14} />
         {importing
           ? `Импорт ${importing.done}/${importing.total}…`
           : progress && progress.total
             ? `Сканирую ${progress.done}/${progress.total}…`
-            : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : "в браузере"}`}
+            : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "общая библиотека" : "в браузере"}`}
       </div>
     </nav>
   );

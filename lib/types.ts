@@ -117,6 +117,10 @@ export interface Track extends TrackMeta {
   coverFile?: string;
   hasLyrics: boolean;
   backgroundFile?: string;
+  /** Есть текст без таймингов (облако: lyrics.txt) */
+  hasPlainLyrics?: boolean;
+  /** Облако: версия файлов трека, сбрасывает кэш после замены обложки, текста, фона */
+  rev?: number;
 }
 
 export interface Playlist {

@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
+import { cloudConfigured } from "@/lib/cloud";
 import { Icon } from "../ui/Icon";
 import s from "./shell.module.css";
 
@@ -20,7 +21,7 @@ export function LibraryGate() {
   const status = useLibrary((st) => st.status);
   const kind = useLibrary((st) => st.kind);
   const progress = useLibrary((st) => st.progress);
-  const { chooseDisk, chooseBrowser, grant, switchLibrary } = useLibrary.getState();
+  const { chooseDisk, chooseBrowser, chooseCloud, grant, switchLibrary } = useLibrary.getState();
   const hasDisk = useSyncExternalStore(
     noop,
     () => "showDirectoryPicker" in window,
@@ -86,15 +87,23 @@ export function LibraryGate() {
           <Icon name="music" size={28} />
         </span>
         <h1>Где будет музыка?</h1>
-        <p>Каждый трек — отдельная папка: аудио, обложка, текст и фон лежат рядом. Всё остаётся у вас, в интернет ничего не уходит.</p>
+        <p>
+          {cloudConfigured && "Общая библиотека — треки, которые видят все, кто открыл сайт. Или своя: "}
+          Каждый трек — отдельная папка: аудио, обложка, текст и фон лежат рядом. Своя библиотека остаётся у вас, в интернет ничего не уходит.
+        </p>
         <div className={s.gateTree}>{TREE}</div>
         <div className={s.gateActions}>
+          {cloudConfigured && (
+            <button className="btn primary" onClick={chooseCloud}>
+              <Icon name="music" size={18} /> Общая библиотека сайта
+            </button>
+          )}
           {hasDisk && (
-            <button className="btn primary" onClick={chooseDisk}>
+            <button className={`btn ${cloudConfigured ? "" : "primary"}`} onClick={chooseDisk}>
               <Icon name="folder" size={18} /> Выбрать папку на компьютере
             </button>
           )}
-          <button className={`btn ${hasDisk ? "" : "primary"}`} onClick={chooseBrowser}>
+          <button className={`btn ${hasDisk || cloudConfigured ? "" : "primary"}`} onClick={chooseBrowser}>
             <Icon name="globe" size={18} /> Хранить внутри браузера
           </button>
         </div>
