@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
+import { LyreMark } from "../ui/LyreMark";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
 
@@ -40,7 +41,7 @@ function SidebarInner() {
     <nav className={s.side}>
       <Link href="/" className={s.logo}>
         <span className={s.logoMark}>
-          <Icon name="music" size={17} />
+          <LyreMark size={19} />
         </span>
         Лира
       </Link>

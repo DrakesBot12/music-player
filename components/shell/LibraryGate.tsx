@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
 import { cloudConfigured } from "@/lib/cloud";
 import { Icon } from "../ui/Icon";
+import { LyreMark } from "../ui/LyreMark";
 import s from "./shell.module.css";
 
 const TREE = `Моя музыка/
@@ -33,7 +34,7 @@ export function LibraryGate() {
       <div className={s.gate}>
         <div className={`${s.gateCard} fade-in`}>
           <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
-            <Icon name="music" size={28} />
+            <LyreMark size={32} />
           </span>
           <h1>Лира</h1>
           <p>{progress?.total ? `Читаю библиотеку: ${progress.done} из ${progress.total}` : "Открываю библиотеку…"}</p>
@@ -84,7 +85,7 @@ export function LibraryGate() {
     <div className={s.gate}>
       <div className={`${s.gateCard} card fade-in`}>
         <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
-          <Icon name="music" size={28} />
+          <LyreMark size={32} />
         </span>
         <h1>Где будет музыка?</h1>
         <p>
