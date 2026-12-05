@@ -1,0 +1,138 @@
+.lyrics {
+  --k: calc(100dvh / 1080);
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--ff), var(--cjk), sans-serif;
+  font-weight: var(--fw);
+  font-size: calc(var(--fs) * var(--k) * var(--mobile-k, 1) * var(--wall-k, 1));
+  line-height: var(--lh);
+  letter-spacing: var(--ls);
+  text-align: var(--align);
+  user-select: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
+}
+
+.line {
+  padding: 0.2em 0;
+  color: var(--dim);
+  transform-origin: var(--origin);
+  will-change: transform, opacity;
+  cursor: pointer;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  line-break: strict;
+}
+
+.t_scale .line {
+  transition:
+    transform var(--ms) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity var(--ms) ease,
+    filter var(--ms) ease,
+    color calc(var(--ms) * 0.6) ease;
+}
+.t_fade .line {
+  transition:
+    transform calc(var(--ms) * 0.7) cubic-bezier(0.45, 0, 0.2, 1),
+    opacity calc(var(--ms) * 1.3) ease,
+    filter var(--ms) ease,
+    color var(--ms) ease;
+}
+.t_slide .line {
+  transition:
+    transform var(--ms) cubic-bezier(0.34, 1.3, 0.64, 1),
+    opacity var(--ms) ease,
+    filter var(--ms) ease,
+    color calc(var(--ms) * 0.6) ease;
+}
+
+.line:not(.active):hover {
+  opacity: 0.8 !important;
+  filter: none !important;
+}
+
+.active {
+  color: var(--c);
+}
+
+.inner {
+  display: inline;
+  filter: var(--shadow, none);
+  transform-origin: var(--origin);
+}
+.active .inner {
+  display: inline-block;
+  max-width: 100%;
+}
+/* Контур — SVG-фильтр. Обычный — у всех строк, полый — только у активной
+   (приглушённые строки залиты, на них кольцо не нужно). */
+[data-outline="solid"] .inner,
+[data-outline="hollow"] .active .inner {
+  filter: var(--outline, ) var(--shadow, );
+}
+
+/* ── пословная подсветка ── */
+.word {
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+[data-karaoke="sweep"] .active .word {
+  /* Активная строка чуть ярче остальных, спетая часть — полностью яркая */
+  background-image: linear-gradient(
+    90deg,
+    var(--c) calc(var(--w, 0%) - 6%),
+    color-mix(in srgb, var(--c) 45%, transparent) calc(var(--w, 0%) + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+[data-karaoke="current"] .active .word {
+  color: color-mix(in srgb, var(--c) 50%, transparent);
+}
+[data-karaoke="current"] .active .word[data-s="now"] {
+  color: var(--c);
+  text-shadow: 0 0 0.35em color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+/* ── проигрыш: три точки ── */
+.dots:not(.active) {
+  height: 0.5em;
+  padding: 0;
+  opacity: 0 !important;
+}
+.dotsInner {
+  display: inline-flex;
+  gap: 0.28em;
+  padding: 0.25em 0;
+}
+.dotsInner i {
+  width: 0.32em;
+  height: 0.32em;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dot 1.4s ease-in-out infinite;
+}
+.dotsInner i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.dotsInner i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes dot {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 860px) {
+  .lyrics {
+    --mobile-k: 0.78;
+  }
+}

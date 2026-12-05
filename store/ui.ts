@@ -1,0 +1,58 @@
+import { create } from "zustand";
+
+export interface Toast {
+  id: number;
+  text: string;
+  icon?: string;
+}
+
+export type FullscreenPanel = null | "sync" | "style" | "lyrics-search" | "background" | "track-info";
+
+interface UIState {
+  fullscreen: boolean;
+  wallpaper: boolean; // режим «живые обои»
+  queueOpen: boolean;
+  /** Что справа в полноэкранном плеере: текст песни или история прослушанного */
+  rightView: "lyrics" | "history";
+  panel: FullscreenPanel;
+  toasts: Toast[];
+  dragging: boolean;
+  /** Событие beforeinstallprompt — Chrome присылает его один раз при загрузке */
+  installPrompt: (Event & { prompt: () => Promise<void> }) | null;
+  setFullscreen(v: boolean): void;
+  setWallpaper(v: boolean): void;
+  setQueueOpen(v: boolean): void;
+  setRightView(v: "lyrics" | "history"): void;
+  setPanel(p: FullscreenPanel): void;
+  /** ms — сколько держать (длинные объяснения — дольше) */
+  toast(text: string, icon?: string, ms?: number): void;
+  dismiss(id: number): void;
+  setDragging(v: boolean): void;
+}
+
+let toastId = 1;
+
+export const useUI = create<UIState>((set, get) => ({
+  fullscreen: false,
+  wallpaper: false,
+  queueOpen: false,
+  rightView: "lyrics",
+  panel: null,
+  toasts: [],
+  dragging: false,
+  installPrompt: null,
+  setFullscreen: (v) => set({ fullscreen: v, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false }),
+  setWallpaper: (v) => set({ wallpaper: v }),
+  setQueueOpen: (v) => set({ queueOpen: v }),
+  setRightView: (v) => set({ rightView: v }),
+  setPanel: (p) => set({ panel: p }),
+  toast: (text, icon, ms) => {
+    const id = toastId++;
+    set({ toasts: [...get().toasts.slice(-2), { id, text, icon }] });
+    setTimeout(() => get().dismiss(id), ms ?? Math.max(3200, text.length * 55));
+  },
+  dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  setDragging: (v) => set({ dragging: v }),
+}));
+
+export const toast = (text: string, icon?: string, ms?: number) => useUI.getState().toast(text, icon, ms);

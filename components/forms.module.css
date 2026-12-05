@@ -1,0 +1,99 @@
+.infoGrid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 220px 1fr;
+  gap: 24px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.results {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+.resultImg {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg-3);
+  flex: none;
+}
+.field {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.field > span:first-child {
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 13px;
+}
+.fieldControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.value {
+  white-space: nowrap;
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.section {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  margin: 18px 0 6px;
+}
+.dropArea {
+  border: 2px dashed var(--line-2);
+  border-radius: 14px;
+  padding: 22px;
+  text-align: center;
+  color: var(--text-2);
+  transition: border-color 0.15s, background 0.15s;
+}
+.dropArea.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+@media (max-width: 700px) {
+  .infoGrid {
+    grid-template-columns: 1fr;
+  }
+  .infoGrid > div:first-child {
+    max-width: 200px;
+  }
+  .field {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+}
+
+.fieldControl > input[type="range"] {
+  flex: 1 1 0;
+  min-width: 60px;
+}

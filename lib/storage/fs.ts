@@ -1,0 +1,145 @@
+// Работа с файлами библиотеки.
+// ПК (Chrome/Edge): папка на диске через File System Access API.
+// Телефон и прочие браузеры: та же структура внутри браузера (OPFS).
+// Оба варианта дают один и тот же FileSystemDirectoryHandle, поэтому код дальше общий.
+
+import { get, set, del } from "idb-keyval";
+
+export type StorageKind = "disk" | "browser";
+
+const ROOT_KEY = "msc:root";
+const KIND_KEY = "msc:root-kind";
+
+export const supportsDiskFolders = () =>
+  typeof window !== "undefined" && "showDirectoryPicker" in window;
+
+export const supportsBrowserStorage = () =>
+  typeof navigator !== "undefined" && !!navigator.storage?.getDirectory;
+
+export async function getSavedRoot(): Promise<{
+  handle: FileSystemDirectoryHandle;
+  kind: StorageKind;
+  permission: PermissionState;
+} | null> {
+  const kind = (await get<StorageKind>(KIND_KEY)) ?? null;
+  if (!kind) return null;
+  if (kind === "browser") {
+    const handle = await navigator.storage.getDirectory();
+    const lib = await handle.getDirectoryHandle("library", { create: true });
+    return { handle: lib, kind, permission: "granted" };
+  }
+  const handle = await get<FileSystemDirectoryHandle>(ROOT_KEY);
+  if (!handle) return null;
+  const permission = await handle.queryPermission({ mode: "readwrite" });
+  return { handle, kind, permission };
+}
+
+/** Повторный запрос доступа к сохранённой папке (нужен клик пользователя). */
+export async function requestSavedPermission(handle: FileSystemDirectoryHandle) {
+  return (await handle.requestPermission({ mode: "readwrite" })) === "granted";
+}
+
+export async function pickDiskRoot(): Promise<FileSystemDirectoryHandle> {
+  const handle = await window.showDirectoryPicker({ id: "msc-library", mode: "readwrite" });
+  await set(ROOT_KEY, handle);
+  await set(KIND_KEY, "disk");
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  return handle;
+}
+
+export async function openBrowserRoot(): Promise<FileSystemDirectoryHandle> {
+  const opfs = await navigator.storage.getDirectory();
+  const lib = await opfs.getDirectoryHandle("library", { create: true });
+  await set(KIND_KEY, "browser");
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  return lib;
+}
+
+export async function forgetRoot() {
+  await del(ROOT_KEY);
+  await del(KIND_KEY);
+}
+
+// ── мелкие помощники ──────────────────────────────────────────────
+
+export async function tryGetFile(dir: FileSystemDirectoryHandle, name: string): Promise<File | null> {
+  try {
+    const h = await dir.getFileHandle(name);
+    return await h.getFile();
+  } catch {
+    return null;
+  }
+}
+
+export async function readText(dir: FileSystemDirectoryHandle, name: string): Promise<string | null> {
+  const f = await tryGetFile(dir, name);
+  return f ? await f.text() : null;
+}
+
+export async function readJSON<T>(dir: FileSystemDirectoryHandle, name: string): Promise<T | null> {
+  const t = await readText(dir, name);
+  if (t == null) return null;
+  try {
+    return JSON.parse(t) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeFile(dir: FileSystemDirectoryHandle, name: string, data: Blob | string) {
+  const h = await dir.getFileHandle(name, { create: true });
+  const w = await h.createWritable();
+  await w.write(data);
+  await w.close();
+}
+
+export async function writeJSON(dir: FileSystemDirectoryHandle, name: string, value: unknown) {
+  await writeFile(dir, name, JSON.stringify(value, null, 2));
+}
+
+export async function removeEntry(dir: FileSystemDirectoryHandle, name: string, recursive = false) {
+  try {
+    await dir.removeEntry(name, { recursive });
+  } catch {
+    /* нет такого — и ладно */
+  }
+}
+
+export async function listEntries(dir: FileSystemDirectoryHandle) {
+  const out: FileSystemHandle[] = [];
+  for await (const h of dir.values()) out.push(h);
+  return out;
+}
+
+/** Имя папки из названия трека: убираем запрещённые в Windows символы. */
+export function safeName(name: string): string {
+  const cleaned = name
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/, "");
+  return (cleaned || "Без названия").slice(0, 120);
+}
+
+export async function uniqueDirName(root: FileSystemDirectoryHandle, base: string) {
+  let name = safeName(base);
+  for (let i = 2; i < 1000; i++) {
+    try {
+      await root.getDirectoryHandle(name);
+      name = `${safeName(base)} (${i})`;
+    } catch {
+      return name;
+    }
+  }
+  return `${safeName(base)} ${Date.now()}`;
+}
+
+export const extOf = (name: string) => {
+  const i = name.lastIndexOf(".");
+  return i < 0 ? "" : name.slice(i + 1).toLowerCase();
+};
+
+export const AUDIO_EXT = ["mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "weba", "mp4", "webm"];
+export const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
+export const VIDEO_EXT = ["mp4", "webm", "mov", "m4v"];
+export const LYRICS_EXT = ["lrc"];

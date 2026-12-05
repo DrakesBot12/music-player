@@ -1,0 +1,109 @@
+"use client";
+import { useSyncExternalStore } from "react";
+import { useLibrary } from "@/store/library";
+import { Icon } from "../ui/Icon";
+import s from "./shell.module.css";
+
+const TREE = `Моя музыка/
+  library.json        плейлисты, лайки, настройки
+  fonts/              свои шрифты
+  Плюшевый мишка/
+    audio.mp3
+    cover.jpg
+    lyrics.lrc
+    background.mp4
+    track.json`;
+
+const noop = () => () => {};
+
+export function LibraryGate() {
+  const status = useLibrary((st) => st.status);
+  const kind = useLibrary((st) => st.kind);
+  const progress = useLibrary((st) => st.progress);
+  const { chooseDisk, chooseBrowser, grant, switchLibrary } = useLibrary.getState();
+  const hasDisk = useSyncExternalStore(
+    noop,
+    () => "showDirectoryPicker" in window,
+    () => false,
+  );
+
+  if (status === "init" || status === "loading") {
+    return (
+      <div className={s.gate}>
+        <div className={`${s.gateCard} fade-in`}>
+          <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
+            <Icon name="music" size={28} />
+          </span>
+          <h1>msc</h1>
+          <p>{progress?.total ? `Читаю библиотеку: ${progress.done} из ${progress.total}` : "Открываю библиотеку…"}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "unsupported") {
+    return (
+      <div className={s.gate}>
+        <div className={`${s.gateCard} card`}>
+          <h1>Браузер не подходит</h1>
+          <p>Нужен свежий Chrome, Edge, Яндекс Браузер или Safari 17+. В них есть хранилище для файлов.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "need-permission") {
+    return (
+      <div className={s.gate}>
+        <div className={`${s.gateCard} card fade-in`}>
+          <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
+            <Icon name="folder" size={26} />
+          </span>
+          <h1>С возвращением</h1>
+          <p>Браузер просит заново подтвердить доступ к папке с музыкой. Это один клик.</p>
+          <div className={s.gateActions}>
+            <button className="btn primary" onClick={grant}>
+              Открыть библиотеку
+            </button>
+            <button className="btn ghost" onClick={switchLibrary}>
+              Выбрать другую папку
+            </button>
+          </div>
+          {kind === "disk" && (
+            <p className={s.gateHint}>
+              Чтобы не нажимать это каждый раз, установите приложение (значок в адресной строке) — Chrome запомнит доступ.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={s.gate}>
+      <div className={`${s.gateCard} card fade-in`}>
+        <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
+          <Icon name="music" size={28} />
+        </span>
+        <h1>Где будет музыка?</h1>
+        <p>Каждый трек — отдельная папка: аудио, обложка, текст и фон лежат рядом. Всё остаётся у вас, в интернет ничего не уходит.</p>
+        <div className={s.gateTree}>{TREE}</div>
+        <div className={s.gateActions}>
+          {hasDisk && (
+            <button className="btn primary" onClick={chooseDisk}>
+              <Icon name="folder" size={18} /> Выбрать папку на компьютере
+            </button>
+          )}
+          <button className={`btn ${hasDisk ? "" : "primary"}`} onClick={chooseBrowser}>
+            <Icon name="globe" size={18} /> Хранить внутри браузера
+          </button>
+        </div>
+        <p className={s.gateHint}>
+          {hasDisk
+            ? "Папку можно выбрать пустую — треки добавите перетаскиванием. Можно выбрать и уже готовую папку с треками."
+            : "На телефоне браузер не умеет открывать папки, поэтому библиотека хранится внутри него. Треки добавляются файлами или zip-архивом."}
+        </p>
+      </div>
+    </div>
+  );
+}

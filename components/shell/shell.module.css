@@ -1,0 +1,287 @@
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar) 1fr;
+  grid-template-rows: 1fr var(--player-h);
+  grid-template-areas:
+    "side main"
+    "player player";
+  height: 100dvh;
+  background: var(--bg);
+}
+
+.main {
+  grid-area: main;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--bg);
+}
+
+/* ── боковая панель ── */
+.side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 12px 12px;
+  background: #000;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px 18px;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.logoMark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: conic-gradient(from 200deg, var(--accent), #9b5cff, #ff4fa3, var(--accent));
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+.nav:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+.nav.active {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+}
+.nav.active svg {
+  color: var(--accent);
+}
+.sideTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 12px 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.plist {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.plist:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.plist.active {
+  color: var(--text);
+}
+.plistIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+}
+.plistIcon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sideFoot {
+  margin-top: auto;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── перетаскивание ── */
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 11, 13, 0.82);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  animation: fadeIn 0.15s;
+}
+.dropBox {
+  border: 2px dashed var(--accent);
+  border-radius: 28px;
+  padding: 56px 72px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+}
+.dropBox p {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+  margin: 10px 0 0;
+}
+
+/* ── уведомления ── */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--player-h) + 18px);
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  background: #2a2a2f;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  font-weight: 600;
+  font-size: 13px;
+  pointer-events: auto;
+  animation: toastIn 0.3s var(--ease-spring);
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+
+/* ── экран выбора библиотеки ── */
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(60% 50% at 70% 20%, rgba(77, 124, 255, 0.25), transparent 70%),
+    radial-gradient(50% 50% at 20% 80%, rgba(155, 92, 255, 0.18), transparent 70%),
+    var(--bg);
+}
+.gateCard {
+  width: min(520px, 100%);
+  min-width: 0;
+  justify-self: center;
+  padding: 36px;
+  text-align: center;
+}
+.gateCard h1 {
+  font-size: 30px;
+  margin: 18px 0 8px;
+  letter-spacing: -0.03em;
+}
+.gateCard p {
+  color: var(--text-2);
+  line-height: 1.55;
+  margin: 0 0 24px;
+}
+.gateActions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gateHint {
+  margin-top: 22px;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.gateTree {
+  text-align: left;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  background: var(--bg-2);
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: var(--text-2);
+  margin: 0 0 22px;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* ── телефон ── */
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr var(--player-h) calc(58px + env(safe-area-inset-bottom));
+    grid-template-areas:
+      "main"
+      "player"
+      "side";
+  }
+  .side {
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0 4px env(safe-area-inset-bottom);
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .logo,
+  .sideTitle,
+  .plist,
+  .sideFoot,
+  .desktopOnly {
+    display: none;
+  }
+  .toasts {
+    bottom: calc(var(--player-h) + 58px + env(safe-area-inset-bottom) + 12px);
+  }
+  .nav {
+    flex-direction: column;
+    gap: 2px;
+    height: auto;
+    padding: 6px 4px;
+    font-size: 10px;
+    background: none !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .gate {
+    padding: 14px;
+  }
+  .gateCard {
+    padding: 24px 18px;
+  }
+  .gateCard h1 {
+    font-size: 26px;
+  }
+  .gateTree {
+    font-size: 11px;
+  }
+}

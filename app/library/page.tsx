@@ -1,0 +1,53 @@
+"use client";
+import { useMemo, useState } from "react";
+import { useLibrary } from "@/store/library";
+import { usePlayer } from "@/store/player";
+import { TrackList } from "@/components/track/TrackList";
+import { ImportButtons } from "@/components/track/ImportButtons";
+import { Icon } from "@/components/ui/Icon";
+import Link from "next/link";
+
+type Sort = "added" | "title" | "artist";
+
+export default function LibraryPage() {
+  const tracks = useLibrary((l) => l.tracks);
+  const [sort, setSort] = useState<Sort>("added");
+  const [q, setQ] = useState("");
+
+  const ids = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = needle
+      ? tracks.filter((t) => `${t.title} ${t.artist} ${t.album ?? ""}`.toLowerCase().includes(needle))
+      : [...tracks];
+    if (sort === "title") list.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+    else if (sort === "artist") list.sort((a, b) => a.artist.localeCompare(b.artist, "ru") || a.title.localeCompare(b.title, "ru"));
+    else list.sort((a, b) => b.addedAt - a.addedAt);
+    return list.map((t) => t.id);
+  }, [tracks, sort, q]);
+
+  return (
+    <div className="page fade-in">
+      <h1>Треки</h1>
+      <div className="row" style={{ flexWrap: "wrap", marginBottom: 20 }}>
+        <button className="btn" onClick={() => usePlayer.getState().playList(ids, 0)} disabled={!ids.length}>
+          <Icon name="play" size={16} /> Слушать
+        </button>
+        <ImportButtons />
+        <Link href="/history/" className="btn mobile-only">
+          <Icon name="history" size={16} /> История
+        </Link>
+        <span className="grow" />
+        <input className="input" style={{ width: 220 }} placeholder="Фильтр" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <option value="added">Сначала новые</option>
+          <option value="title">По названию</option>
+          <option value="artist">По исполнителю</option>
+        </select>
+        <button className="icon-btn" title="Перечитать папку" onClick={() => useLibrary.getState().rescan()}>
+          <Icon name="undo" size={18} />
+        </button>
+      </div>
+      <TrackList ids={ids} empty="Перетащите сюда аудиофайлы или папки треков." />
+    </div>
+  );
+}

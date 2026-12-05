@@ -1,0 +1,377 @@
+/* ── мини-плеер ── */
+.mini {
+  grid-area: player;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--bg-1);
+  border-top: 1px solid var(--line);
+  z-index: 20;
+}
+.miniProgress {
+  display: none;
+}
+.miniLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.miniMeta {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.miniTitle {
+  font-weight: 700;
+  font-size: 14px;
+}
+.miniArtist {
+  color: var(--text-2);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.miniCenter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.miniRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.miniTimes {
+  width: min(280px, 22vw);
+  margin-right: 10px;
+}
+
+/* ── прогресс ── */
+.progress {
+  width: 100%;
+}
+.bar {
+  height: 16px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+.barTrack {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  transition: height 0.15s;
+}
+.bar:hover .barTrack,
+.barDrag .barTrack {
+  height: 6px;
+}
+.barInner {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+/* кругляшок на текущей позиции — появляется при наведении и перетаскивании */
+.barThumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.bar:hover .barThumb,
+.barDrag .barThumb {
+  opacity: 1;
+  transform: scale(1);
+}
+.progressCompact .barThumb {
+  display: none;
+}
+.barFill {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  color: var(--text);
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+/* режим текста: в покое только тонкая полоска, время проявляется при наведении на блок */
+.progressHover .times {
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.2s, transform 0.2s;
+  padding-top: 4px;
+}
+.progressHover:hover .times,
+.progressActive .times {
+  opacity: 1;
+  transform: none;
+}
+.progressCollapse .times {
+  max-height: 0;
+  padding-top: 0;
+  overflow: hidden;
+  transition: opacity 0.2s, transform 0.2s, max-height 0.2s, padding 0.2s;
+}
+.progressCollapse:hover .times,
+.progressCollapse.progressActive .times {
+  max-height: 24px;
+  padding-top: 4px;
+}
+.progressCompact .bar {
+  height: 10px;
+}
+.progressCompact .barTrack {
+  height: 3px;
+  border-radius: 0;
+}
+
+/* ── громкость ── */
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.volumeRange {
+  width: 96px;
+}
+
+/* ── очередь ── */
+.queue {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--player-h);
+  width: min(400px, 100vw);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: rgba(18, 18, 21, 0.97);
+  backdrop-filter: blur(18px);
+  border-left: 1px solid var(--line);
+  transform: translateX(105%);
+  visibility: hidden;
+  transition: transform 0.35s var(--ease-out), visibility 0s 0.35s;
+}
+.queueOpen {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.35s var(--ease-out);
+}
+.queueHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 14px 10px 20px;
+}
+.queueHead h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.queueList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+.qItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  min-width: 0;
+}
+.qItem:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.qCurrent {
+  background: var(--accent-soft) !important;
+}
+.qPast {
+  opacity: 0.5;
+}
+.queueFoot {
+  padding: 12px 20px 16px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.showSm {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .mini {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .miniProgress {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -5px;
+  }
+  .miniRight {
+    display: none;
+  }
+  .mini .hideSm {
+    display: none;
+  }
+  .mini .showSm {
+    display: grid;
+  }
+  .miniLeft :global(.icon-btn) {
+    display: none;
+  }
+  .queue {
+    bottom: calc(var(--player-h) + 58px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── громкость-«выдвижка»: кнопка, из которой вправо выезжает ползунок ── */
+.volPop {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border-radius: 23px;
+  background: rgba(28, 28, 30, 0.62);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  transition: background 0.2s;
+}
+.volPop:hover {
+  background: rgba(28, 28, 30, 0.85);
+}
+.volPopDark {
+  background: rgba(255, 255, 255, 0.1);
+}
+.volPopDark:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.volPopBtn {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: inherit;
+}
+.volPopSlide {
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  transition:
+    width 0.25s var(--ease-out),
+    opacity 0.2s,
+    padding 0.25s var(--ease-out);
+}
+.volPop:hover .volPopSlide,
+.volPop:focus-within .volPopSlide {
+  width: 110px;
+  opacity: 1;
+  padding-right: 16px;
+}
+.volPopSlide input {
+  width: 100%;
+}
+
+/* ── «таблетка» на главной: название + перемотка ── */
+.pill {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  border-radius: 32px;
+  background: rgba(24, 24, 26, 0.78);
+  backdrop-filter: blur(16px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  overflow: visible;
+}
+.pillClip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pillFill {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.09);
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.pillTitle {
+  position: relative;
+  max-width: calc(100% - 48px);
+  font-weight: 800;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+}
+.pillTip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(20, 20, 22, 0.92);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pill:hover .pillTip,
+.pillDrag .pillTip {
+  opacity: 1;
+}
+
+@media (max-width: 860px) {
+  .pill {
+    height: 54px;
+    border-radius: 27px;
+  }
+}
