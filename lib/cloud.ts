@@ -30,7 +30,7 @@ export interface TrackRow {
   created_at?: string;
 }
 
-export function rowToTrack(r: TrackRow): Track {
+function rowToTrack(r: TrackRow): Track {
   let background: BackgroundSpec | null | undefined = r.meta.background;
   if (r.background_file && background?.kind !== "youtube") {
     background = { kind: "file", file: r.background_file, media: IMAGE_EXT.includes(extOf(r.background_file)) ? "image" : "video" };
@@ -76,7 +76,7 @@ export async function patchTrackRow(id: string, patch: Partial<TrackRow>) {
 }
 
 /** Публичный адрес файла трека; rev сбрасывает кэш после замены файла. */
-export function objectUrl(path: string, rev?: number) {
+function objectUrl(path: string, rev?: number) {
   const enc = path.split("/").map(encodeURIComponent).join("/");
   return `${SB_URL}/storage/v1/object/public/${BUCKET}/${enc}${rev ? `?v=${rev}` : ""}`;
 }

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { zipSync } from "fflate";
 import { useLibrary } from "@/store/library";
 import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
 import { pingTranscriber } from "@/lib/transcribe";
@@ -52,6 +51,7 @@ export default function SettingsPage() {
         }
       };
       await walk(root, "");
+      const { zipSync } = await import("fflate");
       const zip = zipSync(files, { level: 0 });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));

@@ -1,0 +1,35 @@
+name: ✨ Идея
+description: Предложить новую возможность или улучшение
+labels: ["идея"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что хочется
+      description: Опишите идею своими словами.
+      placeholder: Чтобы в режиме текста можно было…
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем
+      description: Какую задачу это решит или что станет удобнее.
+  - type: textarea
+    id: how
+    attributes:
+      label: Как это может выглядеть
+      description: Набросок, скриншот похожего места в другом приложении, порядок нажатий — всё подойдёт.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Часть приложения
+      multiple: true
+      options:
+        - Текст песни и синхронизация
+        - Оформление (стили, шрифты, brat)
+        - Плеер и звук
+        - Библиотека и плейлисты
+        - Телефон
+        - Помощник (авторасшифровка, импорт из ЯМ)
+        - Другое

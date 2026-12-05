@@ -170,6 +170,11 @@ function Basic({
   const isPreset = (st: LyricStyle) => JSON.stringify(st) === JSON.stringify(layer);
   const brat = eff.display === "brat";
   const wordMode = track.lyricsMode === "word";
+  const coverColor = useTrackColor(track);
+  // «Контур» (полый текст): видимый цвет — это цвет обводки
+  const hollow = eff.strokeWidth > 0 && (eff.color === "transparent" || /^#[0-9a-f]{6}00$/i.test(eff.color));
+  const textColor = hollow ? eff.strokeColor : eff.color;
+  const bgNow = eff.background === "color" ? eff.backgroundColor : shade(coverColor, 0.42);
   // свои стили показываем там, к какому виду они относятся
   const mine = presets
     .map((p) => ({ p, r: resolveStyle(null, { artistStyles: {}, settings: { defaultStyle: p.style } as never }) }))
@@ -351,6 +356,12 @@ function Basic({
           ]}
         />
       </Field>
+
+      <Section>Цвет текста</Section>
+      <Field label="Цвет" hint="Все строки сразу. Отдельно текущую и остальные — в «Расширенном»">
+        <Color value={textColor} onChange={(c) => patch(hollow ? { strokeColor: c, dimColor: c } : { color: c, dimColor: c })} />
+      </Field>
+      <ContrastWarn fg={textColor} bg={bgNow} />
 
       <Section>Движение</Section>
       <Field label="Смена строки">

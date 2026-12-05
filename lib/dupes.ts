@@ -12,13 +12,13 @@ export const dupLooseKey = (title: string, artist: string) => `${norm(title)} | 
 const near = (a?: number, b?: number) => !!a && !!b && Math.abs(a - b) < 2;
 
 /** Два трека — один и тот же? (ключи уже совпали по нестрогому правилу) */
-export function sameTrack(a: { title: string; artist: string; duration?: number }, b: { title: string; artist: string; duration?: number }) {
+function sameTrack(a: { title: string; artist: string; duration?: number }, b: { title: string; artist: string; duration?: number }) {
   if (dupKey(a.title, a.artist) === dupKey(b.title, b.artist)) return !a.duration || !b.duration || near(a.duration, b.duration);
   return near(a.duration, b.duration);
 }
 
 /** Насколько трек «богаче»: его и оставляем — с текстом, обложкой, фоном, своим стилем. */
-export function richness(t: Track): number {
+function richness(t: Track): number {
   return (t.hasLyrics ? 8 : 0) + (t.coverFile ? 4 : 0) + (t.background ? 2 : 0) + (t.style || t.overrides ? 1 : 0);
 }
 

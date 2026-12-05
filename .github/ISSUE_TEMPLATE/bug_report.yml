@@ -1,0 +1,72 @@
+name: 🐞 Ошибка
+description: Что-то работает не так, как должно
+labels: ["ошибка"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что сообщаете! Чем подробнее — тем быстрее получится починить.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Опишите, что пошло не так. Скриншот или запись экрана очень помогают.
+      placeholder: При смене трека текст на секунду пропадает…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      placeholder: |
+        1. Открыть полноэкранный плеер
+        2. Включить стиль brat
+        3. Нажать «Следующий»
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидалось
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Версия Лиры
+      description: Номер рядом с логотипом (на телефоне — внизу «Настроек»).
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Где
+      multiple: true
+      options:
+        - Компьютер — браузер
+        - Компьютер — установленное приложение
+        - Телефон — браузер
+        - Телефон — установленное приложение
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Браузер и система
+      placeholder: Chrome 140, Windows 11 / Android 15
+  - type: dropdown
+    id: library
+    attributes:
+      label: Библиотека
+      options:
+        - Папка на диске
+        - В браузере
+        - Общая библиотека (облако)
+        - Не знаю
+  - type: textarea
+    id: logs
+    attributes:
+      label: Ошибки из консоли (если есть)
+      description: F12 → Console. Вставьте красные строки.
+      render: text

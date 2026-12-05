@@ -6,7 +6,7 @@ import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
 
 /** Найти в библиотеке недостающие треки плейлиста и поставить их в конец. Возвращает, сколько ещё не хватает. */
-export function recheckMissing(pid: string): number {
+function recheckMissing(pid: string): number {
   const lib = useLibrary.getState();
   let left = 0;
   lib.updateData((d) => {

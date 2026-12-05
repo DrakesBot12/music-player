@@ -14,12 +14,6 @@ const KIND_KEY = "msc:root-kind";
 export const getSavedKind = () => get<StorageKind>(KIND_KEY).then((k) => k ?? null);
 export const saveCloudKind = () => set(KIND_KEY, "cloud");
 
-export const supportsDiskFolders = () =>
-  typeof window !== "undefined" && "showDirectoryPicker" in window;
-
-export const supportsBrowserStorage = () =>
-  typeof navigator !== "undefined" && !!navigator.storage?.getDirectory;
-
 export async function getSavedRoot(): Promise<{
   handle: FileSystemDirectoryHandle;
   kind: StorageKind;
@@ -116,7 +110,7 @@ export async function listEntries(dir: FileSystemDirectoryHandle) {
 }
 
 /** Имя папки из названия трека: убираем запрещённые в Windows символы. */
-export function safeName(name: string): string {
+function safeName(name: string): string {
   const cleaned = name
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")

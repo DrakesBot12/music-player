@@ -49,3 +49,4 @@ __pycache__/
 /.claude/
 # служебное Supabase CLI
 /supabase/.temp/
+!.env.example

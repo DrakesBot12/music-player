@@ -1,0 +1,15 @@
+name: ❓ Вопрос
+description: Не получается что-то настроить или непонятно, как работает
+labels: ["вопрос"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Вопрос
+      placeholder: Как подключить свою общую библиотеку в Supabase?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: Что уже пробовали
