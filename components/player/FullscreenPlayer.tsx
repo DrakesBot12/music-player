@@ -68,25 +68,6 @@ export function FullscreenPlayer() {
     if (open && !track) useUI.getState().setFullscreen(false);
   }, [open, track]);
 
-  // В режиме обоев интерфейс прячется, пока не двигаешь мышью.
-  useEffect(() => {
-    if (!wallpaper) return;
-    const show = () => {
-      setChrome(true);
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      hideTimer.current = setTimeout(() => setChrome(false), 2500);
-    };
-    show();
-    window.addEventListener("pointermove", show);
-    window.addEventListener("keydown", show);
-    return () => {
-      window.removeEventListener("pointermove", show);
-      window.removeEventListener("keydown", show);
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      setChrome(true);
-    };
-  }, [wallpaper]);
-
   const style = resolveStyle(track, data);
   const hasLyrics = lyr.status === "ready" && lyr.trackId === track?.id && !!lyr.lyrics;
   // Пока текст нового трека читается с диска, раскладку не трогаем — иначе обложка прыгает в центр и обратно.
@@ -103,6 +84,27 @@ export function FullscreenPlayer() {
   const hasBg = !!track?.background;
   const rightCol = (showLyrics && !brat) || historyOn;
   const splitLayout = (showLyrics || historyOn) && !wallpaper && !(isMobile && mobileLyrics);
+
+  // Чистый экран: в обоях и в режиме текста верхние кнопки и курсор прячутся, пока не двигаешь мышью.
+  // Пока открыто меню или панель — не прячем.
+  const menuOpen = !!textMenu.anchor || !!trackMenu.anchor;
+  const autoHide = wallpaper || (open && showLyrics && !historyOn && !panel && !menuOpen);
+  useEffect(() => {
+    if (!autoHide) return;
+    const show = () => {
+      setChrome(true);
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      hideTimer.current = setTimeout(() => setChrome(false), wallpaper ? 2500 : 3000);
+    };
+    show();
+    const evs = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    evs.forEach((e) => window.addEventListener(e, show, { passive: true }));
+    return () => {
+      evs.forEach((e) => window.removeEventListener(e, show));
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      setChrome(true);
+    };
+  }, [autoHide, wallpaper]);
 
   const textItems: MenuItem[] = [
     { label: "Найти текст", icon: "search", onClick: () => ui.setPanel("lyrics-search") },
