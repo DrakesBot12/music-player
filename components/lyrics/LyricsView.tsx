@@ -127,11 +127,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     [shown, anchor, scaleIn, transition],
   );
 
-  /** Вернуться к текущей строке после ручной прокрутки — одним плавным движением, без «волны». */
-  const returnToCurrent = useCallback(() => {
+  /** Сбросить ручную прокрутку и одним плавным движением, без «волны», встать на текущую строку. */
+  const glide = useCallback(() => {
     if (scrollTimer.current) clearTimeout(scrollTimer.current);
-    scrollTimer.current = null;
-    if (!userScroll.current) return false;
     userScroll.current = 0;
     lineEls.current.forEach((ln) => ln && (ln.style.transitionDuration = "480ms"));
     layout(true);
@@ -139,8 +137,26 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
       lineEls.current.forEach((ln) => ln && (ln.style.transitionDuration = ""));
       scrollTimer.current = null;
     }, 520);
-    return true;
   }, [layout]);
+
+  /** Вернуться к текущей строке после ручной прокрутки. */
+  const returnToCurrent = useCallback(() => {
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    scrollTimer.current = null;
+    if (!userScroll.current) return false;
+    glide();
+    return true;
+  }, [glide]);
+
+  /** Нажали на строку: прокрутку сбрасываем сразу — выбранная строка встаёт по центру, как текущая. */
+  const jumpRef = useRef(false);
+  const jumpTo = (time: number, i: number) => {
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    scrollTimer.current = null;
+    if (i === shown) glide();
+    else jumpRef.current = true;
+    seek(Math.max(0, time));
+  };
 
   const lastShown = useRef(shown);
   const placed = useRef(false);
@@ -157,10 +173,15 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     // строка сменилась, а текст прокручен рукой и колёсико уже не крутят — едем к текущей
     if (shown !== lastShown.current) {
       lastShown.current = shown;
+      if (jumpRef.current) {
+        jumpRef.current = false;
+        glide();
+        return;
+      }
       if (userScroll.current && performance.now() - lastWheel.current > 1200 && returnToCurrent()) return;
     }
     layout();
-  }, [layout, returnToCurrent, shown, lines, style.fontSize, style.lineHeight, style.fontFamily, style.letterSpacing, style.fontWeight]);
+  }, [layout, returnToCurrent, glide, shown, lines, style.fontSize, style.lineHeight, style.fontFamily, style.letterSpacing, style.fontWeight]);
 
   // Нажали «играть» после прокрутки — сразу возвращаемся к текущей строке.
   const wasPlaying = useRef(playing);
@@ -341,7 +362,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
             }}
             className={`${s.line} ${isActive ? s.active : ""} ${empty ? s.dots : ""}`}
             style={lineStyle}
-            onClick={seekable ? () => seek(Math.max(0, line.time + offset + 0.01)) : undefined}
+            onClick={seekable ? () => jumpTo(line.time + offset + 0.01, i) : undefined}
           >
             <div className={s.inner} ref={isActive ? pulseEl : undefined}>
               {empty ? (
