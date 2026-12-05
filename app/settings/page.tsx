@@ -53,7 +53,7 @@ export default function SettingsPage() {
       const zip = zipSync(files, { level: 0 });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
-      a.download = "msc-библиотека.zip";
+      a.download = "Лира-библиотека.zip";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     } catch (e) {

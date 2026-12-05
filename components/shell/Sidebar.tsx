@@ -42,7 +42,7 @@ function SidebarInner() {
         <span className={s.logoMark}>
           <Icon name="music" size={17} />
         </span>
-        msc
+        Лира
       </Link>
       {NAV.map((n) => {
         const active = n.href === "/" ? path === "/" : norm(path).startsWith(n.href);

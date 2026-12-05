@@ -35,7 +35,7 @@ export function LibraryGate() {
           <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
             <Icon name="music" size={28} />
           </span>
-          <h1>msc</h1>
+          <h1>Лира</h1>
           <p>{progress?.total ? `Читаю библиотеку: ${progress.done} из ${progress.total}` : "Открываю библиотеку…"}</p>
         </div>
       </div>
