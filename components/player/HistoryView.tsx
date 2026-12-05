@@ -12,7 +12,7 @@ import s from "./fullscreen.module.css";
  * ниже — очередь. При смене трека список плавно съезжает, текущий остаётся по центру.
  */
 export function HistoryView({ anchor = 0.42 }: { anchor?: number }) {
-  const history = useLibrary((l) => l.data.history);
+  const played = usePlayer((p) => p.played);
   const byId = useLibrary((l) => l.byId);
   const queue = usePlayer((p) => p.queue);
   const index = usePlayer((p) => p.index);
@@ -23,11 +23,8 @@ export function HistoryView({ anchor = 0.42 }: { anchor?: number }) {
   const userScroll = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // история хранится от новых к старым; верхняя запись — сам текущий трек
-  const past = useMemo(() => {
-    const h = history.slice(0, 60);
-    return (h[0]?.id === curId ? h.slice(1) : h).filter((x) => byId[x.id]).reverse();
-  }, [history, curId, byId]);
+  // только то, что отыграло в этом прослушивании (как в ЯМ): другой плейлист — история с чистого листа
+  const past = useMemo(() => played.filter((x) => byId[x.id]).slice(-60), [played, byId]);
   const upcoming = useMemo(
     () => queue.slice(index + 1, index + 31).map((id, k) => ({ id, i: index + 1 + k })).filter((x) => byId[x.id]),
     [queue, index, byId],
