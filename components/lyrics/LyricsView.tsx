@@ -291,6 +291,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     "--ms": `${style.transitionMs}ms`,
     "--align": style.align,
     "--origin": style.align === "left" ? "left center" : style.align === "right" ? "right center" : "center center",
+    // запас по краям: «Пульс» раздувает текущую строку на 4,5 % — иначе её края обрезаются у края колонки
+    "--pad-l": style.beatPulse ? (style.align === "left" ? "0%" : style.align === "right" ? "4.5%" : "2.3%") : "0%",
+    "--pad-r": style.beatPulse ? (style.align === "right" ? "0%" : style.align === "left" ? "4.5%" : "2.3%") : "0%",
     "--outline": strokeW ? `url(#${filterId})` : undefined,
     "--shadow": style.shadow ? `drop-shadow(0 0.05em ${(0.25 * style.shadow).toFixed(2)}em ${hexA(style.shadowColor, style.shadow)})` : undefined,
     fontStyle: style.italic ? "italic" : "normal",
