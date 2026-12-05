@@ -72,6 +72,24 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
   const leaving = useLeaving();
 
   const lines = lyrics.lines;
+  /** Как в ЯМ: если пару секунд ничего не трогают, уже спетые строки прячутся. */
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (previewIndex != null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), 3500);
+    };
+    const evs = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart"] as const;
+    evs.forEach((e) => window.addEventListener(e, wake, { passive: true }));
+    timer = setTimeout(() => setIdle(true), 3500);
+    return () => {
+      clearTimeout(timer);
+      evs.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [previewIndex]);
   const lastTextIdx = useMemo(() => lines.findLastIndex((l) => l.text.trim()), [lines]);
   const track = usePlayer((p) => p.queue[p.index]);
   const shown = previewIndex ?? active;
@@ -296,7 +314,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
         const empty = !line.text.trim();
         const falloff = shown < 0 && i < 3 ? 0.8 : Math.max(0.12, 1 - (ad - 1) * 0.2);
         const lineStyle: CSSProperties = {
-          opacity: isActive ? 1 : style.dimOpacity * falloff,
+          opacity: isActive ? 1 : idle && d < 0 && previewIndex == null ? 0 : style.dimOpacity * falloff,
           filter: isActive || ad > 5 ? "none" : `blur(calc(var(--blur) * ${Math.min(ad, 3)}))`,
           ...partCss(overrides?.lines?.[i]),
         };
