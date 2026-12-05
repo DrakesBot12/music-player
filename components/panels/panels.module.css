@@ -26,6 +26,9 @@
   padding: 18px 14px 12px 22px;
   border-bottom: 1px solid var(--line);
 }
+.grabber {
+  display: none;
+}
 .drawerHead h3 {
   margin: 0;
   font-size: 18px;
@@ -354,6 +357,24 @@
   }
   .drawerOpen {
     transform: none;
+  }
+  /* шапка шторки — ручка: тянуть вверх-вниз */
+  .drawerHead {
+    position: relative;
+    padding-top: 24px;
+    touch-action: none;
+    cursor: grab;
+  }
+  .grabber {
+    display: block;
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 5px;
+    margin-left: -20px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--text) 28%, transparent);
   }
   .drawerBody {
     padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
