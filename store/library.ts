@@ -945,7 +945,8 @@ export async function getAudioUrl(t: Track): Promise<string | null> {
   if (!f) return null;
   const url = URL.createObjectURL(f);
   audioUrl.push({ id: t.id, url });
-  if (audioUrl.length > 3) {
+  // 4: прошлый, текущий, следующий (предзагрузка) и запас
+  if (audioUrl.length > 4) {
     const old = audioUrl.shift()!;
     setTimeout(() => URL.revokeObjectURL(old.url), 15000);
   }

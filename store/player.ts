@@ -388,6 +388,38 @@ function saveSession() {
 
 // ── связь с движком ────────────────────────────────────────────────
 
+/** Для какой пары «текущий → следующий» уже запущена предзагрузка */
+let preloadedFor: string | null = null;
+
+/**
+ * Предзагрузка следующего трека: когда текущий уже спокойно играет,
+ * начинаем грузить следующий во второй <audio> — переключение без ожидания.
+ */
+async function maybePreload() {
+  const s = usePlayer.getState();
+  if (s.index < 0 || s.repeat === "one") return;
+  if (!engine.sounding || engine.buffering || engine.isCrossfading || engine.currentTime < 3) return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return; // режим экономии трафика
+  s.ensureNext();
+  const st = usePlayer.getState();
+  const ni = st.index < st.queue.length - 1 ? st.index + 1 : st.repeat === "all" ? 0 : -1;
+  const curId = st.queue[st.index];
+  const nextId = ni >= 0 ? st.queue[ni] : undefined;
+  if (!nextId || nextId === curId) return;
+  const key = `${curId}>${nextId}`;
+  if (key === preloadedFor) return;
+  preloadedFor = key;
+  const t = useLibrary.getState().byId[nextId];
+  const url = t ? await getAudioUrl(t).catch(() => null) : null;
+  const now = usePlayer.getState();
+  if (!url || now.queue[now.index] !== curId || now.queue[ni] !== nextId) {
+    preloadedFor = null;
+    return;
+  }
+  engine.preload(url);
+}
+
 /** Свести playing / buffering к тому, что на самом деле с <audio>. */
 function syncStatus() {
   const s = usePlayer.getState();
@@ -445,6 +477,7 @@ export function wirePlayer() {
     }
     const t = engine.currentTime;
     if (++tick % 12 === 0 && !engine.paused) saveSession(); // раз в 3 с
+    if (tick % 4 === 0) maybePreload(); // раз в секунду
     if (Math.abs(t - s.time) > 0.05) P.setState({ time: t });
     const dur = engine.duration;
     const cf = useLibrary.getState().data.settings.crossfadeSeconds;
