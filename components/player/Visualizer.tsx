@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { engine } from "@/lib/audio/engine";
-import { BeatDetector } from "@/lib/audio/beat";
 
 type Lab = [number, number, number];
 type Tone = "dark" | "bright";
@@ -266,11 +265,8 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
     let mixStart = -1e9;
     const MORPH = 1800;
     let drift = 0;
-    /** отдельные «часы» цвета: на долях уходят вперёд — цвета меняются по ходу музыки */
+    /** отдельные «часы» цвета: цвета перетекают в своём темпе */
     let cdrift = 0;
-    /** рывок от доли: растёт на каждой доле и плавно гаснет */
-    let surge = 0;
-    const beat = new BeatDetector();
     let last = performance.now();
     let level = 0;
     let bass = 0;
@@ -323,17 +319,14 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       const playing = !engine.paused;
       const e = playing ? engine.energy(30, 4000) : 0;
       const b = playing ? engine.energy(30, 160) : 0;
-      level += (e - level) * 0.08;
-      bass += (b - bass) * 0.2;
-      // Доли: каждая даёт плавный рывок узлам и цветам, сильная ещё и «вдох».
-      const pulse = playing && !reduce ? beat.update(engine) : 0;
-      if (beat.hit && !reduce) surge = Math.min(2.5, surge + 1.1 * intensity);
-      surge *= Math.exp(-dt / 380);
-      // Течёт всегда; громкие места и доли разгоняют, бас раскачивает шире.
-      drift += (dt / 1000) * (reduce ? 0.08 : 0.45 + level * 1.4 * intensity + surge * 1.2);
-      cdrift += (dt / 1000) * (reduce ? 0.06 : 0.3 + level * 0.8 * intensity + surge * 1.6);
-      const amp = reduce ? 0.05 : Math.min(0.13, 0.1 + bass * 0.05 * intensity);
-      const breath = 1 + pulse * 0.06 * intensity;
+      // Громкость сглажена на секунды, а не кадры: фон не дёргается в бит,
+      // а лишь чуть живее течёт в громких местах и спокойнее — в тихих.
+      const k = 1 - Math.exp(-dt / 2500);
+      level += (e - level) * k;
+      bass += (b - bass) * k;
+      drift += (dt / 1000) * (reduce ? 0.08 : 0.45 + level * 0.6 * intensity);
+      cdrift += (dt / 1000) * (reduce ? 0.06 : 0.3 + level * 0.3 * intensity);
+      const amp = reduce ? 0.05 : Math.min(0.13, 0.1 + bass * 0.03 * intensity);
       const m = ease((now - mixStart) / MORPH);
       // середина медленно закручивается туда-обратно, при смене трека — сильнее
       const ang = Math.sin(m * Math.PI) * 0.35 + (reduce ? 0 : Math.sin(drift * 0.11) * 0.22);
@@ -350,9 +343,9 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
           let x = i / 3 + (ex ? 0 : (ax + (bx - ax) * m) * (ey ? 0.7 : 1));
           let y = j / 3 + (ey ? 0 : (ay + (by - ay) * m) * (ex ? 0.7 : 1));
           if (!ex && !ey) {
-            // поворот середины и «вдох» на доле — узлы чуть расходятся от центра
-            const rx = (x - 0.5) * breath;
-            const ry = (y - 0.5) * breath;
+            // середина медленно поворачивается
+            const rx = x - 0.5;
+            const ry = y - 0.5;
             x = 0.5 + rx * ca - ry * sa;
             y = 0.5 + rx * sa + ry * ca;
           }
@@ -361,7 +354,6 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
           const fc = colorAt(from[k], cdrift);
           const tc = colorAt(to[k], cdrift);
           for (let c = 0; c < 3; c++) cl[k * 3 + c] = fc[c] + (tc[c] - fc[c]) * m;
-          cl[k * 3] += pulse * 0.035 * intensity; // на доле чуть светлеет
         }
       let w = 0;
       for (let j = 0; j <= G; j++) {
