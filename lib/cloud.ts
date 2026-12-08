@@ -174,15 +174,23 @@ const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().enco
 const unb64url = (s: string) =>
   new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
 
-export async function listCloudFonts(): Promise<{ family: string; url: string }[]> {
+export interface CloudFont {
+  /** путь в хранилище, по нему же удаляем */
+  path: string;
+  /** исходное имя файла */
+  name: string;
+  url: string;
+}
+
+export async function listCloudFonts(): Promise<CloudFont[]> {
   const { data, error } = await sb().storage.from(BUCKET).list("fonts", { limit: 500 });
   fail("Шрифты не загрузились", error);
-  const out: { family: string; url: string }[] = [];
+  const out: CloudFont[] = [];
   for (const f of data ?? []) {
     const m = f.name.match(/^f_([A-Za-z0-9_-]+)\.(ttf|otf|woff2?)$/);
     if (!m) continue;
     try {
-      out.push({ family: unb64url(m[1]), url: objectUrl(`fonts/${f.name}`) });
+      out.push({ path: `fonts/${f.name}`, name: `${unb64url(m[1])}.${m[2]}`, url: objectUrl(`fonts/${f.name}`) });
     } catch {
       /* чужой файл — пропускаем */
     }
@@ -190,9 +198,12 @@ export async function listCloudFonts(): Promise<{ family: string; url: string }[
   return out;
 }
 
-export async function uploadCloudFont(file: File) {
-  const family = file.name.replace(/\.[^.]+$/, "");
-  await uploadObject(`fonts/f_${b64url(family)}.${extOf(file.name)}`, file, true);
+/** Загрузить файл шрифта; возвращает его путь в хранилище. */
+export async function uploadCloudFont(file: File): Promise<string> {
+  const stem = file.name.replace(/\.[^.]+$/, "");
+  const path = `fonts/f_${b64url(stem)}.${extOf(file.name)}`;
+  await uploadObject(path, file, true);
+  return path;
 }
 
 // ── владелец и запросы на удаление ────────────────────────────────

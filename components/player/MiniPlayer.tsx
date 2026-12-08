@@ -7,6 +7,7 @@ import { useUI } from "@/store/ui";
 import { useCurrentTrack } from "../hooks";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
+import { PlayIcon, usePlayLabel } from "./PlayIcon";
 import { useMenu } from "../ui/Menu";
 import { TrackMenu } from "../track/TrackMenu";
 import { ProgressBar } from "./ProgressBar";
@@ -15,7 +16,7 @@ import s from "./player.module.css";
 
 export function MiniPlayer() {
   const track = useCurrentTrack();
-  const playing = usePlayer((p) => p.playing);
+  const playLabel = usePlayLabel();
   const repeat = usePlayer((p) => p.repeat);
   const shuffle = usePlayer((p) => p.shuffle);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
@@ -70,8 +71,8 @@ export function MiniPlayer() {
         <button className={`icon-btn ${s.hideSm}`} onClick={() => P.prev()} title="Предыдущий">
           <Icon name="prev" />
         </button>
-        <button className="play-btn" onClick={P.toggle} title="Пауза (пробел)">
-          <Icon name={playing ? "pause" : "play"} size={22} />
+        <button className="play-btn" onClick={P.toggle} title={playLabel}>
+          <PlayIcon size={22} />
         </button>
         <button className="icon-btn" onClick={() => P.next()} title="Следующий">
           <Icon name="next" />

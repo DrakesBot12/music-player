@@ -2,7 +2,10 @@
 // time() — плавные часы для текста: между обновлениями currentTime досчитываем по performance.now().
 import { EQ_FREQS } from "../defaults";
 
-type EngineEvent = "ended" | "play" | "pause" | "duration" | "error" | "loaded";
+/** status — что-то поменялось в состоянии <audio> (играет / пауза / догружается) */
+type EngineEvent = "ended" | "play" | "pause" | "duration" | "error" | "loaded" | "status" | "blocked";
+
+const STATUS_EVENTS = ["play", "pause", "playing", "waiting", "stalled", "canplay", "canplaythrough", "loadstart", "loadeddata", "seeking", "seeked", "emptied", "ended", "error"];
 
 class AudioEngine {
   private els: HTMLAudioElement[] = [];
@@ -30,6 +33,8 @@ class AudioEngine {
   // скорость воспроизведения
   private rate = 1;
   private keepPitch = false;
+  /** play() вызван, но браузер ещё не начал играть */
+  private wantPlay = false;
 
   private ensureEls() {
     if (this.els.length || typeof window === "undefined") return;
@@ -43,6 +48,7 @@ class AudioEngine {
       el.addEventListener("durationchange", () => i === this.active && this.emit("duration"));
       el.addEventListener("loadedmetadata", () => i === this.active && this.emit("loaded"));
       el.addEventListener("error", () => i === this.active && this.emit("error"));
+      for (const ev of STATUS_EVENTS) el.addEventListener(ev, () => i === this.active && this.emit("status"));
       this.els.push(el);
       this.applyRate(el);
     }
@@ -123,6 +129,8 @@ class AudioEngine {
     this.ensureGraph();
     const el = this.el;
     if (!el || !el.src) return;
+    this.wantPlay = true;
+    this.emit("status");
     // Старт с тишины и короткое нарастание — без щелчка, даже если начинаем с середины трека.
     if (el.paused && this.master && this.ctx) {
       const g = this.master.gain;
@@ -134,17 +142,44 @@ class AudioEngine {
     try {
       await el.play();
     } catch (e) {
-      if ((e as DOMException).name !== "AbortError") console.warn(e);
+      const name = (e as DOMException).name;
+      if (name === "NotAllowedError") this.emit("blocked");
+      else if (name !== "AbortError") console.warn(e);
+    } finally {
+      if (el === this.el) this.wantPlay = false;
+      this.emit("status");
     }
     this.resetClock(el.currentTime);
   }
 
   pause() {
+    this.wantPlay = false;
     this.el?.pause();
+    this.emit("status");
   }
 
+  /** Правда из самого <audio>: на паузе ли он. */
   get paused() {
     return this.el?.paused ?? true;
+  }
+
+  /** Идёт ли звук: не на паузе, без ошибки и не доиграл (после ошибки paused бывает false). */
+  get sounding(): boolean {
+    const el = this.el;
+    return !!el && !el.paused && !el.error && !el.ended;
+  }
+
+  /** Надо играть, но звука ещё нет: файл грузится, буферизуется или идёт перемотка. */
+  get buffering(): boolean {
+    const el = this.el;
+    if (!el || !el.getAttribute("src") || el.error || el.ended) return false;
+    if (!this.wantPlay && el.paused) return false;
+    return el.readyState < 3 || el.seeking;
+  }
+
+  /** У файла ошибка (не скачался, не тот формат). */
+  get failed(): boolean {
+    return !!this.el?.error;
   }
 
   seek(t: number) {

@@ -17,7 +17,10 @@ interface PlayerState {
    * Включили другой плейлист/альбом/трек — начинается заново; общая история — в library.data.history.
    */
   played: { id: string; at: number }[];
+  /** Играет ли <audio> на самом деле (или идёт пауза между треками) */
   playing: boolean;
+  /** Трек нужно играть, но звука ещё нет: файл ищется, качается или буферизуется */
+  buffering: boolean;
   time: number; // грубое время для интерфейса (4 раза в секунду)
   duration: number;
   repeat: Repeat;
@@ -74,6 +77,9 @@ function shuffled<T>(arr: T[]): T[] {
 
 let gapTimer: ReturnType<typeof setTimeout> | null = null;
 let loadToken = 0;
+/** Идёт поиск файла трека (до engine.load) */
+let resolvingToken = 0;
+const pendingLoad = () => resolvingToken !== 0;
 /** Какой трек сейчас загружен — при смене он уходит во временную историю */
 let loadedId: string | null = null;
 /** Начался новый контекст — уходящий трек в историю этого прослушивания не пишем */
@@ -95,9 +101,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!t) return;
     if (gapTimer) clearTimeout(gapTimer);
     const token = ++loadToken;
-    const url = await getAudioUrl(t);
+    if (autoplay) {
+      resolvingToken = token;
+      set({ buffering: true });
+    }
+    const url = await getAudioUrl(t).catch(() => null);
+    if (resolvingToken === token) resolvingToken = 0;
     if (token !== loadToken) return;
     if (!url) {
+      set({ buffering: false });
+      syncStatus();
       toast("Файл трека не найден");
       return;
     }
@@ -113,6 +126,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     freshContext = false;
     loadedId = id;
     engine.load(url, startAt);
+    syncStatus();
     if (autoplay) await engine.play();
     if (record) afterTrackChange(id);
     else updateMediaSession(id);
@@ -149,6 +163,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     unshuffled: null,
     played: [],
     playing: false,
+    buffering: false,
     time: 0,
     duration: 0,
     repeat: "off",
@@ -183,7 +198,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     toggle() {
-      if (engine.paused) get().play();
+      // во время паузы между треками кнопка показывает «пауза» — нажатие её отменяет
+      if (!engine.sounding && !engine.buffering && !(get().gapUntil > Date.now())) get().play();
       else get().pause();
     },
     play() {
@@ -196,6 +212,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
         loadIndex(get().index);
         return;
       }
+      // Файл не загрузился (сеть, формат) — пробуем загрузить заново с того же места.
+      if (engine.failed) {
+        loadIndex(get().index, true, engine.currentTime, false);
+        return;
+      }
       engine.play();
     },
     pause() {
@@ -204,7 +225,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
         gapTimer = null;
         set({ gapUntil: 0 });
       }
+      resolvingToken = 0;
       engine.pause();
+      syncStatus();
     },
 
     async next(auto = false) {
@@ -365,23 +388,36 @@ function saveSession() {
 
 // ── связь с движком ────────────────────────────────────────────────
 
+/** Свести playing / buffering к тому, что на самом деле с <audio>. */
+function syncStatus() {
+  const s = usePlayer.getState();
+  const playing = engine.sounding || s.gapUntil > Date.now();
+  const buffering = engine.buffering || (s.buffering && engine.paused && !engine.failed && pendingLoad());
+  if (playing !== s.playing || buffering !== s.buffering) usePlayer.setState({ playing, buffering });
+  if ("mediaSession" in navigator && s.index >= 0) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+}
+
 let wired = false;
 export function wirePlayer() {
   if (wired || typeof window === "undefined") return;
   wired = true;
   const P = usePlayer;
 
-  engine.on("play", () => P.setState({ playing: true }));
-  engine.on("pause", () => P.setState({ playing: false }));
+  engine.on("status", syncStatus);
   engine.on("duration", () => engine.duration && P.setState({ duration: engine.duration }));
-  engine.on("error", () => toast("Браузер не смог воспроизвести этот файл"));
+  engine.on("error", () => {
+    syncStatus();
+    toast(navigator.onLine === false ? "Нет интернета — трек не загрузился" : "Браузер не смог воспроизвести этот файл");
+  });
+  engine.on("blocked", () => toast("Браузер не дал включить звук сам — нажмите «Играть»", "play"));
   engine.on("ended", () => {
     const gap = useLibrary.getState().data.settings.gapSeconds;
     if (P.getState().repeat === "one" || gap <= 0) {
       P.getState().next(true);
       return;
     }
-    P.setState({ gapUntil: Date.now() + gap * 1000, playing: true });
+    P.setState({ gapUntil: Date.now() + gap * 1000 });
+    syncStatus();
     gapTimer = setTimeout(() => {
       gapTimer = null;
       P.getState().next(true);
@@ -390,9 +426,23 @@ export function wirePlayer() {
 
   // Тик интерфейса + запуск кроссфейда.
   let tick = 0;
+  let slowSince = 0;
+  let slowWarned = false;
   setInterval(() => {
+    syncStatus(); // страховка: значок всегда равен состоянию <audio>
     const s = P.getState();
     if (s.index < 0) return;
+    // Долго нет звука — сказать, что происходит.
+    if (s.buffering) {
+      slowSince ||= Date.now();
+      if (!slowWarned && Date.now() - slowSince > 8000) {
+        slowWarned = true;
+        toast(navigator.onLine === false ? "Нет интернета — трек ждёт сеть" : "Трек долго загружается — сеть или сервер отвечают медленно, он заиграет, как только догрузится");
+      }
+    } else {
+      slowSince = 0;
+      slowWarned = false;
+    }
     const t = engine.currentTime;
     if (++tick % 12 === 0 && !engine.paused) saveSession(); // раз в 3 с
     if (Math.abs(t - s.time) > 0.05) P.setState({ time: t });
