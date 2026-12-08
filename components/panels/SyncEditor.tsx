@@ -8,6 +8,7 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";
+import { PlayIcon } from "../player/PlayIcon";
 import s from "./panels.module.css";
 
 /** Строка редактора: время -1 — ещё не расставлено. */
@@ -276,7 +277,7 @@ export function SyncEditor({ track }: { track: Track }) {
       <div className={s.syncBar}>
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button className="play-btn" style={{ width: 38, height: 38 }} onClick={() => usePlayer.getState().toggle()} title="Пауза (Enter)">
-            <Icon name={playing ? "pause" : "play"} size={18} />
+            <PlayIcon size={18} />
           </button>
           <button className="btn small primary" onClick={tap} title="Пробел">
             <Icon name="tap" size={14} /> Тап

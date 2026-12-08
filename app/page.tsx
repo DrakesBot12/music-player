@@ -12,6 +12,7 @@ import { useMenu } from "@/components/ui/Menu";
 import { TrackMenu } from "@/components/track/TrackMenu";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
+import { PlayIcon } from "@/components/player/PlayIcon";
 import { ImportButtons } from "@/components/track/ImportButtons";
 import { TrackCards } from "@/components/track/TrackCards";
 import s from "./home.module.css";
@@ -20,8 +21,8 @@ export default function Home() {
   const track = useCurrentTrack();
   const color = useTrackColor(track);
   const palette = useTrackPalette(track);
+  const fsOpen = useUI((u) => u.fullscreen);
   const menu = useMenu({ place: "above", align: "end" });
-  const playing = usePlayer((p) => p.playing);
   const tracks = useLibrary((l) => l.tracks);
   const history = useLibrary((l) => l.data.history);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
@@ -43,7 +44,7 @@ export default function Home() {
       {/* Живой фон на всю страницу: без обрезки по краям, книзу растворяется, сверху — матовое стекло */}
       <div className={s.glow} aria-hidden>
         <div className={s.blob}>
-          <Visualizer colors={track ? palette : ["#4d7cff", "#7a5cff", "#2fb4ff"]} intensity={1.2} />
+          <Visualizer colors={track ? palette : ["#4d7cff", "#7a5cff", "#2fb4ff"]} intensity={1.2} tone="bright" paused={fsOpen} />
         </div>
         <div className={s.frost} />
       </div>
@@ -83,7 +84,7 @@ export default function Home() {
               <Icon name="prev" size={24} />
             </button>
             <button className={`play-btn ${s.heroPlay}`} onClick={startFlow}>
-              <Icon name={playing ? "pause" : "play"} size={30} />
+              <PlayIcon size={30} />
             </button>
             <button className="icon-btn big" onClick={() => P.next()} disabled={!tracks.length}>
               <Icon name="next" size={24} />

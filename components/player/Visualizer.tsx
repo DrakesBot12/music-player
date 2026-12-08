@@ -1,6 +1,9 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { engine } from "@/lib/audio/engine";
+
+type Lab = [number, number, number];
+type Tone = "dark" | "bright";
 
 function hexToRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})/i.exec(hex);
@@ -27,22 +30,348 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   return [h, s, l];
 }
 
+/** sRGB hex → OKLab: в нём смешиваем цвета, чтобы переходы не уходили в грязно-серый. */
+function hexToLab(hex: string): Lab {
+  const lin = (v: number) => {
+    v /= 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const [R, G, B] = hexToRgb(hex).map(lin);
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** Детерминированный «случай» по числу: одинаковые цвета дают одинаковую сетку. */
+function rnd(seed: number, k: number): number {
+  const x = Math.sin(seed * 91.345 + k * 47.853 + 13.17) * 43758.5453;
+  return x - Math.floor(x);
+}
+function seedOf(key: string): number {
+  let h = 7;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 9973;
+  return h;
+}
+
+interface MeshNode {
+  ox: number;
+  oy: number;
+  ph1: number;
+  ph2: number;
+  f: number;
+  col: Lab;
+}
+
+/** Сетка 4×4: узлы — цвета обложки и немного тени, внутренние узлы чуть сдвинуты случайно. */
+function buildMesh(colors: string[], tone: Tone): MeshNode[] {
+  const seed = seedOf(colors.join(","));
+  const labs = (colors.length ? colors : ["#4d7cff"]).map(hexToLab);
+  // серые цвета обложки дают грязные пятна — берём только цветные, если они есть
+  const chroma = (c: Lab) => Math.hypot(c[1], c[2]);
+  const colorful = labs.filter((c) => chroma(c) >= 0.05);
+  const pal = (colorful.length ? colorful : labs).map(([L, a, b]): Lab =>
+    tone === "dark" ? [Math.min(0.5, Math.max(0.18, 0.16 + L * 0.38)), a * 1.1, b * 1.1] : [Math.min(0.62, Math.max(0.26, 0.22 + L * 0.45)), a * 1.1, b * 1.1],
+  );
+  const p0 = pal[0];
+  const dark: Lab = tone === "dark" ? [0.12, p0[1] * 0.4, p0[2] * 0.4] : [0.2, p0[1] * 0.5, p0[2] * 0.5];
+  const darkShare = tone === "dark" ? 0.45 : 0.3;
+  const nodes: MeshNode[] = [];
+  for (let k = 0; k < 16; k++) {
+    const col = rnd(seed, 60 + k) < darkShare ? dark : pal[Math.floor(rnd(seed, 80 + k) * pal.length) % pal.length];
+    nodes.push({
+      ox: (rnd(seed, 100 + k) - 0.5) * 0.2,
+      oy: (rnd(seed, 120 + k) - 0.5) * 0.2,
+      ph1: rnd(seed, 140 + k) * Math.PI * 2,
+      ph2: rnd(seed, 160 + k) * Math.PI * 2,
+      f: 0.35 + rnd(seed, 180 + k) * 0.45,
+      col,
+    });
+  }
+  return nodes;
+}
+
+/** Веса Катмулла — Рома (форма) и B-сплайна (цвет — мягче). */
+function wcr(t: number): number[] {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2];
+}
+function wbs(t: number): number[] {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const it = 1 - t;
+  return [it * it * it / 6, (3 * t3 - 6 * t2 + 4) / 6, (-3 * t3 + 3 * t2 + 3 * t + 1) / 6, t3 / 6];
+}
+
+const VS = `
+attribute vec2 p;
+attribute vec3 lab;
+varying vec3 v;
+void main() {
+  v = lab;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
+const FS = `
+precision highp float;
+varying vec3 v;
+uniform float grain;
+vec3 toSrgb(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+void main() {
+  float l1 = v.x + 0.3963377774 * v.y + 0.2158037573 * v.z;
+  float m1 = v.x - 0.1055613458 * v.y - 0.0638541728 * v.z;
+  float s1 = v.x - 0.0894841775 * v.y - 1.2914855480 * v.z;
+  float l = l1 * l1 * l1, m = m1 * m1 * m1, s = s1 * s1 * s1;
+  vec3 lin = vec3(
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+  vec3 rgb = toSrgb(lin);
+  vec2 q = fract(floor(gl_FragCoord.xy) * vec2(0.1031, 0.1030));
+  q += dot(q, q.yx + 33.33);
+  float n = fract((q.x + q.y) * q.x) - 0.5;
+  gl_FragColor = vec4(clamp(rgb + n * grain, 0.0, 1.0), 1.0);
+}`;
+
+/** Сколько клеток в сетке на сторону: достаточно для плавных кривых, дёшево для процессора. */
+const G = 40;
+
 /**
- * Живая «клякса» из нескольких мягких пятен, которые дышат от громкости.
- * Цвета пятен — из обложки (2–3 цвета по кругу); при смене трека они плавно перетекают.
+ * Меш-градиент на WebGL: 16 цветных узлов, между ними — плавные кривые.
+ * Узлы медленно плывут (быстрее на громких местах), при смене трека сетка перетекает в новую.
+ * Сетку считаем на процессоре (1,7 тыс. вершин), видеокарта только закрашивает треугольники.
+ */
+function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: string[]; intensity: number; tone: Tone; paused: boolean; onFail: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const key = colors.join(",");
+  const target = useRef<{ key: string; tone: Tone }>({ key, tone });
+  useEffect(() => {
+    target.current = { key, tone };
+  }, [key, tone]);
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+  const failRef = useRef(onFail);
+  useEffect(() => {
+    failRef.current = onFail;
+  }, [onFail]);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
+    if (!gl) {
+      failRef.current();
+      return;
+    }
+    const compile = (type: number, src: string) => {
+      const sh = gl.createShader(type)!;
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    };
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      failRef.current();
+      return;
+    }
+    gl.useProgram(prog);
+
+    // Индексы треугольников сетки — один раз.
+    const V = (G + 1) * (G + 1);
+    const idx = new Uint16Array(G * G * 6);
+    let o = 0;
+    for (let j = 0; j < G; j++)
+      for (let i = 0; i < G; i++) {
+        const a = j * (G + 1) + i;
+        idx.set([a, a + 1, a + G + 1, a + G + 1, a + 1, a + G + 2], o);
+        o += 6;
+      }
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    const vb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    const data = new Float32Array(V * 5);
+    gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+    const aP = gl.getAttribLocation(prog, "p");
+    const aL = gl.getAttribLocation(prog, "lab");
+    gl.enableVertexAttribArray(aP);
+    gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(aL);
+    gl.vertexAttribPointer(aL, 3, gl.FLOAT, false, 20, 8);
+    const uGrain = gl.getUniformLocation(prog, "grain");
+
+    // Сетка раскладывается по осям отдельно: для каждой колонки/строки — свой участок и веса.
+    type Axis = { base: number; wp: number[]; wc: number[] };
+    const axis: Axis[] = [];
+    for (let i = 0; i <= G; i++) {
+      const s = (i / G) * 3;
+      const base = Math.min(Math.floor(s), 2);
+      const t = s - base;
+      const wp = wcr(t);
+      const wb = wbs(t);
+      axis.push({ base, wp, wc: wp.map((w, n) => w + (wb[n] - w) * 0.5) });
+    }
+
+    const resize = () => {
+      const r = canvas.getBoundingClientRect();
+      // фон гладкий — хватает половины разрешения экрана
+      const scale = Math.min(1, window.devicePixelRatio || 1) * 0.5;
+      const w = Math.max(64, Math.min(1280, Math.round(r.width * scale)));
+      const h = Math.max(64, Math.min(1280, Math.round(r.height * scale)));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    resize();
+
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let cur = { key: target.current.key, tone: target.current.tone };
+    let to = buildMesh(cur.key.split(","), cur.tone);
+    let from = to;
+    let mixStart = -1e9;
+    const MORPH = 1800;
+    let drift = 0;
+    let last = performance.now();
+    let level = 0;
+    let bass = 0;
+    const px = new Float32Array(16);
+    const py = new Float32Array(16);
+    const cl = new Float32Array(48);
+    const nodeAt = (n: MeshNode, d: number, amp: number) => [n.ox + Math.sin(d * n.f + n.ph1) * amp, n.oy + Math.cos(d * n.f * 0.87 + n.ph2) * amp];
+    const ease = (x: number) => {
+      const c = Math.min(1, Math.max(0, x));
+      return c * c * c * (c * (c * 6 - 15) + 10);
+    };
+
+    let raf = 0;
+    let lost = false;
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      lost = true;
+      cancelAnimationFrame(raf);
+      failRef.current();
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+
+    let drawn = false;
+    const frame = (now: number) => {
+      if (lost) return;
+      const dt = Math.min(100, now - last);
+      last = now;
+      // на паузе (фон закрыт другим экраном) не считаем: на холсте остаётся последний кадр
+      if (pausedRef.current && drawn) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      drawn = true;
+      // новые цвета — сетка перетекает из текущего вида в новый
+      const want = target.current;
+      if (want.key !== cur.key || want.tone !== cur.tone) {
+        const m0 = ease((now - mixStart) / MORPH);
+        from = to.map((n, k) => ({ ...n, ox: from[k].ox + (n.ox - from[k].ox) * m0, oy: from[k].oy + (n.oy - from[k].oy) * m0, col: [0, 1, 2].map((c) => from[k].col[c] + (n.col[c] - from[k].col[c]) * m0) as Lab }));
+        to = buildMesh(want.key.split(","), want.tone);
+        cur = { ...want };
+        mixStart = now;
+      }
+      const playing = !engine.paused;
+      const e = playing ? engine.energy(30, 4000) : 0;
+      const b = playing ? engine.energy(30, 160) : 0;
+      level += (e - level) * 0.08;
+      bass += (b - bass) * 0.2;
+      drift += (dt / 1000) * (reduce ? 0.05 : (0.22 + level * 1.4 * intensity));
+      const amp = 0.035 + (reduce ? 0 : bass * 0.03 * intensity);
+      const m = ease((now - mixStart) / MORPH);
+      const ang = Math.sin(m * Math.PI) * 0.35;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 4; i++) {
+          const k = j * 4 + i;
+          const [ax, ay] = nodeAt(from[k], drift, amp);
+          const [bx, by] = nodeAt(to[k], drift, amp);
+          const ex = i === 0 || i === 3;
+          const ey = j === 0 || j === 3;
+          let x = i / 3 + (ex ? 0 : ax + (bx - ax) * m);
+          let y = j / 3 + (ey ? 0 : ay + (by - ay) * m);
+          if (!ex && !ey && ang) {
+            const rx = x - 0.5;
+            const ry = y - 0.5;
+            x = 0.5 + rx * ca - ry * sa;
+            y = 0.5 + rx * sa + ry * ca;
+          }
+          px[k] = -0.01 + x * 1.02;
+          py[k] = -0.01 + y * 1.02;
+          for (let c = 0; c < 3; c++) cl[k * 3 + c] = from[k].col[c] + (to[k].col[c] - from[k].col[c]) * m;
+        }
+      let w = 0;
+      for (let j = 0; j <= G; j++) {
+        const av = axis[j];
+        for (let i = 0; i <= G; i++) {
+          const au = axis[i];
+          let x = 0;
+          let y = 0;
+          let L = 0;
+          let A = 0;
+          let B = 0;
+          for (let bb = 0; bb < 4; bb++) {
+            const rj = Math.min(3, Math.max(0, av.base - 1 + bb));
+            for (let aa = 0; aa < 4; aa++) {
+              const k = rj * 4 + Math.min(3, Math.max(0, au.base - 1 + aa));
+              const wp = au.wp[aa] * av.wp[bb];
+              const wc = au.wc[aa] * av.wc[bb];
+              x += px[k] * wp;
+              y += py[k] * wp;
+              L += cl[k * 3] * wc;
+              A += cl[k * 3 + 1] * wc;
+              B += cl[k * 3 + 2] * wc;
+            }
+          }
+          data[w++] = x;
+          data[w++] = y;
+          data[w++] = L;
+          data[w++] = A;
+          data[w++] = B;
+        }
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+      gl.uniform1f(uGrain, 0.022);
+      gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+  }, [intensity]);
+
+  return <canvas ref={ref} style={{ width: "100%", height: "100%", display: "block" }} aria-hidden />;
+}
+
+/**
+ * Запасной вариант без WebGL: несколько мягких пятен, которые дышат от громкости.
  * Рисуем в маленький canvas и растягиваем с CSS-размытием — так дёшево по ресурсам.
  */
-export function Visualizer({
-  colors,
-  intensity = 1,
-  className,
-  style,
-}: {
-  colors: string[];
-  intensity?: number;
-  className?: string;
-  style?: React.CSSProperties;
-}) {
+function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = colors.join(",");
   const colorsRef = useRef(colors);
@@ -112,9 +441,37 @@ export function Visualizer({
   return (
     <canvas
       ref={ref}
-      className={className}
-      style={{ width: "100%", height: "100%", filter: "blur(40px) saturate(1.2)", transform: "scale(1.15)", ...style }}
+      style={{ width: "100%", height: "100%", filter: "blur(40px) saturate(1.2)", transform: "scale(1.15)", opacity: 0.5, mixBlendMode: "screen" }}
       aria-hidden
     />
+  );
+}
+
+/**
+ * Живой фон из цветов обложки — меш-градиент. При смене трека сетка плавно перетекает в новую.
+ * tone: "dark" — под текстом (тёмные узлы, белые строки читаются), "bright" — светлее, под матовым стеклом.
+ * Нет WebGL — старые мягкие пятна.
+ */
+export function Visualizer({
+  colors,
+  intensity = 1,
+  tone = "dark",
+  paused = false,
+  className,
+  style,
+}: {
+  colors: string[];
+  intensity?: number;
+  tone?: Tone;
+  /** Фон закрыт (например, полноэкранным плеером) — замереть, не тратить видеокарту */
+  paused?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [webgl, setWebgl] = useState(true);
+  return (
+    <div className={className} style={{ width: "100%", height: "100%", ...style }} aria-hidden>
+      {webgl ? <MeshCanvas colors={colors} intensity={intensity} tone={tone} paused={paused} onFail={() => setWebgl(false)} /> : <BlobCanvas colors={colors} intensity={intensity} />}
+    </div>
   );
 }

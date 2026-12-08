@@ -274,6 +274,38 @@
 .fontItem.on {
   background: var(--accent-soft);
 }
+.fontRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fontRow .fontItem {
+  flex: 1;
+  min-width: 0;
+}
+.fontDel {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--text-3);
+  opacity: 0;
+}
+.fontRow:hover .fontDel,
+.fontDel:focus-visible {
+  opacity: 1;
+}
+.fontDel:hover {
+  color: var(--danger);
+  background: rgba(255, 255, 255, 0.05);
+}
+@media (hover: none) {
+  .fontDel {
+    opacity: 1;
+  }
+}
 .fontItem small {
   font-family: var(--font-ui);
   font-size: 11px;

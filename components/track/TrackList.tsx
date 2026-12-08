@@ -29,6 +29,7 @@ export function TrackList({
   const liked = useLibrary((l) => l.data.liked);
   const currentId = usePlayer((p) => p.queue[p.index]);
   const playing = usePlayer((p) => p.playing);
+  const buffering = usePlayer((p) => p.buffering);
   const [menu, setMenu] = useState<{ track: Track; anchor: MenuAnchor } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const likedSet = new Set(liked);
@@ -46,6 +47,7 @@ export function TrackList({
           index={i}
           current={t.id === currentId}
           playing={playing && t.id === currentId}
+          buffering={buffering && t.id === currentId}
           liked={likedSet.has(t.id)}
           onPlay={() => usePlayer.getState().playId(t.id, valid)}
           onMenu={(anchor) => setMenu({ track: t, anchor })}
@@ -67,6 +69,7 @@ const Row = memo(function Row({
   index,
   current,
   playing,
+  buffering,
   liked,
   onPlay,
   onMenu,
@@ -78,6 +81,7 @@ const Row = memo(function Row({
   index: number;
   current: boolean;
   playing: boolean;
+  buffering?: boolean;
   liked: boolean;
   onPlay: () => void;
   onMenu: (a: MenuAnchor) => void;
@@ -109,7 +113,7 @@ const Row = memo(function Row({
       <button className={s.coverBtn} onClick={onPlay} aria-label="Играть">
         <Cover track={track} size={44} radius={6} />
         <span className={s.coverOverlay}>
-          {playing ? <span className={s.eq}><i /><i /><i /></span> : <Icon name="play" size={18} />}
+          {buffering ? <span className="spinner" style={{ width: 18, height: 18 }} aria-label="Загружается" /> : playing ? <span className={s.eq}><i /><i /><i /></span> : <Icon name="play" size={18} />}
         </span>
       </button>
       <div className={s.meta} onClick={onPlay}>

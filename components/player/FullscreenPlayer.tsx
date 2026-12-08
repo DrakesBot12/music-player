@@ -10,6 +10,7 @@ import { resolveStyle } from "@/lib/defaults";
 import { useCurrentTrack, useMediaQuery, useTrackColor, useTrackPalette, shade } from "../hooks";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
+import { PlayIcon, usePlayLabel } from "./PlayIcon";
 import { Menu, type MenuItem, useMenu } from "../ui/Menu";
 import { Swap } from "../ui/Swap";
 import { TrackMenu } from "../track/TrackMenu";
@@ -40,7 +41,7 @@ export function FullscreenPlayer() {
   const track = useCurrentTrack();
   const color = useTrackColor(track);
   const palette = useTrackPalette(track);
-  const playing = usePlayer((p) => p.playing);
+  const playLabel = usePlayLabel();
   const repeat = usePlayer((p) => p.repeat);
   const shuffle = usePlayer((p) => p.shuffle);
   const index = usePlayer((p) => p.index);
@@ -232,8 +233,8 @@ export function FullscreenPlayer() {
                       <button className={`${s.cc} ${s.ccNav}`} onClick={() => P.prev()} title="Предыдущий">
                         <Icon name="prev" size={22} />
                       </button>
-                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} title="Пауза (пробел)">
-                        <Icon name={playing ? "pause" : "play"} size={30} />
+                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} title={playLabel}>
+                        <PlayIcon size={30} />
                       </button>
                       <button className={`${s.cc} ${s.ccNav}`} onClick={() => P.next()} title="Следующий">
                         <Icon name="next" size={22} />
@@ -278,8 +279,8 @@ export function FullscreenPlayer() {
                       <button className="icon-btn big" onClick={() => P.prev()} aria-label="Предыдущий">
                         <Icon name="prev" size={28} />
                       </button>
-                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} aria-label={playing ? "Пауза" : "Играть"}>
-                        <Icon name={playing ? "pause" : "play"} size={30} />
+                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} aria-label={playLabel}>
+                        <PlayIcon size={30} />
                       </button>
                       <button className="icon-btn big" onClick={() => P.next()} aria-label="Следующий">
                         <Icon name="next" size={28} />
@@ -314,7 +315,7 @@ export function FullscreenPlayer() {
                       <span className="ellipsis muted" style={{ display: "block", fontSize: 12 }}>{track.artist}</span>
                     </span>
                     <span className="play-btn" style={{ width: 38, height: 38 }} onClick={(e) => { e.stopPropagation(); P.toggle(); }}>
-                      <Icon name={playing ? "pause" : "play"} size={18} />
+                      <PlayIcon size={18} />
                     </span>
                   </button>
                 )}

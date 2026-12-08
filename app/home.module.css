@@ -25,12 +25,10 @@
   inset: -12% -12% -8% -12%;
   opacity: 0.95;
 }
-/* матовое стекло: размытие, немного глубины и мелкое зерно */
+/* поверх меш-градиента: немного глубины и мелкое зерно (размывать гладкий меш не нужно) */
 .frost {
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(48px) saturate(1.35);
-  -webkit-backdrop-filter: blur(48px) saturate(1.35);
   background:
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
     linear-gradient(to bottom, rgba(10, 10, 14, 0.12), rgba(10, 10, 14, 0.28));

@@ -24,12 +24,17 @@
   background: var(--base);
   transition: background-color 0.9s ease;
 }
+/* живой фон — меш-градиент из цветов обложки, сам тёмный: строки на нём читаются без затемнения */
 .viz {
   position: absolute;
-  inset: -12%;
-  opacity: 0.42;
-  mix-blend-mode: screen;
+  inset: 0;
   pointer-events: none;
+  animation: vizIn 0.9s ease both;
+}
+@keyframes vizIn {
+  from {
+    opacity: 0;
+  }
 }
 
 /* ── фон трека ── */

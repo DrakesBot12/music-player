@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { BUILTIN_FONTS, GOOGLE_FONTS, fontCss, listSystemFonts, loadGoogleFont } from "@/lib/fonts";
-import { addLibraryFont, listLibraryFonts, useLibrary } from "@/store/library";
+import { addLibraryFont, listLibraryFonts, removeLibraryFont, useLibrary, type LibraryFont } from "@/store/library";
 import { toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";
 import s from "./panels.module.css";
@@ -24,7 +24,7 @@ export function FontPicker({
 }) {
   const [tab, setTab] = useState<Tab>("google");
   const [q, setQ] = useState("");
-  const [mine, setMine] = useState<string[]>([]);
+  const [mine, setMine] = useState<LibraryFont[]>([]);
   const [system, setSystem] = useState<string[] | null>(null);
   const [open, setOpen] = useState(!compact);
   const googleUsed = useLibrary((l) => l.data.googleFonts);
@@ -117,10 +117,34 @@ export function FontPicker({
         <>
           <div className={s.fontList}>
             {mine.length === 0 && <div className="muted" style={{ padding: 10, fontSize: 13 }}>Своих шрифтов пока нет. Они хранятся в папке fonts/ библиотеки.</div>}
-            {mine.filter(match).map((name) => (
-              <button key={name} className={`${s.fontItem} ${value === fontCss(name) ? s.on : ""}`} style={preview(fontCss(name))} onClick={() => onChange(fontCss(name))}>
-                {name} <small>файл</small>
-              </button>
+            {mine.filter((f) => match(f.family)).map((f) => (
+              <div key={f.family} className={s.fontRow}>
+                <button
+                  className={`${s.fontItem} ${value === fontCss(f.family) ? s.on : ""}`}
+                  style={preview(fontCss(f.family))}
+                  onClick={() => onChange(fontCss(f.family))}
+                >
+                  {f.family} <small>{f.note}</small>
+                </button>
+                <button
+                  className={s.fontDel}
+                  title={`Удалить «${f.family}»`}
+                  aria-label={`Удалить шрифт ${f.family}`}
+                  onClick={async () => {
+                    if (!confirm(`Удалить шрифт «${f.family}» из библиотеки? Тексты с ним перейдут на запасной шрифт.`)) return;
+                    try {
+                      if (!(await removeLibraryFont(f.family))) return;
+                      if (value === fontCss(f.family)) onChange("");
+                      setMine(await listLibraryFonts());
+                      toast(`Шрифт «${f.family}» удалён`);
+                    } catch {
+                      toast("Шрифт не удалился");
+                    }
+                  }}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </div>
             ))}
           </div>
           <label className="btn small">
@@ -131,10 +155,22 @@ export function FontPicker({
               multiple
               hidden
               onChange={async (e) => {
-                const files = Array.from(e.target.files ?? []);
+                const input = e.currentTarget;
+                const files = Array.from(input.files ?? []);
+                input.value = "";
+                if (!files.length) return;
+                const before = new Set(mine.map((f) => f.family));
                 for (const f of files) await addLibraryFont(f);
-                setMine(await listLibraryFonts());
-                if (files.length) toast(`Шрифтов добавлено: ${files.length}`);
+                const list = await listLibraryFonts();
+                setMine(list);
+                const added = list.filter((f) => !before.has(f.family));
+                toast(
+                  added.length === 1
+                    ? `Добавлен «${added[0].family}» (${added[0].note})`
+                    : added.length
+                      ? `Семейств добавлено: ${added.length}`
+                      : `Файлов добавлено: ${files.length}`,
+                );
               }}
             />
           </label>
