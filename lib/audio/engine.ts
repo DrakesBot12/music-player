@@ -35,6 +35,8 @@ class AudioEngine {
   private keepPitch = false;
   /** play() вызван, но браузер ещё не начал играть */
   private wantPlay = false;
+  /** Адрес следующего трека, который уже грузится во втором <audio> */
+  private preloaded: string | null = null;
 
   private ensureEls() {
     if (this.els.length || typeof window === "undefined") return;
@@ -115,8 +117,60 @@ class AudioEngine {
     return this.els[this.active] ?? null;
   }
 
+  /**
+   * Заранее начать грузить следующий трек во втором (свободном) <audio>.
+   * Когда до него дойдёт очередь, элементы просто меняются местами — звук идёт сразу.
+   */
+  preload(url: string) {
+    this.ensureEls();
+    if (this.fading || this.els.length < 2) return;
+    const idle = this.els[1 - this.active];
+    if (this.preloaded === url && idle.getAttribute("src") === url && !idle.error) return;
+    idle.pause();
+    idle.preload = "auto";
+    idle.src = url;
+    this.applyRate(idle);
+    this.preloaded = url;
+  }
+
+  /** Убрать предзагрузку (следующий трек поменялся или её больше не надо). */
+  dropPreload() {
+    if (!this.preloaded || this.fading) return;
+    const idle = this.els[1 - this.active];
+    if (idle) {
+      idle.removeAttribute("src");
+      idle.load();
+    }
+    this.preloaded = null;
+  }
+
   load(url: string, startAt = 0) {
     this.cancelFade();
+    const idle = this.els[1 - this.active];
+    if (this.preloaded === url && idle?.getAttribute("src") === url && !idle.error) {
+      // Следующий трек уже грузится — меняем элементы местами вместо новой загрузки.
+      const old = this.els[this.active];
+      this.active = 1 - this.active;
+      this.preloaded = null;
+      old.pause();
+      old.removeAttribute("src");
+      old.load();
+      if (this.ctx && this.gains.length === 2) {
+        const now = this.ctx.currentTime;
+        this.gains.forEach((g, i) => {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(i === this.active ? 1 : 0, now);
+        });
+      }
+      idle.currentTime = startAt;
+      this.applyRate(idle);
+      this.resetClock(startAt);
+      this.emit("duration");
+      this.emit("status");
+      return;
+    }
+    // второй элемент мог грузить другой трек — он больше не нужен
+    this.dropPreload();
     const el = this.el;
     if (!el) return;
     el.src = url;
@@ -281,7 +335,9 @@ class AudioEngine {
     const to = 1 - from;
     const now = this.ctx.currentTime;
     const next = this.els[to];
-    next.src = url;
+    const ready = this.preloaded === url && next.getAttribute("src") === url && !next.error;
+    this.preloaded = null;
+    if (!ready) next.src = url;
     this.applyRate(next);
     next.currentTime = 0;
     this.gains[to].gain.cancelScheduledValues(now);

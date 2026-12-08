@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { engine } from "@/lib/audio/engine";
+import { BeatDetector } from "@/lib/audio/beat";
 
 type Lab = [number, number, number];
 type Tone = "dark" | "bright";
@@ -146,9 +147,14 @@ void main() {
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
   vec3 rgb = toSrgb(lin);
-  vec2 q = fract(floor(gl_FragCoord.xy) * vec2(0.1031, 0.1030));
+  // Мягкий дизеринг: сумма двух хешей даёт треугольный шум (−1…1, чаще около 0) —
+  // убирает ступеньки на плавных переходах, но не читается как зерно.
+  vec2 p = floor(gl_FragCoord.xy);
+  vec2 q = fract(p * vec2(0.1031, 0.1030));
   q += dot(q, q.yx + 33.33);
-  float n = fract((q.x + q.y) * q.x) - 0.5;
+  vec2 r = fract((p + 17.0) * vec2(0.1031, 0.1030));
+  r += dot(r, r.yx + 33.33);
+  float n = fract((q.x + q.y) * q.x) + fract((r.x + r.y) * r.x) - 1.0;
   gl_FragColor = vec4(clamp(rgb + n * grain, 0.0, 1.0), 1.0);
 }`;
 
@@ -260,6 +266,11 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
     let mixStart = -1e9;
     const MORPH = 1800;
     let drift = 0;
+    /** отдельные «часы» цвета: на долях уходят вперёд — цвета меняются по ходу музыки */
+    let cdrift = 0;
+    /** рывок от доли: растёт на каждой доле и плавно гаснет */
+    let surge = 0;
+    const beat = new BeatDetector();
     let last = performance.now();
     let level = 0;
     let bass = 0;
@@ -314,9 +325,15 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       const b = playing ? engine.energy(30, 160) : 0;
       level += (e - level) * 0.08;
       bass += (b - bass) * 0.2;
-      // Течёт всегда; громкие места разгоняют, бас раскачивает шире.
-      drift += (dt / 1000) * (reduce ? 0.08 : 0.5 + level * 1.6 * intensity);
+      // Доли: каждая даёт плавный рывок узлам и цветам, сильная ещё и «вдох».
+      const pulse = playing && !reduce ? beat.update(engine) : 0;
+      if (beat.hit && !reduce) surge = Math.min(2.5, surge + 1.1 * intensity);
+      surge *= Math.exp(-dt / 380);
+      // Течёт всегда; громкие места и доли разгоняют, бас раскачивает шире.
+      drift += (dt / 1000) * (reduce ? 0.08 : 0.45 + level * 1.4 * intensity + surge * 1.2);
+      cdrift += (dt / 1000) * (reduce ? 0.06 : 0.3 + level * 0.8 * intensity + surge * 1.6);
       const amp = reduce ? 0.05 : Math.min(0.13, 0.1 + bass * 0.05 * intensity);
+      const breath = 1 + pulse * 0.06 * intensity;
       const m = ease((now - mixStart) / MORPH);
       // середина медленно закручивается туда-обратно, при смене трека — сильнее
       const ang = Math.sin(m * Math.PI) * 0.35 + (reduce ? 0 : Math.sin(drift * 0.11) * 0.22);
@@ -332,17 +349,19 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
           // края остаются на своей стороне, но скользят вдоль неё (углы стоят)
           let x = i / 3 + (ex ? 0 : (ax + (bx - ax) * m) * (ey ? 0.7 : 1));
           let y = j / 3 + (ey ? 0 : (ay + (by - ay) * m) * (ex ? 0.7 : 1));
-          if (!ex && !ey && ang) {
-            const rx = x - 0.5;
-            const ry = y - 0.5;
+          if (!ex && !ey) {
+            // поворот середины и «вдох» на доле — узлы чуть расходятся от центра
+            const rx = (x - 0.5) * breath;
+            const ry = (y - 0.5) * breath;
             x = 0.5 + rx * ca - ry * sa;
             y = 0.5 + rx * sa + ry * ca;
           }
           px[k] = -0.01 + x * 1.02;
           py[k] = -0.01 + y * 1.02;
-          const fc = colorAt(from[k], drift);
-          const tc = colorAt(to[k], drift);
+          const fc = colorAt(from[k], cdrift);
+          const tc = colorAt(to[k], cdrift);
           for (let c = 0; c < 3; c++) cl[k * 3 + c] = fc[c] + (tc[c] - fc[c]) * m;
+          cl[k * 3] += pulse * 0.035 * intensity; // на доле чуть светлеет
         }
       let w = 0;
       for (let j = 0; j <= G; j++) {
@@ -375,7 +394,7 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
         }
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
-      gl.uniform1f(uGrain, 0.022);
+      gl.uniform1f(uGrain, 0.007);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
       raf = requestAnimationFrame(frame);
     };

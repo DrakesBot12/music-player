@@ -135,6 +135,8 @@ export function StyleEditor({ track }: { track: Track }) {
           className="btn small ghost danger"
           onClick={() => {
             writeLayer(undefined);
+            // режим подсветки хранится в треке, а не в стиле — сбрасываем его отдельно (по умолчанию по строкам)
+            if (track.lyricsMode === "word") useLibrary.getState().updateTrack(track.id, { lyricsMode: "line" });
             toast("Стиль сброшен");
           }}
         >
