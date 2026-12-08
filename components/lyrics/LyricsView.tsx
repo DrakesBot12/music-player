@@ -94,6 +94,9 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
   const firstTextIdx = useMemo(() => lines.findIndex((l) => l.text.trim()), [lines]);
   /** До первой строки — три прыгающие точки по центру, текст стоит под ними. */
   const introEl = useRef<HTMLDivElement>(null);
+  /** Отсчёт 3-2-1 вместо точек в последние 3 с перед первой строкой (если вступление длиннее 3 с). 0 — точки. */
+  const [count, setCount] = useState(0);
+  const countRef = useRef(0);
   const track = usePlayer((p) => p.queue[p.index]);
   const shown = previewIndex ?? active;
 
@@ -214,6 +217,16 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
         lastWord = -2;
         setActive(idx);
       }
+      let c = 0;
+      const first = firstTextIdx >= 0 ? lines[firstTextIdx] : null;
+      if (first && first.time > 3 && idx < firstTextIdx) {
+        const left = first.time - t;
+        if (left > 0 && left <= 3) c = Math.ceil(left);
+      }
+      if (c !== countRef.current) {
+        countRef.current = c;
+        setCount(c);
+      }
       const ws = idx >= 0 ? words[idx] : null;
       if (ws && wordMode) {
         let wi = -1;
@@ -243,7 +256,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [lines, words, wordMode, offset, style.beatPulse, previewIndex, leaving]);
+  }, [lines, words, wordMode, offset, style.beatPulse, previewIndex, leaving, firstTextIdx]);
 
   // Ручная прокрутка колёсиком: через 3 с текст сам возвращается к текущей строке.
   // Дальше 20rem за первую и последнюю строку не уезжаем — текст не теряется с экрана.
@@ -372,11 +385,17 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
       )}
       {previewIndex == null && (
         <div ref={introEl} className={`${s.introDots} ${shown < 0 ? s.introOn : ""}`} style={{ top: `${anchor * 100}%` }} aria-hidden>
-          <span className={s.dotsInner}>
-            <i />
-            <i />
-            <i />
-          </span>
+          {count && shown < 0 ? (
+            <span key={count} className={s.count}>
+              {count}
+            </span>
+          ) : (
+            <span className={s.dotsInner}>
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </div>
       )}
       {lines.map((line, i) => {
@@ -407,6 +426,10 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
                 // проигрыш — полоски в такт, после последней строки — финал
                 isActive && !leaving && i > firstTextIdx ? (
                   i > lastTextIdx ? <Outro key={track} /> : <BeatBars />
+                ) : isActive && i < firstTextIdx && count ? (
+                  <span key={count} className={s.count}>
+                    {count}
+                  </span>
                 ) : (
                   <span className={s.dotsInner}>
                     <i />
