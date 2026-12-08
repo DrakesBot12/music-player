@@ -64,7 +64,12 @@ interface MeshNode {
   ph1: number;
   ph2: number;
   f: number;
+  /** второй цвет узла: узел всё время перетекает между col и col2 */
   col: Lab;
+  col2: Lab;
+  /** скорость и фаза перетекания цвета */
+  fc: number;
+  ph3: number;
 }
 
 /** Сетка 4×4: узлы — цвета обложки и немного тени, внутренние узлы чуть сдвинуты случайно. */
@@ -82,14 +87,21 @@ function buildMesh(colors: string[], tone: Tone): MeshNode[] {
   const darkShare = tone === "dark" ? 0.45 : 0.3;
   const nodes: MeshNode[] = [];
   for (let k = 0; k < 16; k++) {
-    const col = rnd(seed, 60 + k) < darkShare ? dark : pal[Math.floor(rnd(seed, 80 + k) * pal.length) % pal.length];
+    const pick = (a: number, b: number) => (rnd(seed, a + k) < darkShare ? dark : pal[Math.floor(rnd(seed, b + k) * pal.length) % pal.length]);
+    const col = pick(60, 80);
+    let col2 = pick(200, 220);
+    // второй цвет — другой, иначе узлу нечего менять
+    if (col2 === col) col2 = col === dark ? pal[k % pal.length] : pal.length > 1 ? pal[(pal.indexOf(col) + 1) % pal.length] : dark;
     nodes.push({
-      ox: (rnd(seed, 100 + k) - 0.5) * 0.2,
-      oy: (rnd(seed, 120 + k) - 0.5) * 0.2,
+      ox: (rnd(seed, 100 + k) - 0.5) * 0.1,
+      oy: (rnd(seed, 120 + k) - 0.5) * 0.1,
       ph1: rnd(seed, 140 + k) * Math.PI * 2,
       ph2: rnd(seed, 160 + k) * Math.PI * 2,
-      f: 0.35 + rnd(seed, 180 + k) * 0.45,
+      f: 0.6 + rnd(seed, 180 + k) * 0.6,
       col,
+      col2,
+      fc: 0.25 + rnd(seed, 240 + k) * 0.35,
+      ph3: rnd(seed, 260 + k) * Math.PI * 2,
     });
   }
   return nodes;
@@ -254,7 +266,14 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
     const px = new Float32Array(16);
     const py = new Float32Array(16);
     const cl = new Float32Array(48);
-    const nodeAt = (n: MeshNode, d: number, amp: number) => [n.ox + Math.sin(d * n.f + n.ph1) * amp, n.oy + Math.cos(d * n.f * 0.87 + n.ph2) * amp];
+    // Орбита узла: два наложенных колебания, путь не повторяется по кругу.
+    const nodeAt = (n: MeshNode, d: number, amp: number) => [
+      n.ox + (Math.sin(d * n.f + n.ph1) * 0.7 + Math.sin(d * n.f * 2.31 + n.ph2) * 0.3) * amp,
+      n.oy + (Math.cos(d * n.f * 0.87 + n.ph2) * 0.7 + Math.cos(d * n.f * 1.93 + n.ph1) * 0.3) * amp,
+    ];
+    const lerp3 = (a: Lab, b: Lab, t: number): Lab => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    /** Текущий цвет узла: плавно ходит между двумя цветами. */
+    const colorAt = (n: MeshNode, d: number) => lerp3(n.col, n.col2, 0.5 - 0.5 * Math.cos(d * n.fc + n.ph3));
     const ease = (x: number) => {
       const c = Math.min(1, Math.max(0, x));
       return c * c * c * (c * (c * 6 - 15) + 10);
@@ -285,7 +304,7 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       const want = target.current;
       if (want.key !== cur.key || want.tone !== cur.tone) {
         const m0 = ease((now - mixStart) / MORPH);
-        from = to.map((n, k) => ({ ...n, ox: from[k].ox + (n.ox - from[k].ox) * m0, oy: from[k].oy + (n.oy - from[k].oy) * m0, col: [0, 1, 2].map((c) => from[k].col[c] + (n.col[c] - from[k].col[c]) * m0) as Lab }));
+        from = to.map((n, k) => ({ ...n, ox: from[k].ox + (n.ox - from[k].ox) * m0, oy: from[k].oy + (n.oy - from[k].oy) * m0, col: lerp3(from[k].col, n.col, m0), col2: lerp3(from[k].col2, n.col2, m0) }));
         to = buildMesh(want.key.split(","), want.tone);
         cur = { ...want };
         mixStart = now;
@@ -295,10 +314,12 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       const b = playing ? engine.energy(30, 160) : 0;
       level += (e - level) * 0.08;
       bass += (b - bass) * 0.2;
-      drift += (dt / 1000) * (reduce ? 0.05 : (0.22 + level * 1.4 * intensity));
-      const amp = 0.035 + (reduce ? 0 : bass * 0.03 * intensity);
+      // Течёт всегда; громкие места разгоняют, бас раскачивает шире.
+      drift += (dt / 1000) * (reduce ? 0.08 : 0.5 + level * 1.6 * intensity);
+      const amp = reduce ? 0.05 : Math.min(0.13, 0.1 + bass * 0.05 * intensity);
       const m = ease((now - mixStart) / MORPH);
-      const ang = Math.sin(m * Math.PI) * 0.35;
+      // середина медленно закручивается туда-обратно, при смене трека — сильнее
+      const ang = Math.sin(m * Math.PI) * 0.35 + (reduce ? 0 : Math.sin(drift * 0.11) * 0.22);
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
       for (let j = 0; j < 4; j++)
@@ -308,8 +329,9 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
           const [bx, by] = nodeAt(to[k], drift, amp);
           const ex = i === 0 || i === 3;
           const ey = j === 0 || j === 3;
-          let x = i / 3 + (ex ? 0 : ax + (bx - ax) * m);
-          let y = j / 3 + (ey ? 0 : ay + (by - ay) * m);
+          // края остаются на своей стороне, но скользят вдоль неё (углы стоят)
+          let x = i / 3 + (ex ? 0 : (ax + (bx - ax) * m) * (ey ? 0.7 : 1));
+          let y = j / 3 + (ey ? 0 : (ay + (by - ay) * m) * (ex ? 0.7 : 1));
           if (!ex && !ey && ang) {
             const rx = x - 0.5;
             const ry = y - 0.5;
@@ -318,7 +340,9 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
           }
           px[k] = -0.01 + x * 1.02;
           py[k] = -0.01 + y * 1.02;
-          for (let c = 0; c < 3; c++) cl[k * 3 + c] = from[k].col[c] + (to[k].col[c] - from[k].col[c]) * m;
+          const fc = colorAt(from[k], drift);
+          const tc = colorAt(to[k], drift);
+          for (let c = 0; c < 3; c++) cl[k * 3 + c] = fc[c] + (tc[c] - fc[c]) * m;
         }
       let w = 0;
       for (let j = 0; j <= G; j++) {
