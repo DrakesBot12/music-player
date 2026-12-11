@@ -6,6 +6,8 @@ import { useLibrary } from "@/store/library";
 import { useUI } from "@/store/ui";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
+import { EmptyState } from "../ui/EmptyState";
+import Link from "next/link";
 import { formatDur } from "../hooks";
 import s from "./player.module.css";
 
@@ -26,7 +28,15 @@ export function QueuePanel() {
         </button>
       </div>
       <div className={s.queueList}>
-        {queue.length === 0 && <div className="muted" style={{ padding: 16 }}>Очередь пуста</div>}
+        {queue.length === 0 && (
+          <div style={{ padding: "0 12px" }}>
+            <EmptyState icon="queue" title="Очередь пуста" text="Включите трек — следующие за ним появятся здесь.">
+              <Link className="btn primary" href="/library/" onClick={() => useUI.getState().setQueueOpen(false)}>
+                <Icon name="music" size={16} /> Открыть треки
+              </Link>
+            </EmptyState>
+          </div>
+        )}
         {queue.map((id, i) => {
           const t = byId[id];
           if (!t) return null;

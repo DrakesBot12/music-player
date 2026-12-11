@@ -3,7 +3,8 @@ import { useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
 import { cloudConfigured } from "@/lib/cloud";
 import { Icon } from "../ui/Icon";
-import { LyreMark } from "../ui/LyreMark";
+import { LiraLogo } from "../ui/LiraLogo";
+import { BrandBackdrop } from "./BrandBackdrop";
 import s from "./shell.module.css";
 
 const TREE = `Моя музыка/
@@ -32,10 +33,9 @@ export function LibraryGate() {
   if (status === "init" || status === "loading") {
     return (
       <div className={s.gate}>
+        <BrandBackdrop />
         <div className={`${s.gateCard} fade-in`}>
-          <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
-            <LyreMark size={32} />
-          </span>
+          <LiraLogo size={64} className={s.gateLogo} />
           <h1>Лира</h1>
           <p>{progress?.total ? `Читаю библиотеку: ${progress.done} из ${progress.total}` : "Открываю библиотеку…"}</p>
         </div>
@@ -46,6 +46,7 @@ export function LibraryGate() {
   if (status === "unsupported") {
     return (
       <div className={s.gate}>
+        <BrandBackdrop />
         <div className={`${s.gateCard} card`}>
           <h1>Браузер не подходит</h1>
           <p>Нужен свежий Chrome, Edge, Яндекс Браузер или Safari 17+. В них есть хранилище для файлов.</p>
@@ -57,6 +58,7 @@ export function LibraryGate() {
   if (status === "need-permission") {
     return (
       <div className={s.gate}>
+        <BrandBackdrop />
         <div className={`${s.gateCard} card fade-in`}>
           <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
             <Icon name="folder" size={26} />
@@ -83,10 +85,9 @@ export function LibraryGate() {
 
   return (
     <div className={s.gate}>
+        <BrandBackdrop />
       <div className={`${s.gateCard} card fade-in`}>
-        <span className={s.logoMark} style={{ width: 56, height: 56, borderRadius: 16, margin: "0 auto" }}>
-          <LyreMark size={32} />
-        </span>
+        <LiraLogo size={64} className={s.gateLogo} />
         <h1>Где будет музыка?</h1>
         <p>
           {cloudConfigured && "Общая библиотека — треки, которые видят все, кто открыл сайт. Или своя: "}

@@ -6,7 +6,9 @@ import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
 import { pingTranscriber } from "@/lib/transcribe";
 import { listEntries } from "@/lib/storage/fs";
 import { toast, useUI } from "@/store/ui";
-import { Field, Slider, Switch, Section } from "@/components/panels/controls";
+import { Color, Field, Seg, Slider, Switch, Section } from "@/components/panels/controls";
+import { usePrefs, type Glass, type LiquidKind, type ThemeMode } from "@/store/prefs";
+import { BRAND } from "@/lib/brand";
 import { Icon } from "@/components/ui/Icon";
 import { DuplicatesButton } from "@/components/track/DuplicatesButton";
 import { VersionLine } from "@/components/shell/WhatsNew";
@@ -23,6 +25,18 @@ export default function SettingsPage() {
   const [helper, setHelper] = useState<string>("проверяю…");
   const [zipping, setZipping] = useState(false);
   const installEvt = useUI((u) => u.installPrompt);
+  const glass = usePrefs((p) => p.glass);
+  const liquidKind = usePrefs((p) => p.liquidKind);
+  const collapsed = usePrefs((p) => p.sidebarCollapsed);
+  const themeMode = usePrefs((p) => p.themeMode);
+  const themeColor = usePrefs((p) => p.themeColor);
+  // поле HEX — своё состояние, чтобы можно было стереть и набрать цвет заново
+  const [hex, setHex] = useState(themeColor);
+  const [hexFor, setHexFor] = useState(themeColor);
+  if (hexFor !== themeColor) {
+    setHexFor(themeColor);
+    setHex(themeColor);
+  }
 
   const set = (fn: (d: typeof st) => void) =>
     lib.updateData((d) => {
@@ -68,6 +82,63 @@ export default function SettingsPage() {
   return (
     <div className="page fade-in" style={{ maxWidth: 820 }}>
       <h1>Настройки</h1>
+
+      <Section>Вид</Section>
+      <Field label="Цвет сайта" hint="Акцент, фон, зарево, логотип и иконка вкладки. «Из обложки» — цвет играющего трека, без трека — фирменный">
+        <Seg<ThemeMode>
+          value={themeMode}
+          options={[
+            ["brand", "Фирменный"],
+            ["cover", "Из обложки"],
+            ["custom", "Свой цвет"],
+          ]}
+          onChange={(v) => usePrefs.getState().setThemeMode(v)}
+        />
+      </Field>
+      {themeMode === "custom" && (
+        <Field label="Свой цвет" hint="Серый цвет делает сайт серо-белым">
+          <Color
+            value={hex}
+            onChange={(v) => {
+              setHex(v);
+              usePrefs.getState().setThemeColor(v);
+            }}
+          />
+          {themeColor !== BRAND.pink && (
+            <button className="btn small ghost" onClick={() => usePrefs.getState().setThemeColor(BRAND.pink)}>
+              Сбросить
+            </button>
+          )}
+        </Field>
+      )}
+      <Field label="Стекло" hint="Плеер, меню, панели и окна. «Жидкое» — как толстое стекло: края преломляют то, что под ними, с бликами и радужной кромкой (преломление — в Chrome и Edge). «Без стекла» — легче для слабых устройств">
+        <Seg<Glass>
+          value={glass}
+          options={[
+            ["frosted", "Матовое"],
+            ["liquid", "Жидкое"],
+            ["off", "Без стекла"],
+          ]}
+          onChange={(v) => usePrefs.getState().setGlass(v)}
+        />
+      </Field>
+      {glass === "liquid" && (
+        <Field label="Жидкое стекло" hint="Матовое — размывает то, что под ним; прозрачное — почти чистое стекло; тёмное — приглушает фон">
+          <Seg<LiquidKind>
+            value={liquidKind}
+            options={[
+              ["frosted", "Матовое"],
+              ["clear", "Прозрачное"],
+              ["dark", "Тёмное"],
+            ]}
+            onChange={(v) => usePrefs.getState().setLiquidKind(v)}
+          />
+        </Field>
+      )}
+      <Field label="Узкая панель" hint="Только значки; подписи — при наведении">
+        <Switch value={collapsed} onChange={(v) => usePrefs.getState().setSidebarCollapsed(v)} />
+      </Field>
+      <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Настройки вида — для этого устройства.</p>
 
       <Section>Воспроизведение</Section>
       <Field label="Пауза между треками">

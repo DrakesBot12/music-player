@@ -5,10 +5,13 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { tracksOfAlbum } from "@/lib/albums";
 import { useTrackColor, shade } from "@/components/hooks";
+import { useOwnPlayStyle } from "@/components/theme";
 import { TrackList } from "@/components/track/TrackList";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
+import Link from "next/link";
 import { plural } from "@/lib/plural";
 import s from "../artist/artist.module.css";
 
@@ -31,12 +34,17 @@ function AlbumInner() {
   const list = useMemo(() => [...tracksOfAlbum(tracks, name, artist)].sort((a, b) => a.addedAt - b.addedAt), [tracks, name, artist]);
   const cover = list.find((t) => t.coverFile) ?? list[0] ?? null;
   const color = useTrackColor(cover);
+  const playStyle = useOwnPlayStyle(cover);
 
   if (!list.length)
     return (
       <div className="page">
         <h1>{name || "Альбом"}</h1>
-        <p className="muted">В библиотеке нет треков этого альбома.</p>
+        <EmptyState icon="music" title="Треков нет" text="В библиотеке нет треков этого альбома.">
+          <Link className="btn primary" href="/library/">
+            <Icon name="music" size={16} /> Открыть треки
+          </Link>
+        </EmptyState>
       </div>
     );
 
@@ -55,7 +63,7 @@ function AlbumInner() {
             {total > 0 && total < 60 ? "< 1" : Math.round(total / 60)} мин
           </div>
           <div className={s.actions}>
-            <button className={s.listen} onClick={() => P.playList(ids, 0)}>
+            <button className={s.listen} style={playStyle} onClick={() => P.playList(ids, 0)}>
               <Icon name="play" size={18} /> Слушать
             </button>
             <button

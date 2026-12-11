@@ -7,7 +7,7 @@ import s from "./player.module.css";
  * Круглая кнопка громкости: при наведении из неё выезжает вправо ползунок.
  * Клик — без звука, колёсико — тише/громче.
  */
-export function VolumePop({ className, dark = false }: { className?: string; dark?: boolean }) {
+export function VolumePop({ className, dark = false, glass = false }: { className?: string; dark?: boolean; /** стекло рисует общий холст (кнопки на обложке) */ glass?: boolean }) {
   const volume = usePlayer((p) => p.volume);
   const muted = usePlayer((p) => p.muted);
   const v = muted ? 0 : volume;
@@ -19,7 +19,7 @@ export function VolumePop({ className, dark = false }: { className?: string; dar
   };
 
   return (
-    <div className={`${s.volPop} ${dark ? s.volPopDark : ""} ${className ?? ""}`} onWheel={onWheel}>
+    <div className={`${s.volPop} ${dark ? s.volPopDark : ""} ${className ?? ""}`} onWheel={onWheel} data-lg-glass={glass ? "" : undefined}>
       <button className={s.volPopBtn} onClick={P.toggleMute} title="Без звука (M)" aria-label="Громкость">
         <Icon name={v === 0 ? "mute" : v < 0.5 ? "volume-low" : "volume"} />
       </button>

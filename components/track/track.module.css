@@ -52,7 +52,7 @@
   cursor: pointer;
 }
 .title {
-  font-weight: 700;
+  font-weight: 600;
 }
 .artist {
   font-size: 13px;
@@ -133,6 +133,12 @@
 .card:hover {
   background: rgba(255, 255, 255, 0.05);
 }
+/* название — ссылка на альбом: кликается только сам текст, мимо него — играет трек */
+.cardTitle {
+  font-weight: 700;
+  width: fit-content;
+  max-width: 100%;
+}
 .cardCover {
   position: relative;
 }
@@ -147,6 +153,38 @@
 .card:hover .cardPlay {
   opacity: 1;
   transform: none;
+}
+/* «Ещё» на обложке: видна при наведении и пока открыто меню */
+.cardMore {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+}
+.cardMore:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+.card:hover .cardMore,
+.cardOpen .cardMore,
+.cardMore:focus-visible {
+  opacity: 1;
+}
+.cardOpen {
+  background: rgba(255, 255, 255, 0.05);
+}
+@media (hover: none) {
+  .cardMore {
+    opacity: 1;
+  }
 }
 
 @media (max-width: 860px) {

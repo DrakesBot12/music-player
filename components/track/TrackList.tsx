@@ -9,9 +9,10 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
+import { EmptyState } from "../ui/EmptyState";
 import { formatDur } from "../hooks";
 import { TrackMenu } from "./TrackMenu";
-import type { MenuAnchor } from "../ui/Menu";
+import { menuJustClosedBy, type MenuAnchor } from "../ui/Menu";
 import s from "./track.module.css";
 
 export function TrackList({
@@ -36,7 +37,7 @@ export function TrackList({
   const tracks = ids.map((id) => byId[id]).filter(Boolean);
   const valid = tracks.map((t) => t.id);
 
-  if (!tracks.length) return <div className={s.empty}>{empty ?? "Здесь пока пусто."}</div>;
+  if (!tracks.length) return <>{empty ?? <EmptyState icon="music" title="Здесь пока пусто" />}</>;
 
   return (
     <div className={s.list}>
@@ -142,6 +143,7 @@ const Row = memo(function Row({
       <button
         className="icon-btn"
         onClick={(e) => {
+          if (menuJustClosedBy(e.currentTarget)) return;
           const r = e.currentTarget.getBoundingClientRect();
           onMenu({ x: r.right - 230, y: r.bottom + 4 });
         }}

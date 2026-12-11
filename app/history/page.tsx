@@ -1,6 +1,9 @@
 "use client";
 import { useLibrary } from "@/store/library";
+import Link from "next/link";
 import { TrackList } from "@/components/track/TrackList";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
 
 export default function HistoryPage() {
   const history = useLibrary((l) => l.data.history);
@@ -22,7 +25,16 @@ export default function HistoryPage() {
           </button>
         )}
       </div>
-      <TrackList ids={ids} empty="Здесь появятся треки, которые вы слушали." />
+      <TrackList
+        ids={ids}
+        empty={
+          <EmptyState icon="history" title="История пуста" text="Здесь появятся треки, которые вы слушали.">
+            <Link className="btn primary" href="/library/">
+            <Icon name="music" size={16} /> Открыть треки
+          </Link>
+          </EmptyState>
+        }
+      />
     </div>
   );
 }
