@@ -12,6 +12,8 @@ interface UIState {
   fullscreen: boolean;
   wallpaper: boolean; // режим «живые обои»
   queueOpen: boolean;
+  /** На главной видна большая таблетка плеера — нижнюю таблетку прячем, чтобы не повторяться */
+  heroInView: boolean;
   /** Что справа в полноэкранном плеере: текст песни или история прослушанного */
   rightView: "lyrics" | "history";
   panel: FullscreenPanel;
@@ -22,6 +24,7 @@ interface UIState {
   setFullscreen(v: boolean): void;
   setWallpaper(v: boolean): void;
   setQueueOpen(v: boolean): void;
+  setHeroInView(v: boolean): void;
   setRightView(v: "lyrics" | "history"): void;
   setPanel(p: FullscreenPanel): void;
   /** ms — сколько держать (длинные объяснения — дольше) */
@@ -36,6 +39,7 @@ export const useUI = create<UIState>((set, get) => ({
   fullscreen: false,
   wallpaper: false,
   queueOpen: false,
+  heroInView: false,
   rightView: "lyrics",
   panel: null,
   toasts: [],
@@ -44,6 +48,7 @@ export const useUI = create<UIState>((set, get) => ({
   setFullscreen: (v) => set({ fullscreen: v, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false }),
   setWallpaper: (v) => set({ wallpaper: v }),
   setQueueOpen: (v) => set({ queueOpen: v }),
+  setHeroInView: (v) => set({ heroInView: v }),
   setRightView: (v) => set({ rightView: v }),
   setPanel: (p) => set({ panel: p }),
   toast: (text, icon, ms) => {

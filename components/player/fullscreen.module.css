@@ -114,7 +114,7 @@
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(10px);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
 }
 .topBtn:hover {
@@ -187,8 +187,22 @@
   opacity: 0;
   transition: opacity 0.2s;
 }
-.coverWrap:hover .coverControls {
+.coverWrap:hover .coverControls,
+.coverWrap[data-cc] .coverControls {
   opacity: 1;
+}
+/* сенсорный экран: пока кнопки не показаны касанием, они и не нажимаются — касание идёт обложке */
+@media (hover: none) {
+  .coverControls {
+    pointer-events: none;
+  }
+  .coverWrap[data-cc] .coverControls {
+    pointer-events: auto;
+  }
+  /* «залипший» после касания :hover кнопки не показывает — только data-cc */
+  .coverWrap:hover:not([data-cc]) .coverControls {
+    opacity: 0;
+  }
 }
 .cc {
   position: absolute;
@@ -206,6 +220,18 @@
   transform: scale(1.06);
   background: rgba(28, 28, 30, 0.8);
 }
+/* с жидким стеклом кнопки на обложке — тоже линзы; наведение только затемняет */
+:global(:root[data-glass="liquid"]) .cc {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+:global(:root[data-glass="liquid"]) .cc:hover {
+  box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.2);
+}
+
 .ccOn {
   color: var(--accent);
 }
@@ -262,16 +288,30 @@
 }
 .title {
   font-size: clamp(15px, 1.75vh, 22px);
-  font-weight: 800;
+  font-weight: 700;
 }
 .artist {
   font-size: clamp(14px, 1.6vh, 20px);
-  font-weight: 700;
+  font-weight: 600;
   color: rgba(255, 255, 255, 0.55);
   margin-top: 4px;
 }
 .progressWrap {
   margin-top: 18px;
+}
+/* обёртка правой колонки: маска «слева видно — справа прозрачно» для пружинного появления
+   (в покое маска сдвинута так, что видно всё) */
+.reveal {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  -webkit-mask-image: linear-gradient(to right, #000 50%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 50%, transparent 100%);
+  -webkit-mask-size: 200% 100%;
+  mask-size: 200% 100%;
+  -webkit-mask-position: 0% 0;
+  mask-position: 0% 0;
 }
 /* весь левый блок (обложка, название, полоска) стоит по центру экрана */
 .lyricsCol {
@@ -422,7 +462,7 @@
 }
 .peekDim {
   font-size: clamp(15px, 4.4vw, 19px);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
   opacity: 0.38;
   filter: blur(1.6px);
@@ -511,7 +551,7 @@ button.hRow:hover {
 }
 .hMeta b {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .hMeta span {
   font-size: 13px;
@@ -524,11 +564,9 @@ button.hRow:hover {
   font-variant-numeric: tabular-nums;
 }
 .hLabel {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
   padding: 10px 12px 4px;
 }
 .ccCenter .bigPlay {

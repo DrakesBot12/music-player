@@ -8,7 +8,7 @@ const MIN_DX = 70; // столько пикселей вбок — и это с�
  * Свайп влево — следующий трек, вправо — предыдущий (телефон, экран с текстом).
  * Пока палец едет, содержимое сдвигается за ним; вертикальные жесты не трогаем.
  */
-export function useSwipeTrack() {
+export function useSwipeTrack(pick?: (root: HTMLElement) => HTMLElement | null) {
   const st = useRef<{ x: number; y: number; dx: number; horiz: boolean | null; el: HTMLElement } | null>(null);
   /** Когда был свайп: «клик» сразу после него не считается нажатием */
   const swipedAt = useRef(0);
@@ -25,7 +25,8 @@ export function useSwipeTrack() {
       // перемотка, ползунки и поля ввода — свои жесты
       if ((e.target as HTMLElement).closest('[role="slider"], input, textarea, select, [data-noswipe]')) return;
       const t = e.touches[0];
-      st.current = { x: t.clientX, y: t.clientY, dx: 0, horiz: null, el: e.currentTarget };
+      // за пальцем едет весь блок или его часть (pick) — например, только обложка с названием в плеере
+      st.current = { x: t.clientX, y: t.clientY, dx: 0, horiz: null, el: pick?.(e.currentTarget) ?? e.currentTarget };
     },
     onTouchMove(e: React.TouchEvent<HTMLElement>) {
       const s = st.current;

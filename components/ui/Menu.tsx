@@ -25,6 +25,19 @@ export interface MenuAnchor {
   place?: "below" | "above";
 }
 
+/** Чем закрыли меню в последний раз (нажатие мимо него) — чтобы кнопка, открывшая его, по повторному нажатию только закрывала. */
+let closedBy: { target: Node; at: number } | null = null;
+
+/**
+ * Меню только что закрылось нажатием на эту кнопку? Тогда её клик не открывает меню заново.
+ * Звать в onClick кнопки, открывающей меню.
+ */
+export function menuJustClosedBy(el: Element): boolean {
+  const c = closedBy;
+  closedBy = null;
+  return !!c && performance.now() - c.at < 1500 && el.contains(c.target);
+}
+
 /** Всплывающее меню у курсора/кнопки, само ужимается в экран. */
 export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -66,7 +79,10 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
 
   useEffect(() => {
     const close = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        closedBy = { target: e.target as Node, at: performance.now() };
+        onClose();
+      }
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     setTimeout(() => {
@@ -132,6 +148,8 @@ export function useMenu(opts: { align?: "start" | "end"; place?: "below" | "abov
   const open = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    // повторное нажатие на ту же кнопку закрывает меню, а не открывает снова
+    if (e.type !== "contextmenu" && menuJustClosedBy(e.currentTarget as Element)) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setAnchor(
       e.type === "contextmenu"

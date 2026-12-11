@@ -1,8 +1,11 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { listLibraryFonts, useLibrary } from "@/store/library";
 import { wirePlayer } from "@/store/player";
 import { useUI } from "@/store/ui";
+import { usePrefs } from "@/store/prefs";
+import { useThemeSync } from "../theme";
 import { loadGoogleFont } from "@/lib/fonts";
 import { Sidebar } from "./Sidebar";
 import { MiniPlayer } from "../player/MiniPlayer";
@@ -13,6 +16,8 @@ import { DropZone } from "./DropZone";
 import { LeftoversPrompt, LoosePrompt } from "./LoosePrompt";
 import { Hotkeys } from "./Hotkeys";
 import { LibraryGate } from "./LibraryGate";
+import { Intro } from "./Intro";
+import { LiquidGlass } from "./LiquidGlass";
 import s from "./shell.module.css";
 
 interface LaunchParams {
@@ -22,6 +27,23 @@ interface LaunchParams {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const status = useLibrary((st) => st.status);
   const fullscreen = useUI((u) => u.fullscreen);
+  const collapsed = usePrefs((p) => p.sidebarCollapsed);
+  const glass = usePrefs((p) => p.glass);
+  const liquidKind = usePrefs((p) => p.liquidKind);
+  // преломление «жидкого стекла» (SVG-фильтр в backdrop-filter) умеют только Chrome и Edge
+  const [refract] = useState(() => typeof window !== "undefined" && "chrome" in window);
+  const heroInView = useUI((u) => u.heroInView);
+  const path = usePathname();
+  // на главной, пока видна её большая таблетка, нижнюю прячем — это был бы повтор
+  const dockHidden = heroInView && path === "/";
+  useThemeSync();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.glass = glass;
+    root.dataset.liquid = liquidKind;
+    if (refract) root.dataset.refract = "";
+  }, [glass, liquidKind, refract]);
 
   useEffect(() => {
     wirePlayer();
@@ -53,11 +75,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (status !== "ready") return <LibraryGate />;
 
   return (
-    <div className={s.app} data-fullscreen={fullscreen || undefined}>
+    <div
+      className={s.app}
+      data-fullscreen={fullscreen || undefined}
+      data-collapsed={collapsed || undefined}
+      data-dock-hidden={dockHidden || undefined}
+    >
       <Sidebar />
       <main className={s.main} id="main-scroll">
         {children}
       </main>
+      <div className={s.plate} aria-hidden />
       <MiniPlayer />
       <QueuePanel />
       <FullscreenPlayer />
@@ -66,6 +94,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <LeftoversPrompt />
       <Hotkeys />
       <Toasts />
+      <Intro />
+      {refract && glass === "liquid" && <LiquidGlass />}
     </div>
   );
 }

@@ -1,12 +1,18 @@
+/* Слои. Нижний — почти чёрная основа с лёгким тоном темы (боковая панель лежит прямо на ней).
+   Над ней — главная область: скруглённая плашка с тенью. Над главной парит плеер-таблетка. */
 .app {
+  --nav-h: 58px;
   display: grid;
-  grid-template-columns: var(--sidebar) 1fr;
-  grid-template-rows: 1fr var(--player-h);
-  grid-template-areas:
-    "side main"
-    "player player";
+  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "side main";
   height: 100dvh;
-  background: var(--bg);
+  position: relative;
+  background: color-mix(in oklab, var(--app-bg) 95%, var(--accent));
+  transition: grid-template-columns 0.35s var(--ease-out);
+}
+.app[data-collapsed] {
+  grid-template-columns: var(--sidebar-mini) minmax(0, 1fr);
 }
 
 .main {
@@ -14,44 +20,99 @@
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
+  z-index: 2;
+  margin: var(--layer-gap) 0;
+  border-radius: var(--layer-r) 0 0 var(--layer-r);
   background: var(--bg);
+  box-shadow:
+    -14px 0 36px rgba(0, 0, 0, 0.6),
+    -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+/* место под парящий плеер в конце страницы — последние строки не прячутся под ним */
+.main::after {
+  content: "";
+  display: block;
+  height: calc(var(--player-h) + var(--dock-gap) * 2);
+}
+
+/* зарево внизу боковой панели — цвет темы (обложки); гаснет к краям, без шва у главной */
+.app::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--sidebar) + 120px);
+  height: 52%;
+  pointer-events: none;
+  background: radial-gradient(farthest-side at 18% 100%, color-mix(in srgb, var(--accent) 30%, transparent), transparent);
+  transition: opacity 0.35s var(--ease-out);
+}
+.app[data-collapsed]::before {
+  opacity: 0;
 }
 
 /* ── боковая панель ── */
 .side {
   grid-area: side;
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 18px 12px 12px;
-  background: #000;
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  overflow-x: hidden;
 }
 .logoRow {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 4px 12px 18px;
+  transition:
+    padding 0.35s var(--ease-out),
+    gap 0.35s var(--ease-out);
 }
 .logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 22px;
   letter-spacing: -0.04em;
+  white-space: nowrap;
 }
-.logoMark {
+.logoTile {
+  flex: none;
+  display: block;
+}
+/* при сворачивании логотип и подписи плавно гаснут, кнопка остаётся на своём месте */
+.logo,
+.collapsible {
+  max-width: 200px;
+  overflow: hidden;
+  transition:
+    opacity 0.25s ease,
+    max-width 0.35s var(--ease-out);
+}
+.sideTitleLink {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    color 0.15s ease,
+    opacity 0.25s ease,
+    max-width 0.35s var(--ease-out);
+}
+.sideTitleLink:hover {
+  color: var(--text);
+}
+.collapseBtn {
+  margin-left: auto;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  background: conic-gradient(from 200deg, var(--accent), #9b5cff, #ff4fa3, var(--accent));
-  display: grid;
-  place-items: center;
-  color: #fff;
+  color: var(--text-3);
 }
 .nav {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -60,18 +121,27 @@
   border-radius: 10px;
   color: var(--text-2);
   font-weight: 600;
-  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    padding 0.35s var(--ease-out);
 }
 .nav:hover {
   color: var(--text);
   background: rgba(255, 255, 255, 0.05);
 }
+/* активный раздел — просто подложка */
 .nav.active {
   color: var(--text);
   background: rgba(255, 255, 255, 0.08);
 }
-.nav.active svg {
-  color: var(--accent);
+.nav svg {
+  flex: none;
+}
+.navLabel {
+  transition: opacity 0.25s ease;
 }
 .sideTitle {
   display: flex;
@@ -79,10 +149,9 @@
   justify-content: space-between;
   padding: 18px 12px 6px;
   color: var(--text-3);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .plist {
   display: flex;
@@ -92,6 +161,9 @@
   border-radius: 10px;
   color: var(--text-2);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: padding 0.35s var(--ease-out);
 }
 .plist:hover {
   background: rgba(255, 255, 255, 0.05);
@@ -99,6 +171,7 @@
 }
 .plist.active {
   color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
 }
 .plistIcon {
   width: 36px;
@@ -123,6 +196,40 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
+  transition: padding 0.35s var(--ease-out);
+}
+.sideFoot svg {
+  flex: none;
+}
+
+/* свёрнутая панель: только значки, подписи — во всплывающих подсказках */
+.app[data-collapsed] .logo,
+.app[data-collapsed] .collapsible {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+.app[data-collapsed] .logoRow {
+  gap: 0;
+  padding: 4px 11px 18px;
+}
+.app[data-collapsed] .navLabel {
+  opacity: 0;
+}
+.app[data-collapsed] .nav {
+  padding-left: 16px;
+}
+.app[data-collapsed] .plist {
+  padding-left: 8px;
+}
+.app[data-collapsed] .sideFoot {
+  padding-left: 19px;
+}
+
+/* подложка-плашка под плеером и вкладками на телефоне */
+.plate {
+  display: none;
 }
 
 /* ── перетаскивание ── */
@@ -132,7 +239,7 @@
   z-index: 200;
   display: grid;
   place-items: center;
-  background: rgba(11, 11, 13, 0.82);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(8px);
   pointer-events: none;
   animation: fadeIn 0.15s;
@@ -143,7 +250,7 @@
   padding: 56px 72px;
   text-align: center;
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .dropBox p {
   font-size: 14px;
@@ -156,7 +263,7 @@
 .toasts {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--player-h) + 18px);
+  bottom: calc(var(--player-h) + var(--layer-gap) + var(--dock-gap) + 14px);
   transform: translateX(-50%);
   z-index: 300;
   display: flex;
@@ -170,9 +277,11 @@
   align-items: center;
   gap: 12px;
   padding: 10px 12px 10px 14px;
-  border-radius: 12px;
-  background: #2a2a2f;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  border-radius: 16px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 14px 40px rgba(0, 0, 0, 0.5);
   font-weight: 600;
   font-size: 13px;
   pointer-events: auto;
@@ -192,17 +301,41 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
+  position: relative;
+  isolation: isolate;
+  background: var(--bg);
+}
+/* фирменный меш на весь экран под экраном первого запуска */
+.brandBackdrop {
+  position: fixed;
+  inset: -6%;
+  z-index: -1;
+  pointer-events: none;
+}
+.brandGrain {
+  position: absolute;
+  inset: 0;
   background:
-    radial-gradient(60% 50% at 70% 20%, rgba(77, 124, 255, 0.25), transparent 70%),
-    radial-gradient(50% 50% at 20% 80%, rgba(155, 92, 255, 0.18), transparent 70%),
-    var(--bg);
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.035 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"),
+    radial-gradient(80% 60% at 50% 30%, rgba(9, 10, 16, 0.55), rgba(9, 10, 16, 0.15));
 }
 .gateCard {
   width: min(520px, 100%);
   min-width: 0;
   justify-self: center;
   padding: 36px;
+  border-radius: var(--layer-r);
   text-align: center;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 30px 80px rgba(0, 0, 0, 0.45);
+  border: 0;
+}
+.gateLogo {
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 12px 30px color-mix(in srgb, var(--accent) 35%, transparent));
 }
 .gateCard h1 {
   font-size: 30px;
@@ -238,22 +371,58 @@
   overflow-x: auto;
 }
 
-/* ── телефон ── */
+/* ── телефон ──
+   Главная — такая же скруглённая плашка на тёмной основе, с отступами 8 px.
+   Внизу над ней парит одна общая стеклянная плашка: сверху плеер, снизу вкладки. */
 @media (max-width: 860px) {
   .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr var(--player-h) calc(58px + env(safe-area-inset-bottom));
-    grid-template-areas:
-      "main"
-      "player"
-      "side";
+    --plate-b: max(var(--layer-gap), env(safe-area-inset-bottom));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+  }
+  .app[data-collapsed] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app::before {
+    display: none;
+  }
+  .main {
+    margin: max(var(--layer-gap), env(safe-area-inset-top)) var(--layer-gap) 0;
+    border-radius: var(--layer-r) var(--layer-r) 0 0;
+    box-shadow: none;
+  }
+  .main::after {
+    height: calc(var(--player-h) + var(--nav-h) + var(--plate-b) + 16px);
+  }
+  .plate {
+    display: block;
+    position: fixed;
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    bottom: var(--plate-b);
+    height: calc(var(--player-h) + var(--nav-h));
+    z-index: 19;
+    border-radius: var(--layer-r);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow:
+      var(--glass-edge),
+      0 18px 48px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
   }
   .side {
+    position: fixed;
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    bottom: var(--plate-b);
+    height: var(--nav-h);
+    z-index: 21;
     flex-direction: row;
+    align-items: center;
     justify-content: space-around;
-    padding: 0 4px env(safe-area-inset-bottom);
-    border-right: 0;
-    border-top: 1px solid var(--line);
+    gap: 0;
+    padding: 0 4px 6px;
     overflow: hidden;
   }
   .logoRow,
@@ -264,15 +433,37 @@
     display: none;
   }
   .toasts {
-    bottom: calc(var(--player-h) + 58px + env(safe-area-inset-bottom) + 12px);
+    bottom: calc(var(--plate-b) + var(--player-h) + var(--nav-h) + 12px);
   }
   .nav {
+    /* ширина по подписи: длинная «Мне нравится» берёт больше места, короткие — меньше */
+    flex: 1 1 auto;
+    min-width: 0;
     flex-direction: column;
+    justify-content: center;
     gap: 2px;
-    height: auto;
-    padding: 6px 4px;
-    font-size: 10px;
-    background: none !important;
+    height: 48px;
+    padding: 0 1px;
+    border-radius: 14px;
+    font-size: 9.5px;
+    letter-spacing: -0.01em;
+  }
+  .navLabel {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav:hover {
+    background: none;
+  }
+  .nav.active {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .app[data-collapsed] .nav {
+    padding-left: 4px;
+  }
+  .app[data-collapsed] .navLabel {
+    opacity: 1;
   }
 }
 
@@ -355,4 +546,15 @@
 }
 .releaseList li + li {
   margin-top: 4px;
+}
+
+/* плитка со значком на экране входа — в цветах темы */
+.logoMark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--brand-purple));
+  display: grid;
+  place-items: center;
+  color: #fff;
 }

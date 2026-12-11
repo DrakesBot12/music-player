@@ -1,10 +1,13 @@
 "use client";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePrefs } from "@/store/prefs";
+import { useShaderGlass } from "@/components/player/shaderGlass";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { useUI } from "@/store/ui";
-import { useCurrentTrack, useTrackColor, useTrackPalette } from "@/components/hooks";
+import { useCurrentTrack, useTrackColor } from "@/components/hooks";
+import { useAmbient } from "@/components/theme";
 import { Visualizer } from "@/components/player/Visualizer";
 import { SeekPill } from "@/components/player/SeekPill";
 import { VolumePop } from "@/components/player/VolumePop";
@@ -14,14 +17,30 @@ import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
 import { PlayIcon } from "@/components/player/PlayIcon";
 import { ImportButtons } from "@/components/track/ImportButtons";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { TrackCards } from "@/components/track/TrackCards";
+import { startFlow } from "@/components/player/seek";
 import s from "./home.module.css";
 
 export default function Home() {
   const track = useCurrentTrack();
   const color = useTrackColor(track);
-  const palette = useTrackPalette(track);
+  const ambient = useAmbient(track);
+  const heroRef = useRef<HTMLDivElement>(null);
+  // кнопки и таблетка — жидкое стекло над живым меш-фоном (кадры меша идут прямо в шейдер)
+  const glassMode = usePrefs((p) => p.glass);
+  const liquidKind = usePrefs((p) => p.liquidKind);
+  const [controls, setControls] = useState<HTMLDivElement | null>(null);
+  const controlsRef = useCallback((el: HTMLDivElement | null) => {
+    heroRef.current = el;
+    setControls(el);
+  }, []);
   const fsOpen = useUI((u) => u.fullscreen);
+  // над мешем лежит тёмный слой (.frost, ~20 %) — стекло видит фон таким же
+  useShaderGlass(controls, { type: "mesh", id: "home", dim: 0.2 }, glassMode === "liquid" && !!track && !fsOpen, liquidKind);
+  // «назад / играть / вперёд» под таблеткой — такие же линзы
+  const [transport, setTransport] = useState<HTMLDivElement | null>(null);
+  useShaderGlass(transport, { type: "mesh", id: "home", dim: 0.2 }, glassMode === "liquid" && !fsOpen, liquidKind);
   const menu = useMenu({ place: "above", align: "end" });
   const tracks = useLibrary((l) => l.tracks);
   const history = useLibrary((l) => l.data.history);
@@ -31,20 +50,25 @@ export default function Home() {
   const recent = useMemo(() => [...tracks].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12).map((t) => t.id), [tracks]);
   const listened = useMemo(() => history.slice(0, 12).map((h) => h.id), [history]);
 
-  const startFlow = () => {
-    if (track) return P.toggle();
-    const ids = tracks.map((t) => t.id);
-    if (!ids.length) return;
-    if (!usePlayer.getState().shuffle) usePlayer.getState().toggleShuffle();
-    P.playList(ids, Math.floor(Math.random() * ids.length));
-  };
+  // пока большая таблетка видна, нижнюю прячем; ушла из виду — нижняя выплывает
+  useEffect(() => {
+    const el = heroRef.current;
+    const root = document.getElementById("main-scroll");
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => useUI.getState().setHeroInView(e.isIntersecting), { root, threshold: 0 });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      useUI.getState().setHeroInView(false);
+    };
+  }, [!!track]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={s.home}>
       {/* Живой фон на всю страницу: без обрезки по краям, книзу растворяется, сверху — матовое стекло */}
       <div className={s.glow} aria-hidden>
         <div className={s.blob}>
-          <Visualizer colors={track ? palette : ["#4d7cff", "#7a5cff", "#2fb4ff"]} intensity={1.2} tone="bright" paused={fsOpen} />
+          <Visualizer colors={ambient.colors} intensity={1.2} tone={ambient.fallback ? "dark" : "bright"} paused={fsOpen} id="home" />
         </div>
         <div className={s.frost} />
       </div>
@@ -59,35 +83,35 @@ export default function Home() {
             </button>
           )}
           {track ? (
-            <div className={s.controls}>
-              <VolumePop dark className={s.vol} />
-              <button className={s.roundBtn} onClick={() => useUI.getState().setFullscreen(true)} title="Текст и полный экран (F)">
+            <div className={s.controls} ref={controlsRef}>
+              <VolumePop dark className={s.vol} glass />
+              <button data-lg-glass="" className={s.roundBtn} onClick={() => useUI.getState().setFullscreen(true)} title="Текст и полный экран (F)">
                 <Icon name="lyrics-t" />
               </button>
-              <SeekPill title={track.title} />
-              <button className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} title="Нравится">
+              <SeekPill track={track} />
+              <button data-lg-glass="" className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} title="Нравится">
                 <Icon name={liked ? "heart-fill" : "heart"} />
               </button>
-              <button className={s.roundBtn} onClick={menu.open} title="Ещё">
+              <button data-lg-glass="" className={s.roundBtn} onClick={menu.open} title="Ещё">
                 <Icon name="more" />
               </button>
             </div>
           ) : (
-            <div className={s.pill}>
+            <div className={s.pill} ref={heroRef}>
               <span className="ellipsis grow" style={{ textAlign: "center", fontWeight: 700 }}>
                 {tracks.length ? "Все ваши треки вперемешку" : "Добавьте музыку, чтобы начать"}
               </span>
             </div>
           )}
-          <div className="row" style={{ gap: 18 }}>
-            <button className="icon-btn big" onClick={() => P.prev()} disabled={!track}>
-              <Icon name="prev" size={24} />
+          <div className={s.transport} ref={setTransport}>
+            <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.prev()} disabled={!track} title="Предыдущий">
+              <Icon name="prev" />
             </button>
-            <button className={`play-btn ${s.heroPlay}`} onClick={startFlow}>
-              <PlayIcon size={30} />
+            <button data-lg-glass="" className={`${s.roundBtn} ${s.playBtn}`} onClick={startFlow} title={track ? "Играть / пауза" : "Слушать поток"}>
+              <PlayIcon size={24} />
             </button>
-            <button className="icon-btn big" onClick={() => P.next()} disabled={!tracks.length}>
-              <Icon name="next" size={24} />
+            <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.next()} disabled={!tracks.length} title="Следующий">
+              <Icon name="next" />
             </button>
           </div>
         </div>
@@ -96,14 +120,13 @@ export default function Home() {
 
       <div className="page">
         {tracks.length === 0 ? (
-          <div className={s.emptyCard}>
-            <h2 style={{ marginTop: 0 }}>Библиотека пуста</h2>
-            <p className="muted">
-              Перетащите в окно аудиофайлы или папки треков. Рядом с аудио можно положить обложку, файл .lrc с текстом и background.mp4 —
-              всё подхватится.
-            </p>
+          <EmptyState
+            icon="music"
+            title="Библиотека пуста"
+            text="Перетащите в окно аудиофайлы или папки треков. Рядом с аудио можно положить обложку, файл .lrc с текстом и background.mp4 — всё подхватится."
+          >
             <ImportButtons />
-          </div>
+          </EmptyState>
         ) : (
           <>
             {listened.length > 0 && (

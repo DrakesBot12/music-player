@@ -1,23 +1,29 @@
+/* панель — отдельная плашка с отступом 8 px от краёв, скругление как у главной */
 .drawer {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(460px, 100vw);
+  top: var(--layer-gap);
+  right: var(--layer-gap);
+  bottom: var(--layer-gap);
+  width: min(460px, calc(100vw - var(--layer-gap) * 2));
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: rgba(16, 16, 19, 0.94);
-  backdrop-filter: blur(24px);
-  border-left: 1px solid var(--line);
-  transform: translateX(105%);
+  overflow: hidden;
+  border-radius: var(--layer-r);
+  /* плотнее обычного стекла: поверх светлого фона из обложки всё должно читаться */
+  background: color-mix(in srgb, var(--bg-1) 92%, transparent);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 24px 70px rgba(0, 0, 0, 0.55);
+  transform: translateX(calc(100% + 24px));
   transition: transform 0.38s var(--ease-out), width 0.3s var(--ease-out);
 }
 .drawerWide {
-  width: min(620px, 100vw);
+  width: min(620px, calc(100vw - var(--layer-gap) * 2));
 }
 .drawerOpen {
   transform: none;
+  transition: transform var(--spring-ms) var(--spring), width 0.3s var(--ease-out);
 }
 .drawerHead {
   display: flex;
@@ -32,7 +38,7 @@
 .drawerHead h3 {
   margin: 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
 .drawerBody {
@@ -49,11 +55,9 @@
   margin-bottom: 22px;
 }
 .blockTitle {
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
 }
 .result {
   display: flex;
@@ -81,7 +85,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--bg-4);
   color: var(--text-2);
 }
@@ -171,7 +175,7 @@
   width: 26px !important;
   height: 26px !important;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .words {
   grid-column: 2 / -1;
@@ -197,9 +201,10 @@
 }
 .wordChip.on {
   background: var(--accent);
+  color: var(--accent-ink);
 }
 .wordChip.on small {
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, var(--accent-ink) 75%, transparent);
 }
 .tapHint {
   padding: 12px 14px;
@@ -214,7 +219,7 @@
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.14);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ── оформление ── */
@@ -352,6 +357,7 @@
 }
 .partWord.on {
   background: var(--accent);
+  color: var(--accent-ink);
 }
 .partWord.styled,
 .partLine.styled > .partNum {
@@ -382,10 +388,12 @@
 @media (max-width: 860px) {
   .drawer {
     top: 10dvh;
-    border-radius: 20px 20px 0 0;
-    border-left: 0;
-    width: 100vw !important;
-    transform: translateY(105%);
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    bottom: max(var(--layer-gap), env(safe-area-inset-bottom));
+    border-radius: var(--layer-r);
+    width: auto !important;
+    transform: translateY(calc(100% + 40px));
   }
   .drawerOpen {
     transform: none;

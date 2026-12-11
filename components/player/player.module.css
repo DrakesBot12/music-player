@@ -1,32 +1,67 @@
-/* ── мини-плеер ── */
+/* ── плеер-таблетка ──
+   Компьютер: парит над главной областью по её ширине, сквозь стекло видна страница.
+   Телефон: верхняя половина общей плашки с вкладками. Вся таблетка — полоса перемотки. */
 .mini {
-  grid-area: player;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  padding: 0 16px;
-  background: var(--bg-1);
-  border-top: 1px solid var(--line);
+  padding: 0 16px 0 12px;
   z-index: 20;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.miniProgress {
-  display: none;
+.miniClip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* пройденная часть трека — лёгкая подсветка самой таблетки */
+.miniFill {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.07);
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.miniDrag .miniFill {
+  background: rgba(255, 255, 255, 0.11);
+}
+.mini > .pillTip {
+  opacity: 0;
+}
+.miniDrag > .pillTip {
+  opacity: 1 !important;
 }
 .miniLeft {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  cursor: pointer;
+}
+.miniCover {
+  flex: none;
+  border-radius: 8px;
+  transition: transform 0.2s var(--ease-spring);
+}
+.miniCover:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+.miniCover:disabled {
+  cursor: default;
 }
 .miniMeta {
   min-width: 0;
   flex: 0 1 auto;
 }
 .miniTitle {
-  font-weight: 700;
+  font-weight: 600;
   font-size: 14px;
 }
 .miniArtist {
@@ -35,20 +70,45 @@
   margin-top: 2px;
 }
 .miniCenter {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
 }
+/* компьютер: кнопки посередине плеера — стеклянные кружки (как на главной), «Играть» тоже стеклянная */
+@media (min-width: 861px) {
+  .miniCenter .gb {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    color: #fff;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge);
+    transition: box-shadow 0.15s, transform 0.15s;
+  }
+  .miniCenter .gb:global(.on) {
+    color: var(--accent);
+  }
+  .miniCenter .gbPlay {
+    width: 48px;
+    height: 48px;
+  }
+  .miniCenter .gb:hover {
+    box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.22);
+  }
+  .miniCenter .gb:active {
+    transform: scale(0.94);
+  }
+}
 .miniRight {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
   min-width: 0;
-}
-.miniTimes {
-  width: min(280px, 22vw);
-  margin-right: 10px;
 }
 
 /* ── прогресс ── */
@@ -163,27 +223,51 @@
   width: 96px;
 }
 
-/* ── очередь ── */
+/* ── очередь ── отдельная плашка с отступом от краёв; выезжает пружиной,
+   список проявляется слева направо */
 .queue {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: var(--player-h);
-  width: min(400px, 100vw);
+  top: var(--layer-gap);
+  right: var(--layer-gap);
+  bottom: calc(var(--player-h) + var(--layer-gap) + var(--dock-gap) * 2);
+  width: min(400px, calc(100vw - var(--layer-gap) * 2));
   z-index: 30;
   display: flex;
   flex-direction: column;
-  background: rgba(18, 18, 21, 0.97);
-  backdrop-filter: blur(18px);
-  border-left: 1px solid var(--line);
-  transform: translateX(105%);
+  border-radius: var(--layer-r);
+  overflow: hidden;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 24px 60px rgba(0, 0, 0, 0.5);
+  transform: translateX(calc(100% + 24px));
   visibility: hidden;
-  transition: transform 0.35s var(--ease-out), visibility 0s 0.35s;
+  transition:
+    transform 0.4s var(--ease-out),
+    visibility 0s 0.4s;
 }
 .queueOpen {
   transform: none;
   visibility: visible;
-  transition: transform 0.35s var(--ease-out);
+  transition: transform var(--spring-ms) var(--spring);
+}
+.queueOpen .queueList {
+  animation: revealLR 0.7s var(--spring) both;
+}
+@keyframes revealLR {
+  from {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+    transform: translateX(-28px);
+  }
+}
+.queueList {
+  -webkit-mask-image: linear-gradient(to right, #000 50%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 50%, transparent 100%);
+  -webkit-mask-size: 200% 100%;
+  mask-size: 200% 100%;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
 }
 .queueHead {
   display: flex;
@@ -194,7 +278,7 @@
 .queueHead h3 {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .queueList {
   flex: 1;
@@ -224,22 +308,21 @@
   color: var(--text-3);
 }
 
-.showSm {
+.mini .showSm {
   display: none;
 }
 
 @media (max-width: 860px) {
   .mini {
+    position: fixed;
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    bottom: calc(var(--plate-b) + var(--nav-h));
+    height: var(--player-h);
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     padding: 0 10px;
-  }
-  .miniProgress {
-    display: block;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: -5px;
+    border-radius: var(--layer-r) var(--layer-r) 0 0;
   }
   .miniRight {
     display: none;
@@ -250,11 +333,16 @@
   .mini .showSm {
     display: grid;
   }
-  .miniLeft :global(.icon-btn) {
-    display: none;
-  }
   .queue {
-    bottom: calc(var(--player-h) + 58px + env(safe-area-inset-bottom));
+    top: max(var(--layer-gap), env(safe-area-inset-top));
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    width: auto;
+    bottom: calc(var(--plate-b) + var(--player-h) + var(--nav-h) + var(--layer-gap));
+    transform: translateY(calc(100% + 24px));
+  }
+  .queueOpen {
+    transform: none;
   }
 }
 
@@ -271,6 +359,17 @@
 }
 .volPop:hover {
   background: rgba(28, 28, 30, 0.85);
+}
+/* с жидким стеклом — тоже линза; наведение только затемняет */
+:global(:root[data-glass="liquid"]) .volPop:not(.volPopDark) {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  transition: box-shadow 0.2s;
+}
+:global(:root[data-glass="liquid"]) .volPop:not(.volPopDark):hover {
+  box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.2);
 }
 .volPopDark {
   background: rgba(255, 255, 255, 0.1);
@@ -315,8 +414,10 @@
   min-width: 0;
   height: 64px;
   border-radius: 32px;
-  background: rgba(24, 24, 26, 0.78);
-  backdrop-filter: blur(16px);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -342,10 +443,13 @@
 .pillTitle {
   position: relative;
   max-width: calc(100% - 48px);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 18px;
   color: rgba(255, 255, 255, 0.72);
-  pointer-events: none;
+  transition: color 0.15s;
+}
+.pillTitle[role="link"]:hover {
+  color: #fff;
 }
 .pillTip {
   position: absolute;
@@ -357,7 +461,7 @@
   background: rgba(20, 20, 22, 0.92);
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
@@ -373,5 +477,42 @@
   .pill {
     height: 54px;
     border-radius: 27px;
+  }
+}
+
+/* ── плеер-таблетка (компьютер): парит над главной, скругление 16 ── */
+@media (min-width: 861px) {
+  .mini {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    height: var(--player-h);
+    margin: 0 var(--dock-gap) calc(var(--layer-gap) + var(--dock-gap));
+    border-radius: 16px;
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow:
+      var(--glass-edge),
+      0 18px 48px rgba(0, 0, 0, 0.5);
+    transition:
+      transform 0.55s var(--spring),
+      opacity 0.3s ease,
+      visibility 0s;
+  }
+  /* на главной, пока видна её большая таблетка, нижняя уезжает вниз */
+  [data-dock-hidden] .mini {
+    transform: translateY(calc(100% + var(--layer-gap) + var(--dock-gap) * 2));
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 0.4s var(--ease-out),
+      opacity 0.3s ease,
+      visibility 0s 0.4s;
+  }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .volumeRange {
+    display: none;
   }
 }

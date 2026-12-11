@@ -96,6 +96,13 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  /* Фон, по которому «вырезается» текст, кончается у края строки шрифта. У рукописных
+     шрифтов хвосты букв выходят за него и обрезались — даём фону запас со всех сторон,
+     а отрицательным отступом возвращаем слова на их места. */
+  padding: 0.3em 0.15em;
+  margin: -0.3em -0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 [data-karaoke="current"] .active .word {
   color: color-mix(in srgb, var(--c) 50%, transparent);

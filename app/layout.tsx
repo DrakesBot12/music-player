@@ -9,11 +9,11 @@ export const metadata: Metadata = {
   description: "Личный музыкальный проигрыватель с живыми текстами",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Лира", statusBarStyle: "black-translucent" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  icons: { icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", sizes: "192x192" }], apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0b0d",
+  themeColor: "#090a10",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

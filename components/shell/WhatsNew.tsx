@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { APP_VERSION, CHANGELOG, formatReleaseDate } from "@/lib/changelog";
 import { Modal } from "../ui/Modal";
+import { usePrefs } from "@/store/prefs";
 import s from "./shell.module.css";
 
 const SEEN_KEY = "lira:seen-version";
@@ -11,6 +12,13 @@ export function VersionBadge() {
   const [open, setOpen] = useState(false);
   // рисуется только в браузере (после открытия библиотеки), так что localStorage уже доступен
   const [fresh, setFresh] = useState(() => typeof window !== "undefined" && localStorage.getItem(SEEN_KEY) !== APP_VERSION);
+  // закрыли экран «Лира 2.0» — о новой версии уже рассказали, точку гасим
+  const intro = usePrefs((p) => p.introSeen);
+  const [introWas, setIntroWas] = useState(intro);
+  if (introWas !== intro) {
+    setIntroWas(intro);
+    setFresh(false);
+  }
 
   const show = () => {
     setOpen(true);

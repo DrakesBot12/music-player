@@ -2,6 +2,8 @@
 import { useMemo, useState } from "react";
 import { useLibrary } from "@/store/library";
 import { TrackList } from "@/components/track/TrackList";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
 
 export default function SearchPage() {
   const tracks = useLibrary((l) => l.tracks);
@@ -28,7 +30,18 @@ export default function SearchPage() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      {q.trim() && <TrackList ids={ids} empty="Ничего не нашлось в вашей библиотеке." />}
+      {q.trim() && (
+        <TrackList
+          ids={ids}
+          empty={
+            <EmptyState icon="search" title="Ничего не нашлось" text={`В вашей библиотеке нет ничего похожего на «${q.trim()}».`}>
+              <button className="btn" onClick={() => setQ("")}>
+                <Icon name="close" size={16} /> Очистить поиск
+              </button>
+            </EmptyState>
+          }
+        />
+      )}
     </div>
   );
 }

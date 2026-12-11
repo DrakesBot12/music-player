@@ -6,6 +6,8 @@ import { usePlayer } from "@/store/player";
 import { MissingTracks } from "@/components/track/MissingTracks";
 import { TrackList } from "@/components/track/TrackList";
 import { Icon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
+import Link from "next/link";
 import { nTracks } from "@/lib/plural";
 
 export default function PlaylistPage() {
@@ -102,7 +104,13 @@ function PlaylistInner() {
             x.trackIds = list;
           })
         }
-        empty="Добавляйте треки через меню «…» → «Добавить в плейлист»."
+        empty={
+          <EmptyState icon="list" title="В плейлисте пока пусто" text="Добавляйте треки через меню «⋯» у трека → «Добавить в плейлист».">
+            <Link className="btn primary" href="/library/">
+            <Icon name="music" size={16} /> Открыть треки
+          </Link>
+          </EmptyState>
+        }
       />
       {!!p.missing?.length && (
         <>

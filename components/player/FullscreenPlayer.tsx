@@ -7,7 +7,12 @@ import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
 import { useLyrics } from "@/store/lyrics";
 import { resolveStyle } from "@/lib/defaults";
-import { useCurrentTrack, useMediaQuery, useTrackColor, useTrackPalette, shade } from "../hooks";
+import { useCover, useCurrentTrack, useMediaQuery, useTrackColor, useTrackPalette, shade } from "../hooks";
+import { usePrefs } from "@/store/prefs";
+import { useShaderGlass } from "./shaderGlass";
+import { useAmbient } from "../theme";
+import { luminance } from "@/lib/color";
+import { useSplitMotion } from "./fsMotion";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 import { PlayIcon, usePlayLabel } from "./PlayIcon";
@@ -41,6 +46,7 @@ export function FullscreenPlayer() {
   const track = useCurrentTrack();
   const color = useTrackColor(track);
   const palette = useTrackPalette(track);
+  const ambient = useAmbient(track).colors;
   const playLabel = usePlayLabel();
   const repeat = usePlayer((p) => p.repeat);
   const shuffle = usePlayer((p) => p.shuffle);
@@ -49,6 +55,41 @@ export function FullscreenPlayer() {
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const lyr = useLyrics();
   const isMobile = useMediaQuery("(max-width: 860px)");
+  // жидкое стекло кнопок на обложке — шейдер библиотеки liquidglass поверх самой обложки
+  const glassMode = usePrefs((p) => p.glass);
+  const liquidKind = usePrefs((p) => p.liquidKind);
+  const coverUrl = useCover(track);
+  const [glassRoot, setGlassRoot] = useState<HTMLDivElement | null>(null);
+  const [topRoot, setTopRoot] = useState<HTMLDivElement | null>(null);
+  // под кнопками обложка притемнена слоем rgba(0,0,0,.28) — стекло видит её такой же
+  useShaderGlass(glassRoot, { type: "image", url: coverUrl, dim: 0.28 }, glassMode === "liquid" && open && !isMobile && !wallpaper, liquidKind);
+  // сенсорный экран: наведения нет — кнопки на обложке показывает касание, прячет касание мимо них или пауза 4 с
+  const [ccTouch, setCcTouch] = useState(false);
+  const ccTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // касание, которое показало кнопки, ничего не нажимает (браузер шлёт click уже по проявившейся кнопке)
+  const ccSwallow = useRef(false);
+  const onCoverTouch = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") return;
+    ccSwallow.current = false;
+    if (ccTimer.current) clearTimeout(ccTimer.current);
+    const onButton = !!(e.target as Element).closest("button, [data-lg-glass]");
+    if (ccTouch && !onButton) {
+      setCcTouch(false);
+      return;
+    }
+    if (!ccTouch) ccSwallow.current = true;
+    setCcTouch(true);
+    ccTimer.current = setTimeout(() => setCcTouch(false), 4000);
+  };
+  const onCoverClick = (e: React.MouseEvent) => {
+    if (!ccSwallow.current) return;
+    ccSwallow.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  useEffect(() => () => {
+    if (ccTimer.current) clearTimeout(ccTimer.current);
+  }, []);
   const swipe = useSwipeTrack();
   const [mobileLyrics, setMobileLyrics] = useState(false);
   const [chrome, setChrome] = useState(true);
@@ -89,10 +130,17 @@ export function FullscreenPlayer() {
   const hasBg = !!track?.background;
   // brat поверх фона трека (картинка/видео)
   const bratMedia = bratOn && hasBg && style.brat.bgMode === "media";
+  // верхние кнопки — стекло над живым меш-фоном (когда фон — меш)
+  const meshOn = style.visualizer && !hasBg && !bratOn;
+  useShaderGlass(topRoot, { type: "mesh", id: "fs" }, glassMode === "liquid" && open && meshOn && !wallpaper, liquidKind);
   const rightCol = (showLyrics && !brat) || historyOn;
   const splitLayout = (showLyrics || historyOn) && !wallpaper && !(isMobile && mobileLyrics);
   /** Телефон, экран с обложкой (не текст, не обои) */
   const mobileCover = isMobile && !wallpaper && (!mobileLyrics || !showLyrics);
+  // обложка ↔ текст/история — пружиной (только компьютер, не обои)
+  const { root: motionRoot, side: sideRef, col: colRef } = useSplitMotion(splitLayout, open && !isMobile && !wallpaper);
+  // кнопка «Играть» на светлом фоне — чёрная
+  const lightBg = (bratOn ? (style.brat.bgMode === "color" ? luminance(style.brat.bg ?? "#000") > 0.45 : false) : luminance(base) > 0.45);
 
   // Чистый экран: в обоях и в режиме текста верхние кнопки и курсор прячутся, пока не двигаешь мышью.
   // Пока открыто меню или панель — не прячем.
@@ -164,7 +212,7 @@ export function FullscreenPlayer() {
           <div className={s.bgBase} />
           {style.visualizer && !hasBg && !bratOn && (
             <div className={s.viz}>
-              <Visualizer colors={palette} intensity={0.8} />
+              <Visualizer colors={ambient} intensity={0.8} id="fs" />
             </div>
           )}
           {hasBg && (!bratOn || bratMedia) && <TrackBackground track={track} color={base} />}
@@ -181,24 +229,26 @@ export function FullscreenPlayer() {
             />
           )}
 
-          <div className={s.top}>
+          <div className={s.top} ref={setTopRoot}>
             {lyr.status === "searching" && <span className={s.searching}>Ищу текст…</span>}
-            <button className={s.topBtn} onClick={textMenu.open} title="Текст и оформление">
+            <button data-lg-glass="" className={s.topBtn} onClick={textMenu.open} title="Текст и оформление">
               <Icon name="lyrics-t" size={18} />
               <span>Текст</span>
             </button>
             {wallpaper ? (
-              <button className={s.roundBtn} onClick={() => ui.setWallpaper(false)} title="Выйти из обоев (Esc)">
+              <button data-lg-glass="" className={s.roundBtn} onClick={() => ui.setWallpaper(false)} title="Выйти из обоев (Esc)">
                 <Icon name="close" />
               </button>
             ) : (
-              <button className={s.roundBtn} onClick={() => ui.setFullscreen(false)} title="Свернуть (Esc)">
+              <button data-lg-glass="" className={s.roundBtn} onClick={() => ui.setFullscreen(false)} title="Свернуть (Esc)">
                 <Icon name="down" />
               </button>
             )}
           </div>
 
           <div
+            ref={motionRoot}
+            data-motion-root=""
             className={`${s.content} ${splitLayout ? s.split : s.solo} ${bratOn ? s.isBrat : ""} ${mobileCover ? s.mobileCover : ""}`}
             {...(isMobile && !wallpaper ? swipe : {})}
           >
@@ -212,14 +262,15 @@ export function FullscreenPlayer() {
               />
             )}
             {(!isMobile || !mobileLyrics || !showLyrics) && !wallpaper && (
-              <div className={s.side}>
-                <div className={s.coverWrap}>
+              <div className={s.side} ref={sideRef}>
+                <div className={s.coverWrap} data-cc={ccTouch ? "" : undefined} onPointerDown={onCoverTouch} onClickCapture={onCoverClick}>
                   <Swap id={track.id} dir={dir} variant="slide" className={s.coverSwap}>
                     <Cover track={track} full size="100%" radius={0} className={s.cover} />
                   </Swap>
-                  <div className={s.coverControls}>
-                    <VolumePop className={s.ccVol} />
+                  <div className={s.coverControls} ref={setGlassRoot}>
+                    <VolumePop className={s.ccVol} glass />
                     <button
+                      data-lg-glass=""
                       className={`${s.cc} ${s.ccQueue} ${historyOn ? s.ccOn : ""}`}
                       onClick={() => ui.setRightView(historyOn ? "lyrics" : "history")}
                       title={historyOn ? "Вернуться к тексту" : "История прослушанного"}
@@ -227,29 +278,30 @@ export function FullscreenPlayer() {
                       <Icon name="queue" />
                     </button>
                     <div className={s.ccCenter}>
-                      <button className={`${s.cc} ${s.ccSm} ${shuffle ? s.ccOn : ""}`} onClick={P.toggleShuffle} title="Перемешать">
+                      <button data-lg-glass="" className={`${s.cc} ${s.ccSm} ${shuffle ? s.ccOn : ""}`} onClick={P.toggleShuffle} title="Перемешать">
                         <Icon name="shuffle" size={17} />
                       </button>
-                      <button className={`${s.cc} ${s.ccNav}`} onClick={() => P.prev()} title="Предыдущий">
+                      <button data-lg-glass="" className={`${s.cc} ${s.ccNav}`} onClick={() => P.prev()} title="Предыдущий">
                         <Icon name="prev" size={22} />
                       </button>
                       <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} title={playLabel}>
                         <PlayIcon size={30} />
                       </button>
-                      <button className={`${s.cc} ${s.ccNav}`} onClick={() => P.next()} title="Следующий">
+                      <button data-lg-glass="" className={`${s.cc} ${s.ccNav}`} onClick={() => P.next()} title="Следующий">
                         <Icon name="next" size={22} />
                       </button>
-                      <button className={`${s.cc} ${s.ccSm} ${repeat !== "off" ? s.ccOn : ""}`} onClick={P.cycleRepeat} title="Повтор">
+                      <button data-lg-glass="" className={`${s.cc} ${s.ccSm} ${repeat !== "off" ? s.ccOn : ""}`} onClick={P.cycleRepeat} title="Повтор">
                         <Icon name={repeat === "one" ? "repeat-one" : "repeat"} size={17} />
                       </button>
                     </div>
-                    <button className={`${s.cc} ${s.ccMore}`} onClick={trackMenu.open} title="Ещё">
+                    <button data-lg-glass="" className={`${s.cc} ${s.ccMore}`} onClick={trackMenu.open} title="Ещё">
                       <Icon name="more" />
                     </button>
-                    <button className={`${s.cc} ${s.ccLyrics} ${showLyrics && !historyOn ? s.ccOn : ""}`} onClick={onLyricsBtn} title="Текст">
+                    <button data-lg-glass="" className={`${s.cc} ${s.ccLyrics} ${showLyrics && !historyOn ? s.ccOn : ""}`} onClick={onLyricsBtn} title="Текст">
                       <Icon name="lyrics-t" />
                     </button>
                     <button
+                      data-lg-glass=""
                       className={`${s.cc} ${s.ccLike} ${liked ? s.ccOn : ""}`}
                       onClick={() => useLibrary.getState().toggleLike(track.id)}
                       title="Нравится"
@@ -279,7 +331,7 @@ export function FullscreenPlayer() {
                       <button className="icon-btn big" onClick={() => P.prev()} aria-label="Предыдущий">
                         <Icon name="prev" size={28} />
                       </button>
-                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} aria-label={playLabel}>
+                      <button className={`play-btn ${s.bigPlay} ${lightBg ? "on-light" : ""}`} onClick={P.toggle} aria-label={playLabel}>
                         <PlayIcon size={30} />
                       </button>
                       <button className="icon-btn big" onClick={() => P.next()} aria-label="Следующий">
@@ -306,6 +358,7 @@ export function FullscreenPlayer() {
             )}
 
             {rightCol && (!isMobile || mobileLyrics || wallpaper) && (
+              <div className={s.reveal} ref={colRef}>
               <div className={`${s.lyricsCol} ${historyOn ? s.historyCol : ""}`}>
                 {isMobile && !wallpaper && (
                   <button className={s.mobileBack} onClick={() => setMobileLyrics(false)}>
@@ -314,7 +367,7 @@ export function FullscreenPlayer() {
                       <b className="ellipsis" style={{ display: "block" }}>{track.title}</b>
                       <span className="ellipsis muted" style={{ display: "block", fontSize: 12 }}>{track.artist}</span>
                     </span>
-                    <span className="play-btn" style={{ width: 38, height: 38 }} onClick={(e) => { e.stopPropagation(); P.toggle(); }}>
+                    <span className={`play-btn ${lightBg ? "on-light" : ""}`} style={{ width: 38, height: 38 }} onClick={(e) => { e.stopPropagation(); P.toggle(); }}>
                       <PlayIcon size={18} />
                     </span>
                   </button>
@@ -333,6 +386,7 @@ export function FullscreenPlayer() {
                     />
                   ) : null}
                 </Swap>
+              </div>
               </div>
             )}
             {isMobile && mobileLyrics && brat && showLyrics && (

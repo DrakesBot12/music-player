@@ -8,6 +8,8 @@ import { parseList, matchTrack } from "@/lib/match";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ownPlayStyle } from "@/components/theme";
 import t from "@/components/track/track.module.css";
 import { nTracks } from "@/lib/plural";
 import { fetchYmList, isYmLink, type YmList } from "@/lib/ym";
@@ -31,7 +33,13 @@ export default function PlaylistsPage() {
           <Icon name="upload" size={16} /> Импорт из ЯМ
         </button>
       </div>
-      {playlists.length === 0 && <div className="muted">Плейлистов пока нет.</div>}
+      {playlists.length === 0 && (
+        <EmptyState icon="list" title="Плейлистов пока нет" text="Соберите свой или перенесите плейлист из Яндекс Музыки по ссылке.">
+          <button className="btn primary" onClick={() => lib.createPlaylist("Плейлист 1")}>
+            <Icon name="plus" size={16} /> Новый плейлист
+          </button>
+        </EmptyState>
+      )}
       <div className={t.grid}>
         {playlists.map((p) => {
           const first = p.trackIds.map((id) => byId[id]).find(Boolean);
@@ -46,6 +54,7 @@ export default function PlaylistsPage() {
                 )}
                 <span
                   className={`play-btn ${t.cardPlay}`}
+                  style={ownPlayStyle(first?.color)}
                   onClick={(e) => {
                     e.preventDefault();
                     usePlayer.getState().playList(p.trackIds.filter((id) => byId[id]));

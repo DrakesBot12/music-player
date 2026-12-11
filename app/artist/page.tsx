@@ -6,10 +6,12 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { artistHref, artistKey, splitArtists, tracksOfArtist } from "@/lib/artists";
 import { useTrackColor, shade } from "@/components/hooks";
+import { ownPlayStyle, useOwnPlayStyle } from "@/components/theme";
 import { TrackList } from "@/components/track/TrackList";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
 import s from "./artist.module.css";
 import { plural } from "@/lib/plural";
 
@@ -38,6 +40,7 @@ function ArtistInner() {
   // аватар — обложка самого свежего трека, где есть своя обложка
   const avatar = mine.find((t) => t.coverFile) ?? mine[0] ?? null;
   const color = useTrackColor(avatar);
+  const playStyle = useOwnPlayStyle(avatar);
 
   // популярные — по числу прослушиваний в истории; без истории — самые новые
   const popular = useMemo(() => {
@@ -68,7 +71,11 @@ function ArtistInner() {
     return (
       <div className="page">
         <h1>{raw || "Исполнитель"}</h1>
-        <p className="muted">В библиотеке нет треков этого исполнителя.</p>
+        <EmptyState icon="music" title="Треков нет" text="В библиотеке нет треков этого исполнителя.">
+          <Link className="btn primary" href="/library/">
+            <Icon name="music" size={16} /> Открыть треки
+          </Link>
+        </EmptyState>
       </div>
     );
 
@@ -89,7 +96,7 @@ function ArtistInner() {
             {mine.length} {plural(mine.length, "трек", "трека", "треков")} · {total > 0 && total < 60 ? "< 1" : Math.round(total / 60)} мин
           </div>
           <div className={s.actions}>
-            <button className={s.listen} onClick={() => P.playList(ids, 0)}>
+            <button className={s.listen} style={playStyle} onClick={() => P.playList(ids, 0)}>
               <Icon name="play" size={18} /> Слушать
             </button>
             <button
@@ -116,7 +123,7 @@ function ArtistInner() {
             <h2>Новое</h2>
             <div className={s.releaseCard} onClick={() => P.playId(newest.id, ids)}>
               <Cover track={newest} full size="100%" radius={10} />
-              <span className={`play-btn ${s.releasePlay}`}>
+              <span className={`play-btn ${s.releasePlay}`} style={ownPlayStyle(newest.color)}>
                 <Icon name="play" size={22} />
               </span>
             </div>

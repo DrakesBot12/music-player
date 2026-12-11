@@ -4,30 +4,159 @@
   --font-condensed: "Oswald";
   --font-kr: "Noto Sans KR";
   --font-sc: "Noto Sans SC";
-  --bg: #0b0b0d;
-  --bg-1: #121215;
-  --bg-2: #18181c;
-  --bg-3: #222227;
-  --bg-4: #2c2c32;
+  /* Палитра бренда — из логотипа: почти чёрная основа с холодным оттенком, белый текст,
+     розовый акцент. Розовый — редко: выделение, активное, прогресс, «нравится». */
+  --bg: #090a10;
+  --bg-1: #10111a;
+  --bg-2: #151620;
+  --bg-3: #20212d;
+  --bg-4: #2a2b38;
   --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.14);
-  --text: #f3f3f5;
-  --text-2: #a3a3ad;
-  --text-3: #6d6d78;
-  /* Акцент — холодный синий, противоположный жёлтому ЯМ */
-  --accent: #4d7cff;
-  --accent-hover: #6a92ff;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(77, 124, 255, 0.16);
+  --text: #f5f5f8;
+  --text-2: #9293a3;
+  --text-3: #74758a;
+  --accent: #f02acb;
+  --accent-hover: #f55bd7;
+  /* на розовом — тёмный текст: белый даёт контраст 3,5 : 1, мелкие подписи не читаются */
+  --accent-ink: #16040f;
+  --accent-soft: rgba(240, 42, 203, 0.16);
+  --brand-purple: #8b35d6;
+  --brand-lavender: #e9b5ff;
+  /* главная кнопка — белая: читается на любом фоне из обложки и не спорит с её цветом */
+  --primary: #f5f5f8;
+  --primary-hover: #ffffff;
+  --primary-ink: #090a10;
   --danger: #ff5a5f;
   --radius: 12px;
   --radius-lg: 18px;
   --sidebar: 248px;
+  --sidebar-mini: 76px;
+  /* слои: отступ главной области от краёв окна и скругление её углов */
+  --layer-gap: 8px;
+  --layer-r: 22px;
+  --dock-gap: 12px;
   --player-h: 80px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* мягкая пружина почти без отскока (затухание 0,82) — появление текста, списков, панелей */
+  --spring: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --spring-ms: 620ms;
+  /* нижний слой под боковой панелью и ступени логотипа — перекрашиваются вместе с темой */
+  --app-bg: #050509;
+  --logo-1: #fff6fd;
+  --logo-2: #f8d2f3;
+  --logo-3: #ee70e1;
+  --logo-4: #d23ac6;
+  --logo-5: #4c1048;
+  --logo-6: #140c19;
+  --logo-7: #0c0b12;
   --cjk: var(--font-kr), var(--font-sc);
   color-scheme: dark;
+
+  /* стекло плавающих частей (плеер, меню, панели, окна) — по умолчанию матовое */
+  --glass-bg: color-mix(in srgb, var(--bg-2) 66%, transparent);
+  --glass-strong: color-mix(in srgb, var(--bg-2) 88%, transparent);
+  --glass-filter: blur(28px) saturate(1.5);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* «жидкое стекло» — линза со скруглённой кромкой. Три вида: матовое (по умолчанию), прозрачное и тёмное.
+   --glass-pre — размытие, --glass-post — цвет. В Chrome и Edge каждой плашке ставится свой SVG-фильтр:
+   url(#…) var(--glass-post) — размытие (--lg-blur, px) внутри него: кромка преломляет чёткий фон,
+   матовая только середина. В других браузерах — просто var(--glass-pre) var(--glass-post). */
+:root[data-glass="liquid"] {
+  --glass-pre: blur(14px);
+  --lg-blur: 14;
+  --glass-post: saturate(1.7) brightness(1.05);
+  --glass-bg: color-mix(in srgb, var(--bg-1) 42%, transparent);
+  --glass-strong: color-mix(in srgb, var(--bg-1) 78%, transparent);
+  --glass-filter: var(--glass-pre) var(--glass-post);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+:root[data-glass="liquid"][data-liquid="clear"] {
+  --glass-pre: blur(3px);
+  --lg-blur: 3;
+  --glass-post: saturate(1.5) brightness(1.04);
+  --glass-bg: color-mix(in srgb, var(--bg-1) 56%, transparent);
+  --glass-strong: color-mix(in srgb, var(--bg-1) 74%, transparent);
+}
+:root[data-glass="liquid"][data-liquid="dark"] {
+  --glass-pre: blur(12px);
+  --lg-blur: 12;
+  --glass-post: saturate(1.4) brightness(0.85);
+  --glass-bg: color-mix(in srgb, #000 55%, transparent);
+  --glass-strong: color-mix(in srgb, #000 78%, transparent);
+}
+/* в Chrome объём даёт само преломление — без бликов, только тонкая кромка */
+:root[data-glass="liquid"][data-refract] {
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+/* без стекла — плотные поверхности: быстрее на слабых устройствах */
+:root[data-glass="off"] {
+  --glass-bg: var(--bg-2);
+  --glass-strong: var(--bg-2);
+  --glass-filter: none;
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Цвета темы — «настоящие» цвета (не текст), поэтому при смене обложки или настройки
+   весь сайт перетекает в новый цвет за секунду, а не перескакивает. */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #f02acb; }
+@property --accent-hover { syntax: "<color>"; inherits: true; initial-value: #f55bd7; }
+@property --accent-ink { syntax: "<color>"; inherits: true; initial-value: #16040f; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: rgba(240, 42, 203, 0.16); }
+@property --brand-purple { syntax: "<color>"; inherits: true; initial-value: #8b35d6; }
+@property --brand-lavender { syntax: "<color>"; inherits: true; initial-value: #e9b5ff; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #090a10; }
+@property --bg-1 { syntax: "<color>"; inherits: true; initial-value: #10111a; }
+@property --bg-2 { syntax: "<color>"; inherits: true; initial-value: #151620; }
+@property --bg-3 { syntax: "<color>"; inherits: true; initial-value: #20212d; }
+@property --bg-4 { syntax: "<color>"; inherits: true; initial-value: #2a2b38; }
+@property --app-bg { syntax: "<color>"; inherits: true; initial-value: #050509; }
+@property --logo-1 { syntax: "<color>"; inherits: true; initial-value: #fff6fd; }
+@property --logo-2 { syntax: "<color>"; inherits: true; initial-value: #f8d2f3; }
+@property --logo-3 { syntax: "<color>"; inherits: true; initial-value: #ee70e1; }
+@property --logo-4 { syntax: "<color>"; inherits: true; initial-value: #d23ac6; }
+@property --logo-5 { syntax: "<color>"; inherits: true; initial-value: #4c1048; }
+@property --logo-6 { syntax: "<color>"; inherits: true; initial-value: #140c19; }
+@property --logo-7 { syntax: "<color>"; inherits: true; initial-value: #0c0b12; }
+:root {
+  transition-property: --accent, --accent-hover, --accent-ink, --accent-soft, --brand-purple, --brand-lavender, --bg, --bg-1, --bg-2, --bg-3, --bg-4,
+    --app-bg, --logo-1, --logo-2, --logo-3, --logo-4, --logo-5, --logo-6, --logo-7;
+  transition-duration: 1s;
+  transition-timing-function: ease;
+}
+/* пружина точнее, где браузер умеет linear(): мягкий доезд с отскоком на 1 % */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.0312, 0.1077, 0.2088, 0.3198, 0.4308, 0.5354, 0.6296, 0.7118, 0.7814, 0.8389, 0.8853, 0.9218, 0.9498, 0.9708, 0.9859, 0.9965, 1.0035, 1.0078, 1.0101, 1.011, 1.011, 1.0103, 1.0093, 1.008, 1.0068, 1.0056, 1.0045, 1.0035, 1.0027, 1.002, 1.0015, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition-duration: 0s;
+  }
+}
+
+/* Жидкое стекло, нарисованное шейдером (общий холст у [data-lg], плашки — [data-lg-glass]):
+   своя подложка, размытие и рамка не нужны; наведение затемняет само стекло, без увеличения
+   и сжатия — иначе стекло и кнопка разъедутся. */
+[data-lg] [data-lg-glass] {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+[data-lg] [data-lg-glass]:hover,
+[data-lg] [data-lg-glass]:active {
+  transform: none !important;
+}
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
 }
 
 * {
@@ -93,7 +222,7 @@ a {
   padding: 0 18px;
   border-radius: 999px;
   background: var(--bg-3);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   transition: background 0.15s, transform 0.15s, opacity 0.15s;
 }
@@ -108,11 +237,11 @@ a {
   pointer-events: none;
 }
 .btn.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 .btn.primary:hover {
-  background: var(--accent-hover);
+  background: var(--primary-hover);
 }
 .btn.ghost {
   background: transparent;
@@ -160,13 +289,20 @@ a {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  transition: transform 0.15s var(--ease-spring), background 0.15s;
+  /* у играющего трека — белая, значок цвета обложки; без трека — цвет темы.
+     Свои кнопки альбома или исполнителя задают --play-bg/--play-ink у себя */
+  background: var(--play-bg, var(--accent));
+  color: var(--play-ink, var(--accent-ink));
+  transition: transform 0.15s var(--ease-spring), background-color 0.4s, color 0.4s, filter 0.15s;
   flex: none;
 }
+/* на светлом фоне — чёрная подложка, значок светлого оттенка обложки */
+.play-btn.on-light {
+  background: #0b0b0f;
+  color: var(--play-ink-light, var(--accent));
+}
 .play-btn:hover {
-  background: var(--accent-hover);
+  filter: brightness(1.06);
   transform: scale(1.06);
 }
 .play-btn:active {
@@ -177,7 +313,7 @@ a {
   height: 40px;
   padding: 0 14px;
   border-radius: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-2);
   background: var(--bg-2);
   outline: none;
   width: 100%;
@@ -198,12 +334,10 @@ select.input {
 
 .label {
   display: block;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text-2);
   margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .muted {
@@ -217,6 +351,7 @@ select.input {
   padding: 3px;
   border-radius: 10px;
   background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
   gap: 2px;
 }
 .seg button {
@@ -230,6 +365,7 @@ select.input {
 .seg button.on {
   background: var(--bg-4);
   color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
 
 /* Ползунок */
@@ -301,8 +437,10 @@ input[type="color"]::-webkit-color-swatch {
   width: 40px;
   height: 24px;
   border-radius: 12px;
-  background: var(--bg-4);
-  transition: background 0.2s;
+  /* выключенный — серая дорожка с заметной обводкой: виден на любом фоне */
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3);
+  transition: background 0.2s, box-shadow 0.2s;
   flex: none;
 }
 .switch::after {
@@ -313,11 +451,20 @@ input[type="color"]::-webkit-color-swatch {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
-  transition: transform 0.25s var(--ease-spring);
+  background: #c9cad3;
+  transition: transform 0.25s var(--ease-spring), background 0.2s;
+}
+.switch:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45);
 }
 .switch.on {
   background: var(--accent);
+  box-shadow: none;
+}
+.switch.on::after {
+  background: #fff;
+  /* на светлом акценте (серо-белая тема) кругляш не теряется */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .switch.on::after {
   transform: translateX(16px);
@@ -335,13 +482,13 @@ input[type="color"]::-webkit-color-swatch {
 }
 .page h1 {
   font-size: 34px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0 0 24px;
   letter-spacing: -0.02em;
 }
 .page h2 {
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 32px 0 14px;
 }
 

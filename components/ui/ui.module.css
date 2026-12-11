@@ -4,10 +4,11 @@
   min-width: 230px;
   max-width: 320px;
   padding: 6px;
-  border-radius: 14px;
-  background: rgba(38, 38, 43, 0.96);
-  backdrop-filter: blur(20px);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 18px 50px rgba(0, 0, 0, 0.5);
   animation: menuIn 0.16s var(--ease-out);
   transform-origin: top left;
 }
@@ -26,7 +27,7 @@
   gap: 12px;
   width: 100%;
   padding: 9px 10px;
-  border-radius: 9px;
+  border-radius: 10px;
   text-align: left;
   font-size: 13px;
   font-weight: 600;
@@ -90,18 +91,20 @@
   backdrop-filter: blur(6px);
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: var(--layer-gap);
   animation: fadeIn 0.2s;
 }
 .modal {
   width: min(560px, 100%);
-  max-height: min(86dvh, 900px);
+  max-height: min(calc(100dvh - var(--layer-gap) * 2), 900px);
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
-  background: var(--bg-1);
-  border: 1px solid var(--line);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  border-radius: var(--layer-r);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), 0 30px 80px rgba(0, 0, 0, 0.6);
   animation: modalIn 0.28s var(--ease-spring);
 }
 .modal.wide {
@@ -122,7 +125,7 @@
 .modalHead h3 {
   margin: 0;
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 700;
   flex: 1;
 }
 .modalBody {
@@ -234,4 +237,40 @@
   .menu .submenu:not(.submenuInline) {
     max-height: 220px;
   }
+}
+
+/* ── пустое место ── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 32px 0;
+  max-width: 460px;
+}
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 14px;
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+}
+.emptyTitle {
+  font-size: 16px;
+  font-weight: 600;
+}
+.emptyText {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }

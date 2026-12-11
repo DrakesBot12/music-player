@@ -3,6 +3,25 @@ import { useEffect, useRef, useState } from "react";
 import { engine } from "@/lib/audio/engine";
 
 type Lab = [number, number, number];
+
+/** Кадры меша для стекла поверх него: после каждого кадра холст меша отдаётся подписчикам
+ *  (его можно скопировать только сразу после отрисовки, пока браузер не вывел кадр). */
+type MeshTap = (canvas: HTMLCanvasElement) => void;
+const taps = new Map<string, Set<MeshTap>>();
+const wantFrame = new Set<string>();
+export function onMeshFrame(id: string, fn: MeshTap): () => void {
+  let set = taps.get(id);
+  if (!set) taps.set(id, (set = new Set()));
+  set.add(fn);
+  wantFrame.add(id);
+  return () => {
+    set!.delete(fn);
+  };
+}
+/** Попросить меш отрисовать кадр, даже если он на паузе (стеклу нужен свежий фон). */
+export function requestMeshFrame(id: string) {
+  wantFrame.add(id);
+}
 type Tone = "dark" | "bright";
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -76,9 +95,14 @@ interface MeshNode {
 function buildMesh(colors: string[], tone: Tone): MeshNode[] {
   const seed = seedOf(colors.join(","));
   const labs = (colors.length ? colors : ["#4d7cff"]).map(hexToLab);
-  // серые цвета обложки дают грязные пятна — берём только цветные, если они есть
+  // совсем серые цвета обложки дают грязные пятна — берём цветные, если они есть;
+  // если цветной всего один, добавляем следующий по насыщенности, чтобы фон не был одноцветным
   const chroma = (c: Lab) => Math.hypot(c[1], c[2]);
-  const colorful = labs.filter((c) => chroma(c) >= 0.05);
+  const colorful = labs.filter((c) => chroma(c) >= 0.03);
+  if (colorful.length === 1) {
+    const next = labs.filter((c) => !colorful.includes(c)).sort((x, y) => chroma(y) - chroma(x))[0];
+    if (next) colorful.push(next);
+  }
   const pal = (colorful.length ? colorful : labs).map(([L, a, b]): Lab =>
     tone === "dark" ? [Math.min(0.5, Math.max(0.18, 0.16 + L * 0.38)), a * 1.1, b * 1.1] : [Math.min(0.62, Math.max(0.26, 0.22 + L * 0.45)), a * 1.1, b * 1.1],
   );
@@ -165,8 +189,12 @@ const G = 40;
  * Узлы медленно плывут (быстрее на громких местах), при смене трека сетка перетекает в новую.
  * Сетку считаем на процессоре (1,7 тыс. вершин), видеокарта только закрашивает треугольники.
  */
-function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: string[]; intensity: number; tone: Tone; paused: boolean; onFail: () => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors: string[]; intensity: number; tone: Tone; paused: boolean; onFail: (lost?: boolean) => void; tapId?: string }) {
+  const tapRef = useRef(tapId);
+  useEffect(() => {
+    tapRef.current = tapId;
+  }, [tapId]);
+  const ref = useRef<HTMLDivElement>(null);
   const key = colors.join(",");
   const target = useRef<{ key: string; tone: Tone }>({ key, tone });
   useEffect(() => {
@@ -182,10 +210,16 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
   }, [onFail]);
 
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
+    const host = ref.current;
+    if (!host) return;
+    // Холст — свой на каждый запуск: после очистки его контекст отключён, и тот же холст
+    // вернул бы мёртвый контекст (в режиме разработки React монтирует эффекты дважды).
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "width:100%;height:100%;display:block";
+    host.appendChild(canvas);
     const gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
     if (!gl) {
+      canvas.remove();
       failRef.current();
       return;
     }
@@ -200,7 +234,11 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
     gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      failRef.current();
+      // контекст потерян прямо сейчас — это сбой, а не «WebGL нет»: пусть попробует ещё раз
+      const lost = gl.isContextLost();
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
+      failRef.current(lost);
       return;
     }
     gl.useProgram(prog);
@@ -242,7 +280,12 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       axis.push({ base, wp, wc: wp.map((w, n) => w + (wb[n] - w) * 0.5) });
     }
 
-    const resize = () => {
+    // Новый размер холста применяем в начале кадра, прямо перед отрисовкой: смена размера стирает
+    // холст, и если сделать её после кадра (ResizeObserver срабатывает уже после него), браузер
+    // покажет пустой холст — меш мигает, пока, например, сворачивается боковая панель.
+    let sizeDirty = true;
+    const applySize = () => {
+      sizeDirty = false;
       const r = canvas.getBoundingClientRect();
       // фон гладкий — хватает половины разрешения экрана
       const scale = Math.min(1, window.devicePixelRatio || 1) * 0.5;
@@ -254,9 +297,11 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
-    const ro = new ResizeObserver(resize);
+    const ro = new ResizeObserver(() => {
+      sizeDirty = true;
+    });
     ro.observe(canvas);
-    resize();
+    applySize();
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let cur = { key: target.current.key, tone: target.current.tone };
@@ -292,7 +337,7 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       e.preventDefault();
       lost = true;
       cancelAnimationFrame(raf);
-      failRef.current();
+      failRef.current(true);
     };
     canvas.addEventListener("webglcontextlost", onLost);
 
@@ -302,7 +347,13 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       const dt = Math.min(100, now - last);
       last = now;
       // на паузе (фон закрыт другим экраном) не считаем: на холсте остаётся последний кадр
-      if (pausedRef.current && drawn) {
+      const tid = tapRef.current;
+      // размер поменялся — перерисовать кадр нужно и на паузе (иначе останется пустой холст)
+      if (sizeDirty) {
+        applySize();
+        drawn = false;
+      }
+      if (pausedRef.current && drawn && !(tid && wantFrame.has(tid))) {
         raf = requestAnimationFrame(frame);
         return;
       }
@@ -388,6 +439,10 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
       gl.uniform1f(uGrain, 0.007);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+      if (tid) {
+        wantFrame.delete(tid);
+        taps.get(tid)?.forEach((f) => f(canvas));
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -396,10 +451,11 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail }: { colors: strin
       ro.disconnect();
       canvas.removeEventListener("webglcontextlost", onLost);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
     };
   }, [intensity]);
 
-  return <canvas ref={ref} style={{ width: "100%", height: "100%", display: "block" }} aria-hidden />;
+  return <div ref={ref} style={{ width: "100%", height: "100%" }} aria-hidden />;
 }
 
 /**
@@ -456,7 +512,8 @@ function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number
         const y = H * (0.5 + Math.sin(bl.phase * (1.3 - i * 0.07)) * 0.22);
         const rad = Math.min(W, H) * bl.r * (1 + level * 0.9 * intensity + (i === 0 ? bass * 0.6 * intensity : 0));
         const hue = (h + bl.hueShift + 360) % 360;
-        const sat = Math.max(28, Math.min(90, s * 100 + 10));
+        // серый цвет обложки остаётся серым (ч/б обложка — ч/б фон), цветной — чуть насыщеннее
+        const sat = s < 0.12 ? s * 100 : Math.max(28, Math.min(90, s * 100 + 10));
         const lig = Math.max(28, Math.min(62, l * 100 + bl.lightShift * 100));
         const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
         g.addColorStop(0, `hsla(${hue}, ${sat}%, ${lig}%, 0.85)`);
@@ -494,6 +551,7 @@ export function Visualizer({
   paused = false,
   className,
   style,
+  id,
 }: {
   colors: string[];
   intensity?: number;
@@ -502,11 +560,38 @@ export function Visualizer({
   paused?: boolean;
   className?: string;
   style?: React.CSSProperties;
+  /** Имя для стекла поверх: onMeshFrame(id) получает каждый кадр */
+  id?: string;
 }) {
-  const [webgl, setWebgl] = useState(true);
+  const [mode, setMode] = useState<"mesh" | "wait" | "blobs">("mesh");
+  // Потерю контекста (сброс видеодрайвера, сон, много вкладок с WebGL) переживаем:
+  // через секунду пересоздаём холст. Пятна — только если WebGL нет совсем или он теряется раз за разом.
+  const [gen, setGen] = useState(0);
+  const losses = useRef<number[]>([]);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (retry.current) clearTimeout(retry.current);
+  }, []);
+  const onFail = (lost?: boolean) => {
+    const now = Date.now();
+    losses.current = losses.current.filter((t) => now - t < 60_000);
+    if (!lost || losses.current.length >= 3) return setMode("blobs");
+    losses.current.push(now);
+    // пока ждём — пустой фон под ним, без вспышки пятен
+    setMode("wait");
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = setTimeout(() => {
+      setGen((g) => g + 1);
+      setMode("mesh");
+    }, 1000);
+  };
   return (
     <div className={className} style={{ width: "100%", height: "100%", ...style }} aria-hidden>
-      {webgl ? <MeshCanvas colors={colors} intensity={intensity} tone={tone} paused={paused} onFail={() => setWebgl(false)} /> : <BlobCanvas colors={colors} intensity={intensity} />}
+      {mode === "mesh" ? (
+        <MeshCanvas key={gen} colors={colors} intensity={intensity} tone={tone} paused={paused} onFail={onFail} tapId={id} />
+      ) : mode === "blobs" ? (
+        <BlobCanvas colors={colors} intensity={intensity} />
+      ) : null}
     </div>
   );
 }

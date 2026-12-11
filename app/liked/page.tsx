@@ -3,6 +3,8 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { TrackList } from "@/components/track/TrackList";
 import { Icon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
+import Link from "next/link";
 import { nTracks } from "@/lib/plural";
 
 export default function LikedPage() {
@@ -28,7 +30,13 @@ export default function LikedPage() {
             d.liked = list;
           })
         }
-        empty="Нажмите ♥ у трека — он появится здесь."
+        empty={
+          <EmptyState icon="heart" title="Пока ничего не отмечено" text="Нажмите сердечко у трека — он появится здесь.">
+            <Link className="btn primary" href="/library/">
+            <Icon name="music" size={16} /> Открыть треки
+          </Link>
+          </EmptyState>
+        }
       />
     </div>
   );

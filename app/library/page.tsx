@@ -5,6 +5,7 @@ import { usePlayer } from "@/store/player";
 import { TrackList } from "@/components/track/TrackList";
 import { ImportButtons } from "@/components/track/ImportButtons";
 import { Icon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
 
 type Sort = "added" | "title" | "artist";
@@ -47,7 +48,22 @@ export default function LibraryPage() {
           <Icon name="undo" size={18} />
         </button>
       </div>
-      <TrackList ids={ids} empty="Перетащите сюда аудиофайлы или папки треков." />
+      <TrackList
+        ids={ids}
+        empty={
+          q.trim() ? (
+            <EmptyState icon="search" title="Ничего не нашлось" text={`Ни в названиях, ни в исполнителях нет «${q.trim()}».`}>
+              <button className="btn" onClick={() => setQ("")}>
+                <Icon name="close" size={16} /> Сбросить фильтр
+              </button>
+            </EmptyState>
+          ) : (
+            <EmptyState icon="folder" title="Библиотека пуста" text="Перетащите сюда аудиофайлы или папки треков — или выберите их кнопкой.">
+              <ImportButtons />
+            </EmptyState>
+          )
+        }
+      />
     </div>
   );
 }

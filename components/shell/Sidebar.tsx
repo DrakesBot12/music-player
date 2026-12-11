@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
 import { Cover } from "../ui/Cover";
-import { LyreMark } from "../ui/LyreMark";
+import { LiraLogo } from "../ui/LiraLogo";
+import { usePrefs } from "@/store/prefs";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
@@ -38,31 +39,54 @@ function SidebarInner() {
   const importing = useLibrary((st) => st.importing);
   const createPlaylist = useLibrary((st) => st.createPlaylist);
   const norm = (p: string) => (p.endsWith("/") ? p : p + "/");
+  const collapsed = usePrefs((p) => p.sidebarCollapsed);
+  const toggle = () => usePrefs.getState().setSidebarCollapsed(!collapsed);
 
   return (
     <nav className={s.side}>
       <div className={s.logoRow}>
-        <Link href="/" className={s.logo}>
-          <span className={s.logoMark}>
-            <LyreMark size={19} />
-          </span>
-          Лира
+        <Link href="/" className={s.logo} title="Лира">
+          <LiraLogo size={30} className={s.logoTile} />
+          <span className={s.collapsible}>Лира</span>
         </Link>
-        <VersionBadge />
+        <span className={s.collapsible}>
+          <VersionBadge />
+        </span>
+        <button
+          className={`icon-btn ${s.collapseBtn}`}
+          onClick={toggle}
+          title={collapsed ? "Развернуть панель" : "Свернуть панель"}
+          aria-label={collapsed ? "Развернуть панель" : "Свернуть панель"}
+        >
+          <Icon name={collapsed ? "right" : "left"} size={18} />
+        </button>
       </div>
       {NAV.map((n) => {
-        const active = n.href === "/" ? path === "/" : norm(path).startsWith(n.href);
+        const active =
+          n.href === "/" ? path === "/" : norm(path).startsWith(n.href);
         return (
-          <Link key={n.href} href={n.href} className={`${s.nav} ${active ? s.active : ""} ${n.href === "/history/" ? s.desktopOnly : ""}`}>
+          <Link
+            key={n.href}
+            href={n.href}
+            className={`${s.nav} ${active ? s.active : ""} ${n.href === "/history/" ? s.desktopOnly : ""}`}
+            title={collapsed ? n.label : undefined}
+          >
             <Icon name={n.icon} size={20} />
-            <span>{n.label}</span>
+            <span className={s.navLabel}>{n.label}</span>
           </Link>
         );
       })}
 
       <div className={s.sideTitle}>
-        Плейлисты
-        <button className="icon-btn" style={{ width: 26, height: 26 }} title="Новый плейлист" onClick={() => createPlaylist(`Плейлист ${playlists.length + 1}`)}>
+        <Link href="/playlists/" className={`${s.collapsible} ${s.sideTitleLink}`}>
+          Плейлисты
+        </Link>
+        <button
+          className="icon-btn"
+          style={{ width: 26, height: 26 }}
+          title="Новый плейлист"
+          onClick={() => createPlaylist(`Плейлист ${playlists.length + 1}`)}
+        >
           <Icon name="plus" size={16} />
         </button>
       </div>
@@ -71,27 +95,43 @@ function SidebarInner() {
           key={p.id}
           href={`/playlist/?id=${p.id}`}
           className={`${s.plist} ${params.get("id") === p.id ? s.active : ""}`}
+          title={collapsed ? p.name : undefined}
         >
           <PlaylistThumb cover={p.cover} trackIds={p.trackIds} />
-          <span className="ellipsis">{p.name}</span>
+          <span className={`ellipsis ${s.collapsible}`}>{p.name}</span>
         </Link>
       ))}
 
       <div className={s.sideFoot}>
-        <Icon name={kind === "disk" ? "folder" : kind === "cloud" ? "music" : "globe"} size={14} />
-        {importing
-          ? `Импорт ${importing.done}/${importing.total}…`
-          : progress && progress.total
-            ? `Сканирую ${progress.done}/${progress.total}…`
-            : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "общая библиотека" : "в браузере"}`}
+        <Icon
+          name={
+            kind === "disk" ? "folder" : kind === "cloud" ? "music" : "globe"
+          }
+          size={14}
+        />
+        <span className={s.collapsible}>
+          {importing
+            ? `Импорт ${importing.done}/${importing.total}…`
+            : progress && progress.total
+              ? `Сканирую ${progress.done}/${progress.total}…`
+              : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "общая библиотека" : "в браузере"}`}
+        </span>
       </div>
     </nav>
   );
 }
 
 /** Обложка плейлиста: своя (из ЯМ), иначе — первого трека, иначе значок. */
-function PlaylistThumb({ cover, trackIds }: { cover?: string; trackIds: string[] }) {
-  const first = useLibrary((l) => trackIds.map((id) => l.byId[id]).find(Boolean));
+function PlaylistThumb({
+  cover,
+  trackIds,
+}: {
+  cover?: string;
+  trackIds: string[];
+}) {
+  const first = useLibrary((l) =>
+    trackIds.map((id) => l.byId[id]).find(Boolean),
+  );
   return (
     <span className={s.plistIcon}>
       {cover ? (

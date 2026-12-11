@@ -100,13 +100,16 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(24, 24, 26, 0.78);
-  backdrop-filter: blur(16px);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
   color: #fff;
-  transition: background 0.15s, transform 0.15s;
+  transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
 }
+/* наведение — то же стекло, только темнее (тень внутрь ложится под значок, цвет не меняется) */
 .roundBtn:hover {
-  background: rgba(44, 44, 48, 0.9);
+  box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.22);
 }
 .roundBtn:active {
   transform: scale(0.94);
@@ -114,9 +117,24 @@
 .on {
   color: var(--accent);
 }
-.heroPlay {
-  width: 64px;
-  height: 64px;
+/* назад / играть / вперёд — тоже стеклянные кнопки */
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.navBtn {
+  width: 46px;
+  height: 46px;
+}
+.playBtn {
+  width: 60px;
+  height: 60px;
+}
+.roundBtn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 .emptyCard {
   padding: 28px;
@@ -133,11 +151,14 @@
   flex: none;
   height: 52px;
   border-radius: 26px;
-  background: rgba(24, 24, 26, 0.78);
-  backdrop-filter: blur(16px);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  transition: box-shadow 0.15s;
 }
 .controls .vol:hover {
-  background: rgba(44, 44, 48, 0.9);
+  box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.22);
 }
 .controls .vol > button {
   width: 52px;
@@ -155,5 +176,9 @@
   .roundBtn {
     width: 46px;
     height: 46px;
+  }
+  .playBtn {
+    width: 56px;
+    height: 56px;
   }
 }
