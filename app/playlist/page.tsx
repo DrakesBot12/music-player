@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
@@ -11,6 +11,10 @@ import Link from "next/link";
 import { nTracks } from "@/lib/plural";
 import { reorderVisible } from "@/lib/mergeShared";
 import { ymUrl } from "@/lib/ym";
+import { saveLinkedCover, setPlaylistCover } from "@/lib/playlistCover";
+import { PlaylistCover } from "@/components/playlist/PlaylistCover";
+import { coverFromFile, patchPlaylist, PlaylistEditor } from "@/components/playlist/PlaylistEditor";
+import s from "@/components/playlist/playlist.module.css";
 
 export default function PlaylistPage() {
   return (
@@ -26,73 +30,97 @@ function PlaylistInner() {
   const p = useLibrary((l) => l.data.playlists.find((x) => x.id === id));
   const byId = useLibrary((l) => l.byId);
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const lib = useLibrary.getState();
+  // импортированные раньше хранят ссылку — сохраняем картинку себе
+  const link = p?.cover?.startsWith("http") ? p.cover : null;
+  useEffect(() => {
+    if (id && link && useLibrary.getState().canEdit()) void saveLinkedCover(link, (fn) => patchPlaylist(id, fn));
+  }, [id, link]);
 
   if (!p) return <div className="page">Плейлист не найден.</div>;
   const ids = p.trackIds.filter((x) => byId[x]);
 
   return (
     <div className="page fade-in">
-      {(p.cover || p.kind) && (
-        <div className="row" style={{ gap: 20, alignItems: "flex-end", marginBottom: 8 }}>
-          {p.cover && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.cover} alt="" width={160} height={160} style={{ borderRadius: 14, objectFit: "cover", boxShadow: "0 12px 40px rgba(0,0,0,.4)" }} />
+      <header className={s.head}>
+        <button className={s.cover} onClick={() => file.current?.click()} aria-label="Изменить обложку">
+          <PlaylistCover playlist={p} size="clamp(160px, 17vw, 220px)" radius={16} full />
+          <span className={s.change}>Изменить обложку</span>
+        </button>
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={async (e) => {
+            const input = e.target;
+            const cover = await coverFromFile(input.files?.[0]);
+            input.value = "";
+            if (cover) patchPlaylist(p.id, (x) => setPlaylistCover(x, cover));
+          }}
+        />
+        <div className={s.info}>
+          <div className={s.kind}>{p.kind === "album" ? "Альбом" : "Плейлист"}</div>
+          {renaming ? (
+            <input
+              className={s.titleInput}
+              autoFocus
+              aria-label="Название"
+              maxLength={200}
+              defaultValue={p.name}
+              onFocus={(e) => e.target.select()}
+              onBlur={(e) => {
+                const name = e.target.value.trim();
+                if (name && name !== p.name) patchPlaylist(p.id, (x) => (x.name = name));
+                setRenaming(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") e.currentTarget.value = p.name;
+                if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+              }}
+            />
+          ) : (
+            <h1 className={s.title} onClick={() => setRenaming(true)} title="Нажмите, чтобы переименовать">
+              {p.name}
+            </h1>
           )}
-          <div className="muted" style={{ fontSize: 13, paddingBottom: 6 }}>
-            <div style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 12 }}>{p.kind === "album" ? "Альбом" : "Плейлист"}</div>
-            {p.owner && <div style={{ marginTop: 4 }}>{p.owner}</div>}
+          <div className={s.meta}>
+            {p.owner && `${p.owner} · `}
+            {nTracks(ids.length)}
             {ymUrl(p.source) && (
-              <a href={ymUrl(p.source)!} target="_blank" rel="noreferrer" style={{ color: "inherit" }}>
-                открыть в Яндекс Музыке
-              </a>
+              <>
+                {" · "}
+                <a href={ymUrl(p.source)!} target="_blank" rel="noreferrer">
+                  Открыть в Яндекс Музыке
+                </a>
+              </>
             )}
           </div>
+          <div className={s.actions}>
+            <button className="btn primary" onClick={() => usePlayer.getState().playList(ids, 0)} disabled={!ids.length}>
+              <Icon name="play" size={16} /> Слушать
+            </button>
+            <button className="btn" onClick={() => setEditing(true)}>
+              <Icon name="edit" size={16} /> Редактировать
+            </button>
+            <button
+              className="btn ghost danger"
+              onClick={() => {
+                if (!confirm(`Удалить плейлист «${p.name}»? Треки останутся в библиотеке.`)) return;
+                lib.updateData((d) => {
+                  d.playlists = d.playlists.filter((x) => x.id !== p.id);
+                });
+                router.push("/playlists/");
+              }}
+            >
+              <Icon name="trash" size={16} /> Удалить
+            </button>
+          </div>
         </div>
-      )}
-      {editing ? (
-        <input
-          className="input"
-          autoFocus
-          defaultValue={p.name}
-          style={{ fontSize: 28, height: 56, fontWeight: 800, marginBottom: 24, maxWidth: 600 }}
-          onBlur={(e) => {
-            const name = e.target.value.trim();
-            if (name)
-              lib.updateData((d) => {
-                const x = d.playlists.find((q) => q.id === p.id);
-                if (x) x.name = name;
-              });
-            setEditing(false);
-          }}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-        />
-      ) : (
-        <h1 onDoubleClick={() => setEditing(true)} title="Двойной клик — переименовать">
-          {p.name}
-        </h1>
-      )}
-      <div className="row" style={{ marginBottom: 20, flexWrap: "wrap" }}>
-        <button className="btn primary" onClick={() => usePlayer.getState().playList(ids, 0)} disabled={!ids.length}>
-          <Icon name="play" size={16} /> Слушать
-        </button>
-        <button className="btn" onClick={() => setEditing(true)}>
-          <Icon name="edit" size={16} /> Переименовать
-        </button>
-        <button
-          className="btn ghost danger"
-          onClick={() => {
-            if (!confirm(`Удалить плейлист «${p.name}»? Треки останутся в библиотеке.`)) return;
-            lib.updateData((d) => {
-              d.playlists = d.playlists.filter((x) => x.id !== p.id);
-            });
-            router.push("/playlists/");
-          }}
-        >
-          <Icon name="trash" size={16} /> Удалить
-        </button>
-        <span className="muted">{nTracks(ids.length)}</span>
-      </div>
+      </header>
+      {editing && <PlaylistEditor playlist={p} onClose={() => setEditing(false)} />}
       <TrackList
         ids={ids}
         playlistId={p.id}

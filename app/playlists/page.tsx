@@ -5,7 +5,9 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";
 import { parseList, matchTrack } from "@/lib/match";
-import { Cover } from "@/components/ui/Cover";
+import { PlaylistCover } from "@/components/playlist/PlaylistCover";
+import { patchPlaylist } from "@/components/playlist/PlaylistEditor";
+import { saveLinkedCover } from "@/lib/playlistCover";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -46,12 +48,7 @@ export default function PlaylistsPage() {
           return (
             <div key={p.id} className={t.card}>
               <div className={t.cardCover}>
-                {p.cover ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.cover} alt="" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 12, display: "block" }} />
-                ) : (
-                  <Cover track={first} size="100%" radius={12} />
-                )}
+                <PlaylistCover playlist={p} size="100%" />
                 <button
                   className={`play-btn ${t.cardPlay}`}
                   style={ownPlayStyle(first?.color)}
@@ -121,6 +118,9 @@ function makePlaylist(
     if (missing.length) x.missing = missing;
     if (extra) Object.assign(x, extra);
   });
+  // обложку из ЯМ сохраняем себе: ссылка без интернета не откроется
+  const link = extra?.cover;
+  if (link) void saveLinkedCover(link, (fn) => patchPlaylist(p.id, fn));
   toast(`«${p.name}»: нашлось ${ids.length}${missing.length ? `, не хватает ${missing.length}` : ""}`);
   return { id: p.id, name: p.name, missing: missing.length };
 }

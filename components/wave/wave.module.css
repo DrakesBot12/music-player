@@ -294,9 +294,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin: 36px 0 14px;
+  margin: 32px 0 14px;
 }
-.findsHead h2 {
+/* .page h2 задаёт свои отступы — без этого кнопка встаёт выше заголовка */
+.finds .findsHead h2 {
   margin: 0 12px 0 0;
 }
 .findsGrid {

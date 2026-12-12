@@ -1,0 +1,157 @@
+/* ── шапка плейлиста ── */
+.head {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  margin-bottom: 28px;
+}
+.cover {
+  position: relative;
+  flex: none;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+.change {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(16, 16, 22, 0.86);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.cover:hover .change,
+.cover:focus-visible .change {
+  opacity: 1;
+}
+.info {
+  flex: 1;
+  min-width: 0;
+}
+.kind,
+.meta {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.meta a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.head .title,
+.titleInput {
+  width: 100%;
+  margin: 2px -10px 6px;
+  padding: 2px 10px 4px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: clamp(30px, 3.6vw, 48px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.head .title {
+  width: fit-content;
+  max-width: 100%;
+  cursor: text;
+}
+.head .title:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.titleInput {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  outline: 2px solid var(--text);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* ── окно «Редактировать» ── */
+.edit {
+  display: flex;
+  gap: 24px;
+}
+.edit > :first-child {
+  flex: none;
+}
+.fields {
+  flex: 1;
+  min-width: 0;
+}
+.fields label span,
+.pickHead {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.fields .input {
+  width: 100%;
+}
+.fields label input {
+  width: 100%;
+}
+.coverBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.pickHead {
+  margin-top: 24px;
+}
+.pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.pick button {
+  border-radius: 10px;
+  transition: opacity 0.15s;
+}
+.pick button:hover {
+  opacity: 0.75;
+}
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* на телефоне наводить нечем — подпись видна всегда */
+@media (hover: none) {
+  .change {
+    opacity: 1;
+  }
+}
+@media (max-width: 700px) {
+  .head,
+  .edit {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .fields,
+  .info {
+    width: 100%;
+  }
+}

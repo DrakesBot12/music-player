@@ -143,8 +143,10 @@ export interface Playlist {
   createdAt: number;
   /** Треки из импортированного списка, которых нет в библиотеке */
   missing?: { title: string; artist: string; duration?: number }[];
-  /** Импорт из ЯМ: обложка (ссылка), чей плейлист/альбом, откуда взят, альбом или плейлист */
+  /** Обложка: своя или из ЯМ (картинка data:, у старых импортов — ссылка); дальше — чей плейлист/альбом, откуда взят, что это */
   cover?: string;
+  /** Какой была обложка в ЯМ — чтобы вернуть её после своей */
+  coverYm?: string;
   owner?: string;
   source?: string;
   kind?: "album" | "playlist";
