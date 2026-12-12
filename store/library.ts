@@ -41,6 +41,7 @@ import {
 } from "@/lib/library";
 import { toast } from "./ui";
 import { dupKey, dupLooseKey } from "@/lib/dupes";
+import { logDataDiff, logTracks, openStats, settleStats } from "@/lib/stats";
 import { mergeShared, same } from "@/lib/mergeShared";
 
 export type LibStatus = "init" | "need-root" | "need-permission" | "loading" | "ready" | "unsupported";
@@ -86,7 +87,8 @@ interface LibState {
   updateTrack(id: string, patch: Partial<TrackMeta>): Promise<void>;
   /** true — трек удалён; false — не получилось, причина уже показана */
   deleteTrack(id: string): Promise<boolean>;
-  updateData(fn: (d: LibraryData) => LibraryData | void): void;
+  /** quiet — не считать это действием пользователя (статистика) */
+  updateData(fn: (d: LibraryData) => LibraryData | void, opts?: { quiet?: boolean }): void;
   toggleLike(id: string): void;
   createPlaylist(name: string, ids?: string[]): Playlist;
   addToPlaylist(pid: string, ids: string[]): void;
@@ -279,6 +281,7 @@ export const useLibrary = create<LibState>((set, get) => {
 
   const openRoot = async (root: FileSystemDirectoryHandle, kind: StorageKind) => {
     set({ root, kind, status: "loading", pendingRoot: null });
+    await openStats(kind, root);
     const cached = await idbGet<Track[]>(indexKey(kind));
     const got = await readJSONChecked<LibraryData>(root, LIBRARY_JSON);
     libFileLocked = false;
@@ -311,6 +314,7 @@ export const useLibrary = create<LibState>((set, get) => {
     }
     await scan(root);
     set({ status: "ready" });
+    void settleStats(get().data.history, get().byId);
   };
 
   /** Перечитать папку. Ошибку (папки нет, доступ отозван) отдаёт тому, кто позвал. */
@@ -421,6 +425,7 @@ export const useLibrary = create<LibState>((set, get) => {
 
   const openCloud = async () => {
     set({ root: null, kind: "cloud", status: "loading", pendingRoot: null, loose: null });
+    void openStats("cloud", null);
     wireAuth();
     const [cached, local, ov] = await Promise.all([
       idbGet<Track[]>(indexKey("cloud")),
@@ -445,6 +450,7 @@ export const useLibrary = create<LibState>((set, get) => {
     }
     await get().rescan();
     set({ status: "ready" });
+    void settleStats(get().data.history, get().byId);
     void settleGuestEdits();
   };
 
@@ -583,6 +589,7 @@ export const useLibrary = create<LibState>((set, get) => {
       // «Выбор библиотеки» — не облако по умолчанию, а экран выбора
       await idbSet("msc:root-kind", "none");
       set({ status: "need-root", root: null, kind: null, tracks: [], byId: {}, data: emptyLibraryData() });
+      void openStats(null, null);
     },
 
     async rescan() {
@@ -675,6 +682,7 @@ export const useLibrary = create<LibState>((set, get) => {
 
       if (ctrl.signal.aborted && guest()) {
         // Гость удалять не может — уже загруженное остаётся.
+        logTracks("add", added.map((id) => get().byId[id]));
         importAbort = null;
         set({ importing: null });
         toast(`Загрузка остановлена, добавлено треков: ${added.length}`);
@@ -695,6 +703,7 @@ export const useLibrary = create<LibState>((set, get) => {
         toast(added.length ? `Импорт остановлен, удалено треков: ${added.length}` : "Импорт остановлен");
         return;
       }
+      logTracks("add", added.map((id) => get().byId[id]));
       // Раскладка папки: оригиналы убираем только теперь, когда все копии записаны.
       if (opts?.sources && root) {
         const dirs = new Set<FileSystemDirectoryHandle>();
@@ -801,15 +810,16 @@ export const useLibrary = create<LibState>((set, get) => {
       } else if (!root) return false;
       else await removeEntry(root, id, true);
       revokeTrackUrls(id);
+      logTracks("delete", [get().byId[id]]);
       setTracks(get().tracks.filter((t) => t.id !== id));
       get().updateData((d) => {
         d.liked = d.liked.filter((x) => x !== id);
         d.playlists = d.playlists.map((p) => ({ ...p, trackIds: p.trackIds.filter((x) => x !== id) }));
-      });
+      }, { quiet: true });
       return true;
     },
 
-    updateData(fn) {
+    updateData(fn, opts) {
       const prev = get().data;
       const copy: LibraryData = structuredClone(prev);
       const res = fn(copy) ?? copy;
@@ -830,6 +840,7 @@ export const useLibrary = create<LibState>((set, get) => {
         }
       }
       set({ data: res });
+      if (!opts?.quiet) logDataDiff(prev, res, get().byId);
       try {
         channel?.postMessage({ tag: libTag(), data: res, guest: [guestShared, guestBase] });
       } catch {}

@@ -12,6 +12,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-12",
+    changes: [
+      "Лира начала считать, что и сколько вы слушаете. В декабре 2027 покажет красивые итоги года.",
+    ],
+  },
+  {
     version: "2.0.2",
     date: "2026-12-12",
     changes: [

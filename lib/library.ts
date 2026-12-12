@@ -1,6 +1,7 @@
 // Сканирование и импорт библиотеки «папка = трек».
 import type { BackgroundSpec, Track, TrackMeta } from "./types";
 import { META_TEXT_MAX, sanitizeMeta } from "./meta";
+import { STATS_DIR } from "./stats";
 import {
   AUDIO_EXT,
   IMAGE_EXT,
@@ -18,7 +19,7 @@ import {
 export const TRACK_JSON = "track.json";
 export const LIBRARY_JSON = "library.json";
 export const FONTS_DIR = "fonts";
-const SKIP_DIRS = new Set([FONTS_DIR, ".trash"]);
+const SKIP_DIRS = new Set([FONTS_DIR, STATS_DIR, ".trash"]);
 
 interface FolderFiles {
   audio?: string;

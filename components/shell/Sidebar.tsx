@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
 import { Cover } from "../ui/Cover";
@@ -11,6 +11,8 @@ import { useUI } from "@/store/ui";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
+import { statsHere } from "@/lib/stats";
+import { yearOnShow } from "@/lib/year";
 
 const NAV = [
   { href: "/", icon: "home", label: "Поток" },
@@ -43,6 +45,9 @@ function SidebarInner() {
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
   // под полноэкранным плеером панель недоступна и с клавиатуры
   const covered = useUI((u) => u.fullscreen);
+  // «Итоги» — только в конце года и только на компьютере (там, где их считали)
+  const [year] = useState(() => (statsHere() ? yearOnShow() : null));
+  const nav = year ? [...NAV.slice(0, -1), { href: "/year/", icon: "sparkle", label: `Итоги ${year}` }, NAV[NAV.length - 1]] : NAV;
   const toggle = () => usePrefs.getState().setSidebarCollapsed(!collapsed);
 
   return (
@@ -64,14 +69,14 @@ function SidebarInner() {
           <Icon name={collapsed ? "right" : "left"} size={18} />
         </button>
       </div>
-      {NAV.map((n) => {
+      {nav.map((n) => {
         const active =
           n.href === "/" ? path === "/" : norm(path).startsWith(n.href);
         return (
           <Link
             key={n.href}
             href={n.href}
-            className={`${s.nav} ${active ? s.active : ""} ${n.href === "/history/" ? s.desktopOnly : ""}`}
+            className={`${s.nav} ${active ? s.active : ""} ${n.href === "/history/" || n.href === "/year/" ? s.desktopOnly : ""}`}
             title={collapsed ? n.label : undefined}
           >
             <Icon name={n.icon} size={20} />

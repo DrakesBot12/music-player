@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Track } from "@/lib/types";
 import { findDuplicateGroups } from "@/lib/dupes";
+import { remapStats } from "@/lib/stats";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";
@@ -55,7 +56,8 @@ function DuplicatesModal({ groups, onClose }: { groups: Track[][]; onClose: () =
       d.liked = uniq(d.liked.map(swap));
       d.playlists = d.playlists.map((p) => ({ ...p, trackIds: uniq(p.trackIds.map(swap)) }));
       d.history = d.history.map((h) => ({ ...h, id: swap(h.id) }));
-    });
+    }, { quiet: true });
+    await remapStats(to);
     // очередь плеера — тоже (текущий трек не трогаем, чтобы не оборвать музыку)
     const P = usePlayer.getState();
     const cur = P.queue[P.index];

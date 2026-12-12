@@ -14,6 +14,7 @@ import { DuplicatesButton } from "@/components/track/DuplicatesButton";
 import { VersionLine } from "@/components/shell/WhatsNew";
 import s from "./settings.module.css";
 import { nTracks } from "@/lib/plural";
+import { StatsSection } from "@/components/year/StatsSection";
 
 export default function SettingsPage() {
   const st = useLibrary((l) => l.data.settings);
@@ -289,6 +290,8 @@ export default function SettingsPage() {
         Чтобы перенести музыку на телефон: скачайте zip здесь, откройте приложение на телефоне и перетащите/выберите этот zip в «Треки → Добавить
         треки».
       </p>
+
+      <StatsSection />
 
       <Section>Авторасшифровка</Section>
       <Field label="Адрес помощника">

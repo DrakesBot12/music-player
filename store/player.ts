@@ -4,6 +4,7 @@ import { engine } from "@/lib/audio/engine";
 import { getAudioUrl, getCoverUrl, useLibrary } from "./library";
 import { toast } from "./ui";
 import { resolveStyle } from "@/lib/defaults";
+import { type PlayHow, playEnded, playLogged, playStarted, playTick } from "@/lib/stats";
 
 export type Repeat = "off" | "all" | "one";
 
@@ -156,8 +157,15 @@ function sameContext(ids: string[], base: string[]): boolean {
   return a.size === new Set(b).size && b.every((x) => a.has(x));
 }
 
+/** Для статистики: как запустили следующий трек и с какой страницы пошла очередь */
+let startedHow: PlayHow = "pick";
+let startedFrom: string | undefined;
+
 /** Трек сменился (обычной загрузкой или кроссфейдом): уходящий — во временную историю. */
-function trackChanged(id: string): PlayerState["played"] {
+function trackChanged(id: string, startAt = 0): PlayerState["played"] {
+  const t = useLibrary.getState().byId[id];
+  if (t) playStarted(t, startedHow, startAt, startedFrom);
+  startedHow = "pick";
   const prev = loadedId;
   const was = freshContext ? [] : usePlayer.getState().played;
   const played = !freshContext && prev && prev !== id ? [...was, { id: prev, at: Date.now() }].slice(-100) : was;
@@ -198,7 +206,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       set({ buffering: false });
       return syncStatus();
     }
-    set({ index: at, time: startAt, duration: t.duration ?? 0, gapUntil: 0, played: trackChanged(id) });
+    set({ index: at, time: startAt, duration: t.duration ?? 0, gapUntil: 0, played: trackChanged(id, startAt) });
     engine.load(url, startAt);
     syncStatus();
     // Экран блокировки и заголовок вкладки — сразу, не дожидаясь звука (в облаке он может идти долго).
@@ -249,6 +257,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const { unshuffled, queue: was } = get();
       if (!sameContext(ids, unshuffled ?? was)) freshContext = true;
       contextIds = ids;
+      startedHow = "pick";
+      startedFrom = location.pathname + location.search;
       let queue = ids;
       let index = start;
       if (get().shuffle) {
@@ -334,6 +344,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!n) return;
       // Новый круг: пока файл ищется, текущим остаётся тот же трек, только на новом месте.
       if (n.queue !== s.queue) set({ queue: n.queue, index: n.queue.indexOf(s.queue[s.index]) });
+      startedHow = auto ? "auto" : "next";
       return loadIndex(n.index);
     },
 
@@ -342,6 +353,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     async prev() {
+      startedHow = "prev";
       // уже едем к другому треку — следующее нажатие ещё на один назад
       if (targetIndex != null && targetIndex > 0) return loadIndex(targetIndex - 1);
       const { index, queue, repeat, shuffle } = get();
@@ -486,6 +498,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       resumeAt = 0;
       sessionKind = null;
       engine.stop();
+      playEnded("stop");
+      startedFrom = undefined;
       set({ queue: [], index: -1, unshuffled: null, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
       if ("mediaSession" in navigator) {
         navigator.mediaSession.metadata = null;
@@ -525,6 +539,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const dur = byId[cur].duration ?? 0;
       const at = Math.max(0, saved.time || 0);
       resumeAt = dur && at > dur - 3 ? 0 : at;
+      startedHow = "resume";
       await loadIndex(index, false, resumeAt, false);
     },
   };
@@ -620,6 +635,8 @@ export function wirePlayer() {
   });
   engine.on("blocked", () => toast("Браузер не дал включить звук сам — нажмите «Играть»", "play"));
   engine.on("ended", () => {
+    playTick(engine.currentTime, false, engine.playbackRate, engine.duration);
+    playEnded("done");
     const gap = useLibrary.getState().data.settings.gapSeconds;
     if (P.getState().repeat === "one" || gap <= 0) {
       P.getState().next(true);
@@ -653,6 +670,13 @@ export function wirePlayer() {
       slowWarned = false;
     }
     const t = engine.currentTime;
+    // Доиграл и пошёл снова (повтор одного) — это новое прослушивание.
+    const cur = s.queue[s.index];
+    if (engine.sounding && !playLogged() && cur === loadedId) {
+      const tr = useLibrary.getState().byId[cur];
+      if (tr) playStarted(tr, "repeat", t < 2 ? 0 : t, startedFrom);
+    }
+    playTick(t, engine.sounding, engine.playbackRate, engine.duration);
     if (++tick % 12 === 0 && !engine.paused) saveSession(); // раз в 3 с
     if (tick % 4 === 0) maybePreload(); // раз в секунду
     if (Math.abs(t - s.time) > 0.05) P.setState({ time: t });
@@ -761,6 +785,8 @@ async function startCrossfade(seconds: number) {
   if (!url || token !== loadToken || engine.paused || engine.duration - engine.currentTime > seconds + 0.5) return;
   const n = upNext(now);
   if (now.index !== index || n?.id !== id) return;
+  playEnded("done");
+  startedHow = "auto";
   engine.crossfadeTo(url, seconds);
   P.setState({ queue: n.queue, index: n.index, time: 0, duration: t.duration ?? 0, played: trackChanged(id) });
   addToHistory(id);

@@ -17,6 +17,7 @@ import { LeftoversPrompt, LoosePrompt } from "./LoosePrompt";
 import { Hotkeys } from "./Hotkeys";
 import { LibraryGate } from "./LibraryGate";
 import { Intro } from "./Intro";
+import { YearInvite } from "../year/YearInvite";
 import { LiquidGlass } from "./LiquidGlass";
 import s from "./shell.module.css";
 
@@ -95,6 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Hotkeys />
       <Toasts />
       <Intro />
+      <YearInvite />
       {refract && glass === "liquid" && <LiquidGlass />}
     </div>
   );

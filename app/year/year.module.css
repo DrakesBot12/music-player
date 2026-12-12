@@ -1,0 +1,234 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 24px;
+}
+/* удвоено, чтобы перебить отступ .page h1 */
+.head.head h1 {
+  margin: 0;
+}
+.demo {
+  margin: -8px 0 20px;
+  color: var(--text-2);
+}
+.panel {
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-1);
+}
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 48px;
+}
+.big {
+  font-size: clamp(44px, 5vw, 72px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.under {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+}
+.nums dt {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.nums dd {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* месяцы: одна величина — один цвет; сетки нет, только линия среднего */
+.chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: 264px;
+  margin-top: 32px;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-2);
+}
+.col:disabled {
+  cursor: default;
+}
+.plot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--line-2);
+}
+.plot i {
+  position: relative;
+  width: min(56%, 44px);
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+  transition: opacity 0.2s;
+}
+.plot b {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-1);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-style: normal;
+  white-space: nowrap;
+  opacity: 0;
+}
+.plot b[data-on],
+.col:hover b,
+.col:focus-visible b,
+.col[aria-pressed="true"] b {
+  opacity: 1;
+}
+/* подпись над столбиком — поверх линии среднего */
+.col:hover,
+.col:focus-visible,
+.col[aria-pressed="true"] {
+  position: relative;
+  z-index: 2;
+}
+.col[data-dim] i {
+  opacity: 0.35;
+}
+.col[data-dim]:hover i {
+  opacity: 0.75;
+}
+.col small {
+  height: 28px;
+  padding-top: 8px;
+  font-size: 12px;
+}
+.col[aria-pressed="true"] small,
+.col:hover:enabled small {
+  color: var(--text);
+}
+.avg {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  z-index: 1;
+}
+.avg span {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--bg-1);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.hint {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.tops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 0 48px;
+}
+.list {
+  list-style: none;
+  margin: 0 -8px;
+  padding: 0;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+}
+.item:disabled {
+  cursor: default;
+}
+.rank {
+  width: 22px;
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.text b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.n {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 24px 32px;
+}
+.facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.facts b {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+.foot {
+  margin: 32px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
