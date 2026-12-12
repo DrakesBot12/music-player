@@ -1,4 +1,5 @@
 .fs {
+  outline: none;
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -188,6 +189,7 @@
   transition: opacity 0.2s;
 }
 .coverWrap:hover .coverControls,
+.coverWrap:has(.coverControls :focus-visible) .coverControls,
 .coverWrap[data-cc] .coverControls {
   opacity: 1;
 }
@@ -200,7 +202,7 @@
     pointer-events: auto;
   }
   /* «залипший» после касания :hover кнопки не показывает — только data-cc */
-  .coverWrap:hover:not([data-cc]) .coverControls {
+  .coverWrap:hover:not([data-cc]):not(:has(.coverControls :focus-visible)) .coverControls {
     opacity: 0;
   }
 }
@@ -399,6 +401,14 @@
   text-align: left;
   margin: 70px 0 8px;
   z-index: 3;
+}
+.mobileBackMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
 }
 
 @media (max-width: 860px) {

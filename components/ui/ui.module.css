@@ -107,6 +107,9 @@
   box-shadow: var(--glass-edge), 0 30px 80px rgba(0, 0, 0, 0.6);
   animation: modalIn 0.28s var(--ease-spring);
 }
+.modal:focus {
+  outline: none;
+}
 .modal.wide {
   width: min(860px, 100%);
 }

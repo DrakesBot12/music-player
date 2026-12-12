@@ -101,8 +101,10 @@ function Requests() {
     setBusy(r.id);
     const lib = useLibrary.getState();
     try {
-      if (lib.kind === "cloud" && lib.byId[r.track_id]) await lib.deleteTrack(r.track_id);
-      else await deleteCloudTrack(r.track_id);
+      if (lib.kind === "cloud" && lib.byId[r.track_id]) {
+        // не удалился — почему, уже сказали; «удалён» тогда писать нельзя
+        if (!(await lib.deleteTrack(r.track_id))) return;
+      } else await deleteCloudTrack(r.track_id);
       toast(`«${title}» удалён`);
       await load();
     } catch (e) {

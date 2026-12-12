@@ -38,13 +38,13 @@ export default function LibraryPage() {
           <Icon name="history" size={16} /> История
         </Link>
         <span className="grow" />
-        <input className="input" style={{ width: 220 }} placeholder="Фильтр" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" style={{ width: 170 }} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+        <input className="input" style={{ width: 220 }} placeholder="Фильтр" aria-label="Фильтр по названию, исполнителю или альбому" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input" style={{ width: 170 }} aria-label="Порядок треков" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           <option value="added">Сначала новые</option>
           <option value="title">По названию</option>
           <option value="artist">По исполнителю</option>
         </select>
-        <button className="icon-btn" title="Перечитать папку" onClick={() => useLibrary.getState().rescan()}>
+        <button className="icon-btn" title="Перечитать папку" aria-label="Перечитать папку" onClick={() => useLibrary.getState().rescan()}>
           <Icon name="undo" size={18} />
         </button>
       </div>

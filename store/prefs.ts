@@ -39,7 +39,9 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export const usePrefs = create<Prefs>((set, get) => {
   const save = () => {
     const { sidebarCollapsed, glass, liquidKind, themeMode, themeColor, introSeen } = get();
-    localStorage.setItem(KEY, JSON.stringify({ sidebarCollapsed, glass, liquidKind, themeMode, themeColor, introSeen }));
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ sidebarCollapsed, glass, liquidKind, themeMode, themeColor, introSeen }));
+    } catch {} // хранилище переполнено или запрещено — настройка просто не переживёт перезагрузку
   };
   const put = (p: Partial<Prefs>) => {
     set(p);

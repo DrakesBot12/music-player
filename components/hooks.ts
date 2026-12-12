@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Track } from "@/lib/types";
 import { getCoverUrl, getThumbUrl, getTrackColor, getTrackPalette, useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
@@ -65,15 +65,20 @@ export function useTrackPalette(t: Track | null | undefined): string[] {
 }
 
 export function useMediaQuery(q: string) {
-  const [m, setM] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(q);
-    const on = () => setM(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, [q]);
-  return m;
+  // Ответ верный уже в первом кадре: иначе телефон сначала рисовал бы вид для ПК.
+  const subscribe = useCallback(
+    (on: () => void) => {
+      const mq = window.matchMedia(q);
+      mq.addEventListener("change", on);
+      return () => mq.removeEventListener("change", on);
+    },
+    [q],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(q).matches,
+    () => false,
+  );
 }
 
 /** Затемнить/смешать цвет для фона полноэкранного режима. */

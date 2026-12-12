@@ -68,29 +68,36 @@ export function FullscreenPlayer() {
   const ccTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // касание, которое показало кнопки, ничего не нажимает (браузер шлёт click уже по проявившейся кнопке)
   const ccSwallow = useRef(false);
+  const ccSwallowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onCoverTouch = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
     ccSwallow.current = false;
+    if (ccSwallowTimer.current) clearTimeout(ccSwallowTimer.current);
+    if (e.pointerType === "mouse") return;
     if (ccTimer.current) clearTimeout(ccTimer.current);
     const onButton = !!(e.target as Element).closest("button, [data-lg-glass]");
     if (ccTouch && !onButton) {
       setCcTouch(false);
       return;
     }
-    if (!ccTouch) ccSwallow.current = true;
+    if (!ccTouch) {
+      ccSwallow.current = true;
+      // свайп или долгое касание клика не дают — не съесть потом чужой
+      ccSwallowTimer.current = setTimeout(() => (ccSwallow.current = false), 1000);
+    }
     setCcTouch(true);
     ccTimer.current = setTimeout(() => setCcTouch(false), 4000);
   };
   const onCoverClick = (e: React.MouseEvent) => {
-    if (!ccSwallow.current) return;
+    if (!ccSwallow.current || e.detail === 0) return; // detail 0 — нажали с клавиатуры
     ccSwallow.current = false;
     e.preventDefault();
     e.stopPropagation();
   };
   useEffect(() => () => {
     if (ccTimer.current) clearTimeout(ccTimer.current);
+    if (ccSwallowTimer.current) clearTimeout(ccSwallowTimer.current);
   }, []);
-  const swipe = useSwipeTrack();
+  const swipe = useSwipeTrack(undefined, isMobile && !wallpaper);
   const [mobileLyrics, setMobileLyrics] = useState(false);
   const [chrome, setChrome] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,6 +115,19 @@ export function FullscreenPlayer() {
   useEffect(() => {
     useLyrics.getState().load(track?.id ?? null);
   }, [track?.id]);
+
+  // Открылся — фокус сюда (страница под ним отключена), закрылся — туда, откуда открыли.
+  const fsRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const el = fsRoot.current;
+    const opener = document.activeElement as HTMLElement | null;
+    el?.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if (opener?.isConnected && opener !== document.body && (!now || now === document.body || el?.contains(now))) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   // Нечего показывать — не держим пустой экран открытым.
   useEffect(() => {
@@ -206,6 +226,10 @@ export function FullscreenPlayer() {
       className={`${s.fs} ${open ? s.open : ""} ${wallpaper ? s.wallpaper : ""} ${!chrome ? s.noChrome : ""} ${bratOn ? s.bratMode : ""}`}
       style={{ "--base": base } as React.CSSProperties}
       aria-hidden={!open}
+      ref={fsRoot}
+      role="dialog"
+      aria-label="Плеер на весь экран"
+      tabIndex={-1}
     >
       {open && track && (
         <>
@@ -304,6 +328,7 @@ export function FullscreenPlayer() {
                       data-lg-glass=""
                       className={`${s.cc} ${s.ccLike} ${liked ? s.ccOn : ""}`}
                       onClick={() => useLibrary.getState().toggleLike(track.id)}
+                      aria-pressed={liked}
                       title="Нравится"
                     >
                       <Icon name={liked ? "heart-fill" : "heart"} />
@@ -348,7 +373,7 @@ export function FullscreenPlayer() {
                       <button className={`btn small ${showLyrics ? "" : "ghost"}`} onClick={onLyricsBtn}>
                         <Icon name="lyrics-t" size={16} /> Текст
                       </button>
-                      <button className={`icon-btn ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится">
+                      <button className={`icon-btn ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится" aria-pressed={liked}>
                         <Icon name={liked ? "heart-fill" : "heart"} />
                       </button>
                     </div>
@@ -361,16 +386,18 @@ export function FullscreenPlayer() {
               <div className={s.reveal} ref={colRef}>
               <div className={`${s.lyricsCol} ${historyOn ? s.historyCol : ""}`}>
                 {isMobile && !wallpaper && (
-                  <button className={s.mobileBack} onClick={() => setMobileLyrics(false)}>
-                    <Cover track={track} size={40} radius={6} />
-                    <span className="grow" style={{ minWidth: 0 }}>
-                      <b className="ellipsis" style={{ display: "block" }}>{track.title}</b>
-                      <span className="ellipsis muted" style={{ display: "block", fontSize: 12 }}>{track.artist}</span>
-                    </span>
-                    <span className={`play-btn ${lightBg ? "on-light" : ""}`} style={{ width: 38, height: 38 }} onClick={(e) => { e.stopPropagation(); P.toggle(); }}>
+                  <div className={s.mobileBack}>
+                    <button className={s.mobileBackMain} onClick={() => setMobileLyrics(false)} title="К обложке">
+                      <Cover track={track} size={40} radius={6} />
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <b className="ellipsis" style={{ display: "block" }}>{track.title}</b>
+                        <span className="ellipsis muted" style={{ display: "block", fontSize: 12 }}>{track.artist}</span>
+                      </span>
+                    </button>
+                    <button className={`play-btn ${lightBg ? "on-light" : ""}`} style={{ width: 38, height: 38 }} onClick={P.toggle} aria-label={playLabel}>
                       <PlayIcon size={18} />
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 )}
                 <Swap id={rightKey} dir={dir} variant="fade" fill ms={420}>
                   {historyOn ? (

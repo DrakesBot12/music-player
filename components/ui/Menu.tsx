@@ -27,6 +27,8 @@ export interface MenuAnchor {
 
 /** Чем закрыли меню в последний раз (нажатие мимо него) — чтобы кнопка, открывшая его, по повторному нажатию только закрывала. */
 let closedBy: { target: Node; at: number } | null = null;
+/** Кнопка, которая сейчас откроет меню (её спросили через menuJustClosedBy) */
+let opening: { el: Element; at: number } | null = null;
 
 /**
  * Меню только что закрылось нажатием на эту кнопку? Тогда её клик не открывает меню заново.
@@ -35,7 +37,9 @@ let closedBy: { target: Node; at: number } | null = null;
 export function menuJustClosedBy(el: Element): boolean {
   const c = closedBy;
   closedBy = null;
-  return !!c && performance.now() - c.at < 1500 && el.contains(c.target);
+  if (c && performance.now() - c.at < 1500 && el.contains(c.target)) return true;
+  opening = { el, at: performance.now() };
+  return false;
 }
 
 /** Всплывающее меню у курсора/кнопки, само ужимается в экран. */
@@ -77,20 +81,85 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
     place(Math.max(8, left));
   }, [anchor, sub]);
 
+  // Аудит D-06: меню с клавиатуры. Фокус сразу на первом пункте, стрелки ходят
+  // по пунктам, → / ← открывают и закрывают подменю, Esc и Tab закрывают меню,
+  // а фокус возвращается на кнопку, которой меню открыли.
+  const items$ = () => [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    items$()[0]?.focus({ preventScroll: true });
+    const box = ref.current;
+    return () => {
+      const now = document.activeElement;
+      if (opener?.isConnected && (!now || now === document.body || box?.contains(now))) opener.focus({ preventScroll: true });
+    };
+  }, []);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const list = items$();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const go = (n: number) => list[(n + list.length) % list.length]?.focus();
+    const owner = (document.activeElement as HTMLElement | null)?.dataset.of;
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        return go(i + 1);
+      case "ArrowUp":
+        e.preventDefault();
+        return go(i < 0 ? -1 : i - 1);
+      case "Home":
+        e.preventDefault();
+        return go(0);
+      case "End":
+        e.preventDefault();
+        return go(-1);
+      case "ArrowRight": {
+        const k = (document.activeElement as HTMLElement | null)?.dataset.opens;
+        if (k == null) return;
+        e.preventDefault();
+        setSub(Number(k));
+        // подменю появится в следующем кадре
+        requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-of="${k}"]`)?.focus());
+        return;
+      }
+      case "ArrowLeft":
+        if (owner == null) return;
+        e.preventDefault();
+        setSub(null);
+        ref.current?.querySelector<HTMLElement>(`[data-opens="${owner}"]`)?.focus();
+        return;
+      case "Tab":
+        e.preventDefault();
+        onClose();
+        return;
+    }
+  };
+
+  /** Кнопка, которой открыли это меню: только её повторное нажатие «просто закрывает» */
+  const openedBy = useRef<Element | null>(null);
+  useEffect(() => {
+    if (opening && performance.now() - opening.at < 1000) openedBy.current = opening.el;
+  }, []);
+
   useEffect(() => {
     const close = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        closedBy = { target: e.target as Node, at: performance.now() };
-        onClose();
+      const at = e.target as Node;
+      if (!ref.current || ref.current.contains(at)) return;
+      if (openedBy.current?.contains(at)) {
+        const mark = (closedBy = { target: at, at: performance.now() });
+        // палец увели, клика не было — следующее нажатие должно открыть меню
+        window.addEventListener("pointerup", () => setTimeout(() => closedBy === mark && (closedBy = null), 400), { once: true });
       }
+      onClose();
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    setTimeout(() => {
+    // не раньше, чем закончится нажатие, которым меню открыли
+    const timer = setTimeout(() => {
       window.addEventListener("pointerdown", close);
       window.addEventListener("keydown", esc);
       window.addEventListener("resize", onClose);
     });
     return () => {
+      clearTimeout(timer);
       window.removeEventListener("pointerdown", close);
       window.removeEventListener("keydown", esc);
       window.removeEventListener("resize", onClose);
@@ -98,7 +167,7 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
   }, [onClose]);
 
   return createPortal(
-    <div ref={ref} className={s.menu} style={pos} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className={s.menu} style={pos} role="menu" onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
       {items.map((it, i) =>
         it.divider ? (
           <div key={i} className={s.menuDivider} />
@@ -106,6 +175,11 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
           <div key={i} className={s.menuItemWrap} onMouseEnter={() => setSub(it.submenu ? i : null)}>
             <button
               className={`${s.menuItem} ${it.danger ? s.danger : ""}`}
+              role="menuitem"
+              tabIndex={-1}
+              aria-haspopup={it.submenu ? "menu" : undefined}
+              aria-expanded={it.submenu ? sub === i : undefined}
+              data-opens={it.submenu ? i : undefined}
               disabled={it.disabled}
               onClick={() => {
                 if (it.submenu) return setSub(sub === i ? null : i);
@@ -118,12 +192,15 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
               {it.submenu && <Icon name="right" size={14} />}
             </button>
             {it.submenu && sub === i && (
-              <div className={`${s.menu} ${s.submenu} ${subSide === "left" ? s.submenuLeft : subSide === "inline" ? s.submenuInline : ""}`}>
+              <div role="menu" className={`${s.menu} ${s.submenu} ${subSide === "left" ? s.submenuLeft : subSide === "inline" ? s.submenuInline : ""}`}>
                 {it.submenu.length === 0 && <div className={s.menuEmpty}>Пусто</div>}
                 {it.submenu.map((x, j) => (
                   <button
                     key={j}
                     className={s.menuItem}
+                    role="menuitem"
+                    tabIndex={-1}
+                    data-of={i}
                     onClick={() => {
                       x.onClick?.();
                       onClose();
@@ -145,14 +222,14 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
 
 export function useMenu(opts: { align?: "start" | "end"; place?: "below" | "above" } = {}) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
-  const open = (e: React.MouseEvent) => {
+  const open = (e: React.MouseEvent | React.KeyboardEvent) => {
     e.preventDefault();
     e.stopPropagation();
     // повторное нажатие на ту же кнопку закрывает меню, а не открывает снова
     if (e.type !== "contextmenu" && menuJustClosedBy(e.currentTarget as Element)) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setAnchor(
-      e.type === "contextmenu"
+      e.type === "contextmenu" && "clientX" in e
         ? { x: e.clientX, y: e.clientY }
         : { x: r.left, y: r.bottom + 6, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, ...opts },
     );

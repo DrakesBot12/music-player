@@ -6,8 +6,12 @@ import type { Track } from "./types";
  */
 export function splitArtists(artist: string | undefined): string[] {
   if (!artist) return [];
-  const parts = artist
-    .split(/\s*(?:,|;|&|\s+feat\.?\s+|\s+ft\.?\s+|\s+x\s+|\s+×\s+)\s*/i)
+  // Сначала схлопываем пробелы и режем длину: у прежней регулярки с \s* и \s+ подряд перебор
+  // рос как куб длины — строка из тысяч пробелов вешала вкладку (аудит A-01).
+  const parts = String(artist)
+    .replace(/\s+/g, " ")
+    .slice(0, 300)
+    .split(/ ?(?:[,;&]| (?:feat\.?|ft\.?|x|×) ) ?/i)
     .map((s) => s.trim())
     .filter(Boolean);
   const seen = new Set<string>();

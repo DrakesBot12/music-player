@@ -1,5 +1,6 @@
 "use client";
 import { create } from "zustand";
+import { engine } from "@/lib/audio/engine";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { FastAverageColor } from "fast-average-color";
 import type { BackgroundSpec, LibraryData, LyricStyle, Playlist, Track, TrackMeta } from "@/lib/types";
@@ -11,7 +12,7 @@ import {
   pickDiskRoot,
   openBrowserRoot,
   forgetRoot,
-  readJSON,
+  readJSONChecked,
   writeJSON,
   writeFile,
   readText,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/library";
 import { toast } from "./ui";
 import { dupKey, dupLooseKey } from "@/lib/dupes";
+import { mergeShared, same } from "@/lib/mergeShared";
 
 export type LibStatus = "init" | "need-root" | "need-permission" | "loading" | "ready" | "unsupported";
 
@@ -81,7 +83,8 @@ interface LibState {
   rescan(): Promise<void>;
   importFiles(files: { file: File; path: string }[], opts?: { sources?: Map<File, LooseFile> }): Promise<void>;
   updateTrack(id: string, patch: Partial<TrackMeta>): Promise<void>;
-  deleteTrack(id: string): Promise<void>;
+  /** true — трек удалён; false — не получилось, причина уже показана */
+  deleteTrack(id: string): Promise<boolean>;
   updateData(fn: (d: LibraryData) => LibraryData | void): void;
   toggleLike(id: string): void;
   createPlaylist(name: string, ids?: string[]): Playlist;
@@ -91,8 +94,9 @@ interface LibState {
   readPlainLyrics(id: string): Promise<string | null>;
   /** quiet — не ругаться, если менять нельзя (автопоиск текста у гостя). */
   writeLyrics(id: string, text: string | null, opts?: { quiet?: boolean }): Promise<void>;
-  setCover(id: string, blob: Blob): Promise<void>;
-  setBackgroundFile(id: string, file: File): Promise<void>;
+  /** false — менять нельзя (гость), об этом уже сказано */
+  setCover(id: string, blob: Blob): Promise<boolean>;
+  setBackgroundFile(id: string, file: File): Promise<boolean>;
   setBackground(id: string, spec: BackgroundSpec | null): Promise<void>;
   setTrackStyle(id: string, style: LyricStyle | undefined): Promise<void>;
 }
@@ -115,6 +119,10 @@ function revokeTrackUrls(id: string) {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** library.json есть, но не читается — не пишем в него, чтобы не затереть (аудит A-06). */
+let libFileLocked = false;
+/** Общие данные облака не загрузились — не пишем их, чтобы не затереть пустыми (аудит A-07). */
+let sharedMissing = false;
 let importAbort: AbortController | null = null;
 
 const trackWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; resolve?: () => void; run: () => void }>();
@@ -152,9 +160,15 @@ type Overlay = Record<string, Partial<TrackMeta>>;
 let overlay: Overlay = {};
 /** Гость поменял общие стили/плейлисты — его версия живёт только у него. */
 let guestShared: Partial<cloud.SharedData> = {};
+/** Какими были общие данные, когда гость начал их менять, — чтобы видеть и его правки, и новое от владельца. */
+let guestBase: Partial<cloud.SharedData> = {};
+/** Общие данные как в базе, без правок гостя. */
+let pristine: Partial<cloud.SharedData> = {};
 /** Тексты, найденные у гостя автопоиском: видны ему до перезагрузки. */
 const guestLyrics = new Map<string, string | null>();
 
+/** Когда в последний раз сказали, что правка трека не записалась (чтобы не засыпать сообщениями). */
+let trackFailAt = 0;
 let deniedAt = 0;
 function denied() {
   if (Date.now() - deniedAt < 4000) return;
@@ -177,13 +191,27 @@ function toldLocal() {
 function localPart(d: LibraryData) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { defaultStyle, ...settings } = d.settings;
-  return { liked: d.liked, history: d.history, settings, guestShared };
+  return { liked: d.liked, history: d.history, settings, guestShared, guestBase };
 }
 
 function composeCloudData(shared: Partial<cloud.SharedData> | null, local: Partial<ReturnType<typeof localPart>> | null): LibraryData {
   const e = emptyLibraryData();
-  guestShared = local?.guestShared ?? {};
-  // правки гостя поверх общих — у него на устройстве
+  guestShared = { ...local?.guestShared };
+  guestBase = { ...local?.guestBase };
+  if (shared) {
+    pristine = shared;
+    // Правки гостя — поверх свежих общих: новые плейлисты владельца видны, свои не теряются.
+    const merged = mergeShared(guestBase, guestShared, shared);
+    for (const k of Object.keys(guestShared) as (keyof cloud.SharedData)[]) {
+      if (same(merged[k], shared[k])) {
+        delete guestShared[k];
+        delete guestBase[k];
+      } else {
+        (guestShared as Record<string, unknown>)[k] = merged[k];
+        (guestBase as Record<string, unknown>)[k] = shared[k];
+      }
+    }
+  }
   shared = { ...shared, ...guestShared };
   return {
     ...e,
@@ -200,6 +228,17 @@ function composeCloudData(shared: Partial<cloud.SharedData> | null, local: Parti
 const withOverlay = (t: Track): Track => (overlay[t.id] ? { ...t, ...overlay[t.id] } : t);
 
 export const useLibrary = create<LibState>((set, get) => {
+  // Аудит A-08: несколько вкладок (или PWA + вкладка) с одной библиотекой.
+  // Каждая правка рассылается остальным, и они пишут в файл уже свежие данные,
+  // а не свою устаревшую копию.
+  const libTag = () => `${get().kind}:${get().root?.name ?? ""}`;
+  const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("lira-library") : null;
+  channel?.addEventListener("message", (e: MessageEvent<{ tag: string; data: LibraryData; guest: [typeof guestShared, typeof guestBase] }>) => {
+    if (get().status !== "ready" || !get().kind || e.data?.tag !== libTag()) return;
+    [guestShared, guestBase] = e.data.guest;
+    set({ data: e.data.data });
+  });
+
   const trackDir = async (id: string) => {
     const root = get().root;
     if (!root) throw new Error("Библиотека не открыта");
@@ -222,9 +261,45 @@ export const useLibrary = create<LibState>((set, get) => {
   };
 
   const open = async (root: FileSystemDirectoryHandle, kind: StorageKind) => {
+    try {
+      await openRoot(root, kind);
+    } catch (e) {
+      console.warn("Библиотека не открылась", e);
+      // Папки нет на месте: library.json прочитать тоже не вышло — не пишем в него до следующего открытия.
+      libFileLocked = true;
+      set({ progress: null });
+      if (get().status === "ready") toast("Папка с музыкой не открылась — проверьте, на месте ли она. Список показан по памяти", undefined, 9000);
+      else {
+        set({ status: "need-root", root: null, kind: null, pendingRoot: null });
+        toast("Папка с музыкой не открылась — её переименовали, переместили или отключили диск. Выберите её заново", undefined, 9000);
+      }
+    }
+  };
+
+  const openRoot = async (root: FileSystemDirectoryHandle, kind: StorageKind) => {
     set({ root, kind, status: "loading", pendingRoot: null });
     const cached = await idbGet<Track[]>(indexKey(kind));
-    const raw = await readJSON<LibraryData>(root, LIBRARY_JSON);
+    const got = await readJSONChecked<LibraryData>(root, LIBRARY_JSON);
+    libFileLocked = false;
+    if (got.state === "broken") {
+      if (got.text != null) {
+        // Битый JSON: откладываем копию и начинаем заново.
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+        const bak = `library.json.bak-${stamp}`;
+        await writeFile(root, bak, got.text).then(
+          () => toast(`library.json повреждён — копия сохранена в ${bak}, плейлисты и лайки начаты заново`, undefined, 12000),
+          () => {
+            libFileLocked = true;
+            toast("library.json повреждён, а копию сделать не вышло — изменения не сохраняются, чтобы его не затереть", undefined, 12000);
+          },
+        );
+      } else {
+        // Не прочитался (например, файл облачной папки без сети) — ничего не трогаем.
+        libFileLocked = true;
+        toast("library.json не прочитался — плейлисты и лайки не сохраняются, пока не откроете библиотеку заново", undefined, 12000);
+      }
+    }
+    const raw = got.state === "ok" ? got.value : null;
     const data = raw
       ? { ...emptyLibraryData(), ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } }
       : emptyLibraryData();
@@ -233,21 +308,114 @@ export const useLibrary = create<LibState>((set, get) => {
       setTracks(cached);
       set({ status: "ready" });
     }
-    await get().rescan();
+    await scan(root);
     set({ status: "ready" });
   };
 
+  /** Перечитать папку. Ошибку (папки нет, доступ отозван) отдаёт тому, кто позвал. */
+  const scan = async (root: FileSystemDirectoryHandle) => {
+    set({ progress: { done: 0, total: 0 } });
+    try {
+      const tracks = await scanLibrary(root, (done, total) => {
+        if (done % 10 === 0 || done === total) set({ progress: { done, total } });
+      });
+      setTracks(tracks);
+    } finally {
+      set({ progress: null });
+    }
+    checkLoose();
+  };
+
   const isCloud = () => get().kind === "cloud";
+
+  /** Общие данные не загрузились при открытии — пробуем ещё раз и подставляем их. */
+  const reloadShared = async (): Promise<boolean> => {
+    try {
+      const fresh = await cloud.fetchShared();
+      if (!isCloud()) return false;
+      sharedMissing = false;
+      set({ data: composeCloudData(fresh, localPart(get().data)) });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  /** Записать общие данные облака, не затирая чужое (аудит A-07). */
+  const saveSharedSafe = async (data: LibraryData) => {
+    try {
+      if (sharedMissing) {
+        if (await reloadShared())
+          toast("Общие плейлисты и стили загрузились только сейчас — последнюю правку в них повторите, пожалуйста", undefined, 9000);
+        else toast("Общие плейлисты и стили ещё не загрузились — правка не сохранена, проверьте интернет");
+        return;
+      }
+      const sent = cloud.sharedPart(data);
+      const saved = await cloud.saveShared(sent);
+      // Слилось с правками с другого устройства — показываем их.
+      const changed = (Object.keys(saved) as (keyof cloud.SharedData)[]).filter((k) => JSON.stringify(saved[k]) !== JSON.stringify(sent[k]));
+      if (!changed.length) return;
+      const d = structuredClone(get().data);
+      for (const k of changed) {
+        if (k === "defaultStyle") {
+          if (saved.defaultStyle) d.settings.defaultStyle = saved.defaultStyle;
+        } else (d as unknown as Record<string, unknown>)[k] = saved[k];
+      }
+      set({ data: d });
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
   /** Облако и не владелец: менять общее нельзя. */
   const guest = () => isCloud() && !get().isAdmin;
+
+  /**
+   * Владелец вошёл там, где раньше правил как гость. Эти правки видны только здесь, и молча
+   * отправлять их всем (или молча стирать) нельзя — спрашиваем.
+   */
+  const settleGuestEdits = async () => {
+    if (!isCloud() || !get().isAdmin || get().status !== "ready" || sharedMissing) return;
+    const MINOR = ["color", "palette", "lyricsAutoSearched"];
+    const styled = Object.entries(overlay)
+      .map(([id, p]) => [id, Object.fromEntries(Object.entries(p).filter(([k]) => !MINOR.includes(k)))] as const)
+      .filter(([id, p]) => get().byId[id] && Object.keys(p).length);
+    const edited = Object.keys(guestShared).length > 0;
+    if (!edited && !styled.length) return;
+    const publish = confirm(
+      "На этом устройстве есть правки, сделанные до входа: " +
+        [edited && "плейлисты или стили", styled.length && `оформление треков (${styled.length})`].filter(Boolean).join(", ") +
+        ".\n\nОК — добавить их в общую библиотеку для всех.\nОтмена — убрать их и показать общую библиотеку как есть.",
+    );
+    const mine = get().data;
+    guestShared = {};
+    guestBase = {};
+    overlay = Object.fromEntries(Object.entries(overlay).map(([id, p]) => [id, Object.fromEntries(Object.entries(p).filter(([k]) => MINOR.includes(k)))]));
+    idbSet(CLOUD_OVERLAY_KEY, overlay).catch(() => {});
+    if (publish) {
+      if (edited) await saveSharedSafe(mine);
+      await Promise.all(styled.map(([id, p]) => get().updateTrack(id, p)));
+    } else {
+      if (edited) set({ data: composeCloudData(pristine, localPart(mine)) });
+      if (styled.length) await get().rescan();
+    }
+    idbSet(CLOUD_LOCAL_KEY, localPart(get().data)).catch(() => {});
+  };
 
   let authWired = false;
   const wireAuth = () => {
     if (authWired || !cloud.cloudConfigured) return;
     authWired = true;
     const client = cloud.sb();
-    client.auth.getSession().then(({ data }) => set({ isAdmin: !!data.session }));
-    client.auth.onAuthStateChange((_e, session) => set({ isAdmin: !!session }));
+    // владелец — не любая сессия, а та, которую признаёт база (аудит A-03)
+    const refresh = async (hasSession: boolean) => {
+      set({ isAdmin: hasSession ? await cloud.checkAdmin().catch(() => false) : false });
+      await settleGuestEdits();
+    };
+    client.auth.getSession().then(({ data }) => refresh(!!data.session));
+    // внутри onAuthStateChange нельзя ждать запросы supabase (может зависнуть) — откладываем
+    client.auth.onAuthStateChange((_e, session) => {
+      setTimeout(() => void refresh(!!session), 0);
+    });
   };
 
   const openCloud = async () => {
@@ -260,10 +428,14 @@ export const useLibrary = create<LibState>((set, get) => {
     ]).catch(() => [null, null, null] as const);
     overlay = ov ?? {};
     let shared: Partial<cloud.SharedData> | null = null;
+    sharedMissing = false;
     try {
       shared = await cloud.fetchShared();
     } catch (e) {
       console.warn(e);
+      sharedMissing = true;
+      toast("Общие плейлисты и стили не загрузились — попробуем снова, когда появится интернет");
+      window.addEventListener("online", () => void (sharedMissing && reloadShared()), { once: true });
     }
     set({ data: composeCloudData(shared, local ?? null) });
     if (cached?.length) {
@@ -272,6 +444,7 @@ export const useLibrary = create<LibState>((set, get) => {
     }
     await get().rescan();
     set({ status: "ready" });
+    void settleGuestEdits();
   };
 
   const saveOverlay = (id: string, patch: Partial<TrackMeta>) => {
@@ -390,8 +563,12 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     async chooseBrowser() {
-      const h = await openBrowserRoot();
-      await open(h, "browser");
+      try {
+        await open(await openBrowserRoot(), "browser");
+      } catch (e) {
+        console.warn(e);
+        toast("Браузер не даёт хранить музыку внутри — так бывает в приватном режиме. Выберите папку или обычное окно", undefined, 7000);
+      }
     },
 
     async chooseCloud() {
@@ -420,13 +597,12 @@ export const useLibrary = create<LibState>((set, get) => {
       }
       const root = get().root;
       if (!root) return;
-      set({ progress: { done: 0, total: 0 } });
-      const tracks = await scanLibrary(root, (done, total) => {
-        if (done % 10 === 0 || done === total) set({ progress: { done, total } });
-      });
-      setTracks(tracks);
-      set({ progress: null });
-      checkLoose();
+      try {
+        await scan(root);
+      } catch (e) {
+        console.warn(e);
+        toast("Папку не удалось перечитать — проверьте, на месте ли она и есть ли к ней доступ");
+      }
     },
 
     async importFiles(files, opts) {
@@ -588,10 +764,16 @@ export const useLibrary = create<LibState>((set, get) => {
               return;
             }
             const dir = await trackDir(id);
-            const meta = (await readJSON<TrackMeta>(dir, TRACK_JSON)) ?? ({} as TrackMeta);
-            await writeJSON(dir, TRACK_JSON, { ...meta, ...stripRuntime(cur), version: 1 });
+            const got = await readJSONChecked<TrackMeta>(dir, TRACK_JSON);
+            // файл есть, но сейчас не читается — не затираем его тем, что собрали из тегов
+            if (got.state === "broken" && got.text == null) throw new Error("track.json не читается");
+            await writeJSON(dir, TRACK_JSON, { ...(got.state === "ok" ? got.value : {}), ...stripRuntime(cur), version: 1 });
           } catch (e) {
             console.warn("track.json не записан", id, e);
+            // кэш цветов обложки — не правка пользователя, о нём молчим
+            const own = Object.keys(patch).some((k) => !["color", "palette", "lyricsAutoSearched"].includes(k));
+            if (own && Date.now() - trackFailAt > 10000) toast(`Правки трека не сохранились: ${(e as Error).message}`);
+            if (own) trackFailAt = Date.now();
           } finally {
             resolve();
           }
@@ -604,15 +786,18 @@ export const useLibrary = create<LibState>((set, get) => {
 
     async deleteTrack(id) {
       const root = get().root;
-      if (guest()) return denied();
+      if (guest()) {
+        denied();
+        return false;
+      }
       if (isCloud()) {
         try {
           await cloud.deleteCloudTrack(id);
         } catch (e) {
           toast((e as Error).message);
-          return;
+          return false;
         }
-      } else if (!root) return;
+      } else if (!root) return false;
       else await removeEntry(root, id, true);
       revokeTrackUrls(id);
       setTracks(get().tracks.filter((t) => t.id !== id));
@@ -620,6 +805,7 @@ export const useLibrary = create<LibState>((set, get) => {
         d.liked = d.liked.filter((x) => x !== id);
         d.playlists = d.playlists.map((p) => ({ ...p, trackIds: p.trackIds.filter((x) => x !== id) }));
       });
+      return true;
     },
 
     updateData(fn) {
@@ -634,13 +820,18 @@ export const useLibrary = create<LibState>((set, get) => {
           const a = cloud.sharedPart(prev);
           const b = cloud.sharedPart(res);
           for (const k of Object.keys(b) as (keyof cloud.SharedData)[]) {
-            if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) (guestShared as Record<string, unknown>)[k] = b[k];
+            if (JSON.stringify(a[k]) === JSON.stringify(b[k])) continue;
+            if (!(k in guestShared)) (guestBase as Record<string, unknown>)[k] = pristine[k];
+            (guestShared as Record<string, unknown>)[k] = b[k];
           }
           sharedChanged = false;
           toldLocal();
         }
       }
       set({ data: res });
+      try {
+        channel?.postMessage({ tag: libTag(), data: res, guest: [guestShared, guestBase] });
+      } catch {}
       if (saveTimer) clearTimeout(saveTimer);
       const pendingShared = sharedChanged || (saveRun as { shared?: boolean } | null)?.shared === true;
       const run = () => {
@@ -648,11 +839,11 @@ export const useLibrary = create<LibState>((set, get) => {
         const data = get().data;
         if (get().kind === "cloud") {
           idbSet(CLOUD_LOCAL_KEY, localPart(data)).catch(() => {});
-          if (pendingShared) cloud.saveShared(cloud.sharedPart(data)).catch((e) => toast((e as Error).message));
+          if (pendingShared) saveSharedSafe(data);
           return;
         }
         const root = get().root;
-        if (root) writeJSON(root, LIBRARY_JSON, data).catch((e) => console.warn("library.json", e));
+        if (root && !libFileLocked) writeJSON(root, LIBRARY_JSON, data).catch((e) => console.warn("library.json", e));
       };
       saveRun = Object.assign(run, { shared: pendingShared });
       saveTimer = setTimeout(saveRun, 400);
@@ -732,25 +923,29 @@ export const useLibrary = create<LibState>((set, get) => {
     },
 
     async setCover(id, blob) {
-      if (guest()) return denied();
+      if (guest()) {
+        denied();
+        return false;
+      }
       if (isCloud()) {
         const t = get().byId[id];
-        if (!t) return;
+        if (!t) return false;
         const name = blob.type.includes("png") ? "cover.png" : blob.type.includes("webp") ? "cover.webp" : "cover.jpg";
-        if (t.coverFile && t.coverFile !== name) await cloud.removeObjects([`${id}/${t.coverFile}`]);
+        // новый файл → строка трека → и только потом удаляем старый: сбой сети не оставит трек без обложки
         await cloud.uploadObject(`${id}/${name}`, blob, true);
         const fresh: Track = { ...t, coverFile: name, rev: Date.now(), color: undefined, palette: undefined };
         await cloud.patchTrackRow(id, { cover_file: name, rev: fresh.rev, meta: stripRuntime(fresh) });
+        if (t.coverFile && t.coverFile !== name) cloud.removeObjects([`${id}/${t.coverFile}`]).catch((e) => console.warn(e));
         revokeTrackUrls(id);
         replaceTrack(fresh);
         set({ version: get().version + 1 });
-        return;
+        return true;
       }
       const dir = await trackDir(id);
       const t = get().byId[id];
-      if (t?.coverFile) await removeEntry(dir, t.coverFile);
       const name = blob.type.includes("png") ? "cover.png" : blob.type.includes("webp") ? "cover.webp" : "cover.jpg";
       await writeFile(dir, name, blob);
+      if (t?.coverFile && t.coverFile.toLowerCase() !== name) await removeEntry(dir, t.coverFile);
       revokeTrackUrls(id);
       await idbDel(`thumb:${id}`);
       const fresh = await scanTrackDir(dir);
@@ -759,36 +954,44 @@ export const useLibrary = create<LibState>((set, get) => {
         await get().updateTrack(id, { color: undefined });
       }
       set({ version: get().version + 1 });
+      return true;
     },
 
     async setBackgroundFile(id, file) {
-      if (guest()) return denied();
+      if (guest()) {
+        denied();
+        return false;
+      }
       if (isCloud()) {
         const t = get().byId[id];
-        if (!t) return;
-        if (file.size > cloud.MAX_FILE_BYTES) return toast("Файл больше 50 МБ — в общую библиотеку не влезет");
+        if (!t) return false;
+        if (file.size > cloud.MAX_FILE_BYTES) {
+          toast("Файл больше 50 МБ — в общую библиотеку не влезет");
+          return false;
+        }
         const name = `background.${extOf(file.name) || "mp4"}`;
-        if (t.backgroundFile && t.backgroundFile !== name) await cloud.removeObjects([`${id}/${t.backgroundFile}`]);
         await cloud.uploadObject(`${id}/${name}`, file, true);
         const media = file.type.startsWith("image/") ? "image" : "video";
         const fresh: Track = { ...t, backgroundFile: name, background: { kind: "file", file: name, media }, rev: Date.now() };
         await cloud.patchTrackRow(id, { background_file: name, rev: fresh.rev, meta: stripRuntime(fresh) });
+        if (t.backgroundFile && t.backgroundFile !== name) cloud.removeObjects([`${id}/${t.backgroundFile}`]).catch((e) => console.warn(e));
         revokeTrackUrls(id);
         replaceTrack(fresh);
         set({ version: get().version + 1 });
-        return;
+        return true;
       }
       const dir = await trackDir(id);
       const t = get().byId[id];
-      if (t?.backgroundFile) await removeEntry(dir, t.backgroundFile);
       const name = `background.${extOf(file.name) || "mp4"}`;
       await writeFile(dir, name, file);
+      if (t?.backgroundFile && t.backgroundFile.toLowerCase() !== name) await removeEntry(dir, t.backgroundFile);
       revokeTrackUrls(id);
       const media = file.type.startsWith("image/") ? "image" : "video";
       await get().updateTrack(id, { background: { kind: "file", file: name, media } });
       const fresh = await scanTrackDir(dir);
       if (fresh) replaceTrack(fresh);
       set({ version: get().version + 1 });
+      return true;
     },
 
     async setBackground(id, spec) {
@@ -802,8 +1005,8 @@ export const useLibrary = create<LibState>((set, get) => {
         return;
       }
       if (spec?.kind !== "file" && t.backgroundFile && isCloud()) {
-        await cloud.removeObjects([`${id}/${t.backgroundFile}`]);
         await cloud.patchTrackRow(id, { background_file: null });
+        cloud.removeObjects([`${id}/${t.backgroundFile}`]).catch((e) => console.warn(e));
         bgUrls.delete(id);
         replaceTrack({ ...t, backgroundFile: undefined });
       } else if (spec?.kind !== "file" && t.backgroundFile) {
@@ -939,8 +1142,13 @@ export async function getBackgroundUrl(t: Track): Promise<string | null> {
 export async function getAudioUrl(t: Track): Promise<string | null> {
   // облако: отдаём адрес — браузер качает и играет по кусочкам
   if (inCloud()) return cloud.trackFileUrl(t, t.audioFile);
-  const hit = audioUrl.find((a) => a.id === t.id);
-  if (hit) return hit.url;
+  const k = audioUrl.findIndex((a) => a.id === t.id);
+  if (k >= 0) {
+    // Пригодился — в конец списка: выкидываем давно не нужные, а не давно созданные.
+    const [hit] = audioUrl.splice(k, 1);
+    audioUrl.push(hit);
+    return hit.url;
+  }
   const f = await fileOf(t.id, t.audioFile);
   if (!f) return null;
   const url = URL.createObjectURL(f);
@@ -948,7 +1156,12 @@ export async function getAudioUrl(t: Track): Promise<string | null> {
   // 4: прошлый, текущий, следующий (предзагрузка) и запас
   if (audioUrl.length > 4) {
     const old = audioUrl.shift()!;
-    setTimeout(() => URL.revokeObjectURL(old.url), 15000);
+    const drop = () => {
+      // ещё играет или стоит в предзагрузке — отзовём позже
+      if (engine.inUse(old.url)) setTimeout(drop, 15000);
+      else URL.revokeObjectURL(old.url);
+    };
+    setTimeout(drop, 15000);
   }
   return url;
 }
@@ -1089,9 +1302,10 @@ async function registerFontFile(key: string, name: string, buf: ArrayBuffer) {
   for (const fam of new Set([info.family, stem])) {
     const face = new FontFace(fam, buf, desc);
     await face.load();
-    document.fonts.add(face);
     faces.push(face);
   }
+  // Подключаем, когда загрузились оба: иначе при ошибке второго первый остался бы без учёта и подключился ещё раз.
+  for (const face of faces) document.fonts.add(face);
   fontFiles.set(key, { key, name, info, faces });
 }
 

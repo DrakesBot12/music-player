@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { searchLrclib, rankResults, type LrclibResult } from "@/lib/lyrics/lrclib";
 import { pingTranscriber, transcribe } from "@/lib/transcribe";
@@ -7,13 +7,18 @@ import { decodeText } from "@/lib/library";
 import { useLyrics } from "@/store/lyrics";
 import { getAudioFile, useLibrary } from "@/store/library";
 import { useUI, toast } from "@/store/ui";
+import { usePlayer } from "@/store/player";
 import { formatDur } from "../hooks";
 import { Icon } from "../ui/Icon";
 import s from "./panels.module.css";
 
 const HAS_TIME = /\[\d{1,3}:\d{1,2}([.:]\d{1,3})?\]/;
 
-export function LyricsSearchPanel({ track }: { track: Track }) {
+export function LyricsSearchPanel({ track: current }: { track: Track }) {
+  // Аудит C-01: панель закреплена за треком, с которым её открыли — найденный
+  // текст сохраняется именно в него, даже если трек уже сменился.
+  const [track] = useState(current);
+  const away = current.id !== track.id;
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(track.artist);
   const [results, setResults] = useState<LrclibResult[] | null>(null);
@@ -48,12 +53,17 @@ export function LyricsSearchPanel({ track }: { track: Track }) {
   }, []);
 
   const applySynced = async (lrc: string) => {
-    await save(track.id, lrc);
+    if (!(await save(track.id, lrc))) return;
     toast("Текст сохранён в lyrics.lrc");
     useUI.getState().setPanel(null);
   };
 
   const toSync = (plain: string) => {
+    // Синхронизация расставляет время по звуку — нужен этот самый трек.
+    if (away) {
+      toast("Сначала вернитесь к треку — синхронизация идёт по его звуку");
+      return;
+    }
     setDraftPlain(plain);
     useUI.getState().setPanel("sync");
   };
@@ -66,13 +76,22 @@ export function LyricsSearchPanel({ track }: { track: Track }) {
 
   const fromFile = async (f: File | undefined) => {
     if (!f) return;
-    const text = await decodeText(f);
+    const text = await decodeText(f).catch(() => null);
+    if (text == null) return toast("Файл не прочитался");
     if (HAS_TIME.test(text)) applySynced(text);
     else toSync(text);
   };
 
   return (
     <>
+      {away && (
+        <div className={s.awayNote} style={{ marginBottom: 12 }}>
+          <span>Сейчас играет другой трек. Найденный текст сохранится в «{track.title}».</span>
+          <button className="btn small" onClick={() => void usePlayer.getState().playId(track.id)}>
+            Вернуться к треку
+          </button>
+        </div>
+      )}
       {!hasLyrics && filePlain && (
         <div className={s.block}>
           <div className={s.blockTitle}>Текст из папки трека</div>
@@ -143,7 +162,11 @@ export function LyricsSearchPanel({ track }: { track: Track }) {
           </button>
           <label className="btn small">
             <Icon name="upload" size={14} /> Файл .lrc / .txt
-            <input type="file" accept=".lrc,.txt,text/plain" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
+            <input type="file" accept=".lrc,.txt,text/plain" hidden onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = ""; // тот же файл можно выбрать ещё раз
+              void fromFile(f);
+            }} />
           </label>
         </div>
       </div>
@@ -156,8 +179,8 @@ export function LyricsSearchPanel({ track }: { track: Track }) {
             className="btn small danger"
             onClick={async () => {
               if (!confirm("Удалить текст этого трека?")) return;
-              await save(track.id, null);
-              await useLibrary.getState().updateTrack(track.id, { lyricsAutoSearched: true });
+              if (!(await save(track.id, null))) return;
+              await useLibrary.getState().updateTrack(track.id, { lyricsAutoSearched: true }).catch(() => {});
             }}
           >
             <Icon name="trash" size={14} /> Удалить текст
@@ -176,9 +199,21 @@ function Transcribe({ track }: { track: Track }) {
   const [words, setWords] = useState(track.lyricsMode === "word");
   const [lang, setLang] = useState("");
   const save = useLyrics((l) => l.save);
+  // расшифровка идёт минутами: панель могли закрыть
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
-    pingTranscriber(base).then(setState);
+    let on = true;
+    pingTranscriber(base).then((r) => on && setState(r));
+    return () => {
+      on = false;
+    };
   }, [base]);
 
   const run = async () => {
@@ -190,10 +225,12 @@ function Transcribe({ track }: { track: Track }) {
     }
     try {
       const lrc = await transcribe(base, file, { language: lang || undefined, words }, (p) => setProgress(p));
-      await save(track.id, lrc);
+      if (!(await save(track.id, lrc))) return;
       if (words) await useLibrary.getState().updateTrack(track.id, { lyricsMode: "word" });
-      toast("Расшифровка готова — проверьте её в синхронизации");
-      useUI.getState().setPanel("sync");
+      // Открываем редактор, только если панель ещё открыта и играет этот же трек.
+      const here = alive.current && usePlayer.getState().currentId() === track.id;
+      toast(here ? "Расшифровка готова — проверьте её в синхронизации" : `Расшифровка «${track.title}» готова — проверьте её в синхронизации`);
+      if (here) useUI.getState().setPanel("sync");
     } catch (e) {
       toast((e as Error).message);
     } finally {

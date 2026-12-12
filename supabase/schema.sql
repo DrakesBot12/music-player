@@ -1,9 +1,25 @@
 -- Общая библиотека msc в Supabase.
 -- Читать могут все. Добавлять новые треки и просить удалить — все (с лимитами).
--- Менять и удалять — только вошедший владелец (регистрация закрыта, аккаунт создаётся в панели Supabase).
+-- Менять и удалять — только владелец: пользователь, чей id записан в таблицу admins.
+-- Любой другой вошедший (если регистрация в Supabase вдруг открыта) и анонимный вход владельцем не считаются.
+--
+-- После первого запуска (или обновления до Лиры 2.0.1) добавьте себя — один раз, в SQL Editor:
+--   insert into public.admins (user_id) select id from auth.users where email = 'ВАШ_EMAIL';
+-- И проверьте в Authentication → Sign In / Providers, что «Allow new users to sign up» и
+-- «Allow anonymous sign-ins» выключены.
+
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+-- Политик нет: таблицу видно и можно менять только из SQL Editor (через is_admin — на чтение).
+alter table public.admins enable row level security;
 
 create or replace function public.is_admin() returns boolean
-language sql stable as $$ select coalesce(auth.role() = 'authenticated', false) $$;
+language sql stable security definer set search_path = public as $$
+  select not coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false)
+     and exists (select 1 from public.admins a where a.user_id = auth.uid())
+$$;
+grant execute on function public.is_admin() to anon, authenticated;
 
 -- ── треки ─────────────────────────────────────────────────────────
 create table if not exists public.tracks (
@@ -22,6 +38,18 @@ create table if not exists public.tracks (
 );
 alter table public.tracks enable row level security;
 
+-- Форма meta: название и исполнитель — строки разумной длины, альбом и длительность — своего типа.
+-- not valid: уже лежащие строки не проверяются, только новые и изменённые (аудит A-02).
+alter table public.tracks drop constraint if exists meta_shape;
+alter table public.tracks add constraint meta_shape check (
+  jsonb_typeof(meta) = 'object'
+  and jsonb_typeof(meta -> 'title') = 'string' and char_length(meta ->> 'title') between 1 and 300
+  and jsonb_typeof(meta -> 'artist') = 'string' and char_length(meta ->> 'artist') <= 300
+  and coalesce(jsonb_typeof(meta -> 'album'), 'null') in ('string', 'null')
+  and coalesce(char_length(meta ->> 'album'), 0) <= 300
+  and coalesce(jsonb_typeof(meta -> 'duration'), 'null') in ('number', 'null')
+) not valid;
+
 create or replace function public.tracks_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -31,6 +59,11 @@ begin
       new.created_at := now();
       if (select count(*) from public.tracks where created_at > now() - interval '1 hour') >= 300 then
         raise exception 'Слишком много загрузок за час, попробуйте позже';
+      end if;
+      -- недозалитых треков (без finish_track) не больше 20 разом (аудит A-04)
+      if (select count(*) from public.tracks
+           where not ready and created_at > now() - interval '1 hour') >= 20 then
+        raise exception 'Слишком много незаконченных загрузок, попробуйте позже';
       end if;
     end if;
   end if;
@@ -76,7 +109,11 @@ language sql stable security definer set search_path = public as $$
      where t.id::text = split_part(path, '/', 1)
        and not t.ready
        and t.created_at > now() - interval '1 hour'
-  ) and path ~ '^[0-9a-f-]{36}/(audio|cover|background|lyrics)\.[a-z0-9]{1,5}$'
+  ) and path ~ ('^[0-9a-f-]{36}/('
+       || 'audio\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|weba|mp4|webm)'
+       || '|cover\.(jpg|jpeg|png|webp|gif|avif)'
+       || '|background\.(jpg|jpeg|png|webp|gif|avif|mp4|webm|mov|m4v)'
+       || '|lyrics\.(lrc|txt))$')
 $$;
 grant execute on function public.can_upload(text) to anon, authenticated;
 
@@ -127,9 +164,15 @@ grant insert on public.delete_requests to anon, authenticated;
 grant select, delete on public.delete_requests to authenticated;
 
 -- ── файлы ─────────────────────────────────────────────────────────
-insert into storage.buckets (id, name, public, file_size_limit)
-values ('tracks', 'tracks', true, 52428800)
-on conflict (id) do update set public = true, file_size_limit = 52428800;
+-- Только типы, которые Лира сама заливает: музыка, картинки, видео-фон, текст, шрифты (аудит A-04).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('tracks', 'tracks', true, 52428800, array[
+  'audio/*', 'video/mp4', 'video/webm', 'video/quicktime',
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
+  'text/plain', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2'
+])
+on conflict (id) do update set public = true, file_size_limit = 52428800,
+  allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "tracks read" on storage.objects;
 create policy "tracks read" on storage.objects for select using (bucket_id = 'tracks');

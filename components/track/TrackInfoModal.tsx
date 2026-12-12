@@ -24,9 +24,13 @@ export function TrackInfoModal({ track, onClose }: { track: Track; onClose: () =
     onClose();
   };
 
-  const pickCover = (file: File | undefined) => {
+  const pickCover = async (file: File | undefined) => {
     if (!file) return;
-    lib.setCover(track.id, file).then(() => toast("Обложка обновлена"));
+    try {
+      if (await lib.setCover(track.id, file)) toast("Обложка обновлена");
+    } catch (e) {
+      toast(`Обложка не сохранилась: ${(e as Error).message}`);
+    }
   };
 
   const search = async () => {
@@ -44,9 +48,9 @@ export function TrackInfoModal({ track, onClose }: { track: Track; onClose: () =
     setArtist(m.artist);
     if (m.album) setAlbum(m.album);
     if (withCover && m.artwork) {
+      if (!lib.canEdit()) return toast("Обложку в общей библиотеке меняет только владелец");
       try {
-        await lib.setCover(track.id, await fetchImage(m.artwork));
-        toast("Обложка из интернета сохранена");
+        if (await lib.setCover(track.id, await fetchImage(m.artwork))) toast("Обложка из интернета сохранена");
       } catch {
         toast("Эту обложку скачать не получилось — попробуйте другую");
       }

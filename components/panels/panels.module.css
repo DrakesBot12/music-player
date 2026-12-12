@@ -101,11 +101,26 @@
   z-index: 2;
   margin: -16px -22px 12px;
   padding: 12px 22px;
-  background: rgba(16, 16, 19, 0.97);
+  background: color-mix(in srgb, var(--bg-1) 97%, transparent);
   border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.awayNote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 196, 0, 0.1);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.awayNote span {
+  flex: 1 1 220px;
 }
 .syncRow {
   display: grid;
@@ -418,6 +433,11 @@
   }
   .drawerBody {
     padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
+  }
+  .syncBar {
+    top: -14px;
+    margin: -14px -14px 12px;
+    padding: 12px 14px;
   }
   .syncRow {
     grid-template-columns: 20px 86px minmax(0, 1fr);

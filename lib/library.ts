@@ -1,5 +1,6 @@
 // Сканирование и импорт библиотеки «папка = трек».
 import type { BackgroundSpec, Track, TrackMeta } from "./types";
+import { META_TEXT_MAX, sanitizeMeta } from "./meta";
 import {
   AUDIO_EXT,
   IMAGE_EXT,
@@ -7,7 +8,7 @@ import {
   VIDEO_EXT,
   extOf,
   listEntries,
-  readJSON,
+  readJSONChecked,
   tryGetFile,
   uniqueDirName,
   writeFile,
@@ -94,7 +95,19 @@ export async function scanTrackDir(dir: FileSystemDirectoryHandle): Promise<Trac
   // Папка с кучей треков без track.json — это не папка трека, её предложим разложить.
   if (!files.hasMeta && files.audioCount > 1) return null;
 
-  let meta = files.hasMeta ? await readJSON<TrackMeta>(dir, TRACK_JSON) : null;
+  const got = await readJSONChecked<unknown>(dir, TRACK_JSON);
+  // Битый track.json откладываем рядом и только потом пишем новый. Не прочитался
+  // (облачная папка без сети) — показываем трек по тегам, но файл не трогаем.
+  let canWrite = true;
+  if (got.state === "broken") {
+    if (got.text == null) canWrite = false;
+    else if (got.text.trim())
+      await writeFile(dir, "track.json.broken", got.text).catch(() => {
+        canWrite = false;
+      });
+  }
+  // track.json правят руками и приносят из чужих папок — приводим поля к своим типам
+  let meta: TrackMeta | null = got.state === "ok" ? sanitizeMeta(got.value, { title: dir.name }) : null;
   let coverFile = files.cover;
 
   if (!meta) {
@@ -116,7 +129,7 @@ export async function scanTrackDir(dir: FileSystemDirectoryHandle): Promise<Trac
       coverFile = tags.cover.type.includes("png") ? "cover.png" : "cover.jpg";
       await writeFile(dir, coverFile, tags.cover);
     }
-    await writeJSON(dir, TRACK_JSON, meta);
+    if (canWrite) await writeJSON(dir, TRACK_JSON, meta);
   }
 
   let background: BackgroundSpec | null | undefined = meta.background;
@@ -228,15 +241,16 @@ export async function importGroup(
   let meta: TrackMeta | null = null;
   if (g.meta) {
     try {
-      meta = JSON.parse(await g.meta.text());
+      // поля проверяем; пустые title/artist — значит, возьмём из тегов или имени файла
+      meta = sanitizeMeta(JSON.parse(await g.meta.text()), { title: "", artist: "" });
     } catch {
       meta = null;
     }
   }
   const fromName = splitFileName(g.audio.name);
   // В тегах выгрузок бывает «песня.mp3» — расширение в названии не нужно.
-  const title = (meta?.title || tags.title || fromName.title).replace(AUDIO_SUFFIX, "").trim() || fromName.title;
-  const artist = meta?.artist || tags.artist || fromName.artist || "Неизвестный исполнитель";
+  const title = ((meta?.title || tags.title || fromName.title).replace(AUDIO_SUFFIX, "").trim() || fromName.title).slice(0, META_TEXT_MAX);
+  const artist = (meta?.artist || tags.artist || fromName.artist || "Неизвестный исполнитель").slice(0, META_TEXT_MAX);
   if (isDuplicate?.(title, artist, tags.duration)) return "duplicate";
   const dirName = await uniqueDirName(root, title);
   const dir = await root.getDirectoryHandle(dirName, { create: true });
@@ -249,7 +263,8 @@ export async function importGroup(
     const ly = await normalizeLyrics(g.lyrics);
     if (ly) await writeFile(dir, ly.name, ly.text);
   }
-  if (g.background) await writeFile(dir, `background.${extOf(g.background.name)}`, g.background);
+  if (g.background && [...IMAGE_EXT, ...VIDEO_EXT].includes(extOf(g.background.name)))
+    await writeFile(dir, `background.${extOf(g.background.name)}`, g.background);
 
   const finalMeta: TrackMeta = {
     lyricsMode: "line",
@@ -334,18 +349,18 @@ export async function findLooseFiles(root: FileSystemDirectoryHandle): Promise<{
 }
 
 /** Собрать файлы из перетаскивания: поддерживаются и папки. */
-export async function collectDropped(dt: DataTransfer): Promise<{ file: File; path: string }[]> {
+export async function collectDropped(dt: DataTransfer, onError?: (msg: string) => void): Promise<{ file: File; path: string }[]> {
   const out: { file: File; path: string }[] = [];
   const items = Array.from(dt.items).filter((i) => i.kind === "file");
   const handles = await Promise.all(items.map((i) => i.getAsFileSystemHandle?.() ?? Promise.resolve(null)));
   if (handles.some(Boolean)) {
     for (const h of handles) if (h) await walkHandle(h, "", out);
-    return expandZips(out);
+    return expandZips(out, onError);
   }
   // Запасной путь: webkitGetAsEntry
   const entries = items.map((i) => i.webkitGetAsEntry()).filter(Boolean) as FileSystemEntry[];
   for (const e of entries) await walkEntry(e, "", out);
-  return expandZips(out);
+  return expandZips(out, onError);
 }
 
 async function walkHandle(h: FileSystemHandle, prefix: string, out: { file: File; path: string }[]) {
@@ -389,15 +404,39 @@ export function fromFileList(list: FileList | File[]): { file: File; path: strin
   return Array.from(list).map((f) => ({ file: f, path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name }));
 }
 
-export async function expandZips(files: { file: File; path: string }[]) {
+/** Распакованное держим в памяти — больше этого вкладка может не пережить. */
+const ZIP_MAX = 2 * 1024 ** 3;
+const ZIP_EXT = new Set([...AUDIO_EXT, ...IMAGE_EXT, ...VIDEO_EXT, ...LYRICS_EXT, "txt", "json"]);
+
+/** Архивы → их файлы. Битый или слишком большой архив пропускаем и говорим об этом через onError. */
+export async function expandZips(files: { file: File; path: string }[], onError?: (msg: string) => void) {
   const out: { file: File; path: string }[] = [];
   for (const f of files) {
     if (extOf(f.file.name) !== "zip") {
       out.push(f);
       continue;
     }
-    const { unzipSync } = await import("fflate");
-    const data = unzipSync(new Uint8Array(await f.file.arrayBuffer()));
+    let data: Record<string, Uint8Array>;
+    try {
+      const { unzipSync } = await import("fflate");
+      let total = 0;
+      data = unzipSync(new Uint8Array(await f.file.arrayBuffer()), {
+        filter: (x) => {
+          if (!ZIP_EXT.has(extOf(x.name)) || x.name.startsWith("__MACOSX/")) return false;
+          total += x.originalSize;
+          if (total > ZIP_MAX) throw new Error("TOO_BIG");
+          return true;
+        },
+      });
+    } catch (e) {
+      console.warn("zip", f.file.name, e);
+      onError?.(
+        (e as Error).message === "TOO_BIG"
+          ? `«${f.file.name}» слишком большой — распакуйте его и добавьте папкой`
+          : `«${f.file.name}» не открылся — архив повреждён или слишком большой`,
+      );
+      continue;
+    }
     for (const [p, bytes] of Object.entries(data)) {
       if (p.endsWith("/") || !bytes.length) continue;
       const name = p.split("/").pop()!;

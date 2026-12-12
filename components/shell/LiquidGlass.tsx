@@ -7,7 +7,6 @@ import player from "../player/player.module.css";
 import fs from "../player/fullscreen.module.css";
 import shell from "./shell.module.css";
 import intro from "./intro.module.css";
-import home from "@/app/home.module.css";
 
 /** Все стеклянные плашки сайта: плеер, меню, окна, панели, тосты, кнопки на главной и на обложке. */
 const SELECTOR = [
@@ -24,12 +23,13 @@ const SELECTOR = [
   shell.gateCard,
   shell.plate,
   intro.points,
-  home.roundBtn,
-  home.vol,
 ]
   .filter(Boolean)
   .map((c) => "." + c)
+  .concat("[data-lg-glass]")
   .join(",");
+/** Эти уже нарисованы шейдером (shaderGlass) — свой фильтр им не нужен. */
+const DRAWN = "[data-lg] [data-lg-glass]";
 
 const SVG = "http://www.w3.org/2000/svg";
 /** Хроматическая аберрация: синий отклоняется сильнее красного */
@@ -87,6 +87,9 @@ export function LiquidGlass() {
     const tracked = new Set<HTMLElement>();
     let seq = 0;
     let raf = 0;
+    /** Плашка меняет размер (анимация, край окна): линзу строим, когда размер устоялся */
+    let settle: ReturnType<typeof setTimeout> | null = null;
+    let settled = false;
 
     let blurWas = "";
     const scan = () => {
@@ -98,17 +101,27 @@ export function LiquidGlass() {
         filters.forEach((f) => f.node.remove());
         filters.clear();
       }
+      const force = settled;
+      settled = false;
+      let waiting = false;
       const used = new Set<string>();
       const now = new Set<HTMLElement>();
       document.querySelectorAll<HTMLElement>(SELECTOR).forEach((node) => {
         const w = node.offsetWidth;
         const h = node.offsetHeight;
-        if (w < 12 || h < 12) return;
+        if (w < 12 || h < 12 || node.matches(DRAWN)) return;
         now.add(node);
         if (!tracked.has(node)) ro.observe(node);
         let key = keyOf.get(node);
         if (!key || !key.startsWith(`${w}x${h}r`)) {
-          key = `${w}x${h}r${Math.round(radiusOf(node, w, h))}`;
+          const next = `${w}x${h}r${Math.round(radiusOf(node, w, h))}`;
+          if (key && !filters.has(next) && !force) {
+            // пока едет — обычное матовое стекло без линзы: карты на каждый кадр — это рывки
+            node.style.removeProperty("--glass-filter");
+            waiting = true;
+            return;
+          }
+          key = next;
           keyOf.set(node, key);
         }
         used.add(key);
@@ -126,6 +139,14 @@ export function LiquidGlass() {
       for (const node of tracked) if (!now.has(node)) ro.unobserve(node);
       tracked.clear();
       now.forEach((n) => tracked.add(n));
+      if (waiting) {
+        if (settle) clearTimeout(settle);
+        settle = setTimeout(() => {
+          settle = null;
+          settled = true;
+          schedule();
+        }, 150);
+      }
       // лишние фильтры (плашки закрылись) — убираем, держим не больше 24
       if (filters.size > 24)
         for (const [k, f] of filters)
@@ -139,7 +160,8 @@ export function LiquidGlass() {
     };
     const ro = new ResizeObserver(schedule);
     const mo = new MutationObserver(schedule);
-    mo.observe(document.body, { childList: true, subtree: true });
+    // data-lg — шейдерное стекло включилось или выключилось
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-lg"] });
     const moRoot = new MutationObserver(schedule);
     moRoot.observe(document.documentElement, { attributes: true, attributeFilter: ["data-liquid"] });
     window.addEventListener("resize", schedule);
@@ -147,6 +169,7 @@ export function LiquidGlass() {
 
     return () => {
       cancelAnimationFrame(raf);
+      if (settle) clearTimeout(settle);
       mo.disconnect();
       moRoot.disconnect();
       ro.disconnect();

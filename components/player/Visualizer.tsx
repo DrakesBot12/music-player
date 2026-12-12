@@ -9,11 +9,13 @@ type Lab = [number, number, number];
 type MeshTap = (canvas: HTMLCanvasElement) => void;
 const taps = new Map<string, Set<MeshTap>>();
 const wantFrame = new Set<string>();
+/** Разбудить цикл меша: на паузе и за краем экрана он спит */
+const wakers = new Map<string, () => void>();
 export function onMeshFrame(id: string, fn: MeshTap): () => void {
   let set = taps.get(id);
   if (!set) taps.set(id, (set = new Set()));
   set.add(fn);
-  wantFrame.add(id);
+  requestMeshFrame(id);
   return () => {
     set!.delete(fn);
   };
@@ -21,6 +23,7 @@ export function onMeshFrame(id: string, fn: MeshTap): () => void {
 /** Попросить меш отрисовать кадр, даже если он на паузе (стеклу нужен свежий фон). */
 export function requestMeshFrame(id: string) {
   wantFrame.add(id);
+  wakers.get(id)?.();
 }
 type Tone = "dark" | "bright";
 
@@ -196,13 +199,16 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
   }, [tapId]);
   const ref = useRef<HTMLDivElement>(null);
   const key = colors.join(",");
+  const wakeRef = useRef<(() => void) | null>(null);
   const target = useRef<{ key: string; tone: Tone }>({ key, tone });
   useEffect(() => {
     target.current = { key, tone };
+    wakeRef.current?.();
   }, [key, tone]);
   const pausedRef = useRef(paused);
   useEffect(() => {
     pausedRef.current = paused;
+    wakeRef.current?.();
   }, [paused]);
   const failRef = useRef(onFail);
   useEffect(() => {
@@ -299,11 +305,21 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
     };
     const ro = new ResizeObserver(() => {
       sizeDirty = true;
+      wake();
     });
     ro.observe(canvas);
     applySize();
 
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // «Меньше движения» в системе: фон стоит, цвета меняются сразу
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onCalm = () => wake();
+    calm.addEventListener("change", onCalm);
+    let visible = true;
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      if (visible) wake();
+    });
+    io.observe(host);
     let cur = { key: target.current.key, tone: target.current.tone };
     let to = buildMesh(cur.key.split(","), cur.tone);
     let from = to;
@@ -342,8 +358,13 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
     canvas.addEventListener("webglcontextlost", onLost);
 
     let drawn = false;
+    const wake = () => {
+      if (!raf && !lost) raf = requestAnimationFrame(frame);
+    };
     const frame = (now: number) => {
+      raf = 0;
       if (lost) return;
+      const reduce = calm.matches;
       const dt = Math.min(100, now - last);
       last = now;
       // на паузе (фон закрыт другим экраном) не считаем: на холсте остаётся последний кадр
@@ -353,19 +374,20 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
         applySize();
         drawn = false;
       }
-      if (pausedRef.current && drawn && !(tid && wantFrame.has(tid))) {
-        raf = requestAnimationFrame(frame);
-        return;
-      }
+      const want = target.current;
+      const recolor = want.key !== cur.key || want.tone !== cur.tone;
+      // Закрыт, за краем экрана или просят «меньше движения» — цикл засыпает, разбудит wake().
+      const still = pausedRef.current || !visible || reduce;
+      const asked = !!tid && wantFrame.has(tid);
+      if (drawn && still && !asked && !(recolor && reduce && visible && !pausedRef.current)) return;
       drawn = true;
       // новые цвета — сетка перетекает из текущего вида в новый
-      const want = target.current;
-      if (want.key !== cur.key || want.tone !== cur.tone) {
+      if (recolor) {
         const m0 = ease((now - mixStart) / MORPH);
         from = to.map((n, k) => ({ ...n, ox: from[k].ox + (n.ox - from[k].ox) * m0, oy: from[k].oy + (n.oy - from[k].oy) * m0, col: lerp3(from[k].col, n.col, m0), col2: lerp3(from[k].col2, n.col2, m0) }));
         to = buildMesh(want.key.split(","), want.tone);
         cur = { ...want };
-        mixStart = now;
+        mixStart = reduce ? -1e9 : now;
       }
       const playing = !engine.paused;
       const e = playing ? engine.energy(30, 4000) : 0;
@@ -375,8 +397,10 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
       const k = 1 - Math.exp(-dt / 2500);
       level += (e - level) * k;
       bass += (b - bass) * k;
-      drift += (dt / 1000) * (reduce ? 0.08 : 0.45 + level * 0.6 * intensity);
-      cdrift += (dt / 1000) * (reduce ? 0.06 : 0.3 + level * 0.3 * intensity);
+      if (!reduce) {
+        drift += (dt / 1000) * (0.45 + level * 0.6 * intensity);
+        cdrift += (dt / 1000) * (0.3 + level * 0.3 * intensity);
+      }
       const amp = reduce ? 0.05 : Math.min(0.13, 0.1 + bass * 0.03 * intensity);
       const m = ease((now - mixStart) / MORPH);
       // середина медленно закручивается туда-обратно, при смене трека — сильнее
@@ -443,12 +467,20 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
         wantFrame.delete(tid);
         taps.get(tid)?.forEach((f) => f(canvas));
       }
-      raf = requestAnimationFrame(frame);
+      if (!still) wake();
     };
-    raf = requestAnimationFrame(frame);
+    wakeRef.current = wake;
+    const wakerId = tapRef.current;
+    if (wakerId) wakers.set(wakerId, wake);
+    wake();
     return () => {
       cancelAnimationFrame(raf);
+      lost = true; // поздний wake() больше ничего не запустит
+      if (wakeRef.current === wake) wakeRef.current = null;
+      if (wakerId && wakers.get(wakerId) === wake) wakers.delete(wakerId);
       ro.disconnect();
+      io.disconnect();
+      calm.removeEventListener("change", onCalm);
       canvas.removeEventListener("webglcontextlost", onLost);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
@@ -462,7 +494,7 @@ function MeshCanvas({ colors, intensity, tone, paused, onFail, tapId }: { colors
  * Запасной вариант без WebGL: несколько мягких пятен, которые дышат от громкости.
  * Рисуем в маленький canvas и растягиваем с CSS-размытием — так дёшево по ресурсам.
  */
-function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number }) {
+function BlobCanvas({ colors, intensity, paused }: { colors: string[]; intensity: number; paused: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const key = colors.join(",");
   const colorsRef = useRef(colors);
@@ -477,6 +509,8 @@ function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number
     const W = (c.width = 160);
     const H = (c.height = 100);
     let raf = 0;
+    let first = true;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let t0 = performance.now();
     let level = 0;
     let bass = 0;
@@ -491,7 +525,7 @@ function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number
     }));
 
     const draw = (now: number) => {
-      const dt = now - t0;
+      const dt = Math.min(100, now - t0);
       t0 = now;
       const playing = !engine.paused;
       const e = playing ? engine.energy(30, 4000) : 0;
@@ -524,11 +558,21 @@ function BlobCanvas({ colors, intensity }: { colors: string[]; intensity: number
         ctx.fill();
       });
       ctx.globalCompositeOperation = "source-over";
-      raf = requestAnimationFrame(draw);
+      first = false;
+      raf = calm ? 0 : requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [intensity]);
+    const io = new IntersectionObserver(([e]) => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (first || (e.isIntersecting && !paused)) raf = requestAnimationFrame(draw);
+    });
+    io.observe(c);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+    // calm: цикла нет — новый цвет перерисовываем заново
+  }, [intensity, paused, key]);
 
   return (
     <canvas
@@ -590,7 +634,7 @@ export function Visualizer({
       {mode === "mesh" ? (
         <MeshCanvas key={gen} colors={colors} intensity={intensity} tone={tone} paused={paused} onFail={onFail} tapId={id} />
       ) : mode === "blobs" ? (
-        <BlobCanvas colors={colors} intensity={intensity} />
+        <BlobCanvas colors={colors} intensity={intensity} paused={paused} />
       ) : null}
     </div>
   );

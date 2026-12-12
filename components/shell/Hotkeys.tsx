@@ -8,12 +8,32 @@ import { useUI } from "@/store/ui";
 /** Пробел — пауза, ←/→ — перемотка 5 с, Shift+←/→ — трек, ↑/↓ — громкость, M — звук, L — лайк, F — полный экран. */
 export function Hotkeys() {
   useEffect(() => {
+    // Чем пользовались последним — мышью (касанием) или Tab. :focus-visible не годится:
+    // Chrome включает его у нажатой мышью кнопки при первой же клавише.
+    let byTab = false;
+    const onPointer = () => {
+      byTab = false;
+    };
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key === "Tab") byTab = true;
+    };
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (e.defaultPrevented) return; // клавишу уже обработал сам элемент (ссылка-название, полоса)
+      // в открытом меню стрелки, пробел и Esc — его собственные
+      if (t.closest("[role=menu]")) return;
       // В редакторе синхронизации пробел и стрелки заняты.
       if (useUI.getState().panel === "sync") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // зажатая клавиша не должна щёлкать паузой, лайком или треками
+      if (e.repeat && (e.shiftKey || !e.code.startsWith("Arrow"))) {
+        if (e.code === "Space") e.preventDefault();
+        return;
+      }
+      // До кнопки дошли клавишей Tab — пробел нажимает её. После щелчка мышью фокус тоже
+      // остаётся на кнопке, но там пробел — по-прежнему пауза.
+      if (e.code === "Space" && byTab && t.closest("button, [role=button]")) return;
       const P = usePlayer.getState();
       switch (e.code) {
         case "Space":
@@ -59,8 +79,14 @@ export function Hotkeys() {
         }
       }
     };
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("keydown", onTab, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("keydown", onTab, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
   return null;
 }

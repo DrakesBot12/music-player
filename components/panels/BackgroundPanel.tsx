@@ -29,8 +29,11 @@ export function BackgroundPanel({ track }: { track: Track }) {
       toast("Нужно видео или картинка");
       return;
     }
-    await lib.setBackgroundFile(track.id, file);
-    toast("Фон сохранён в папку трека");
+    try {
+      if (await lib.setBackgroundFile(track.id, file)) toast(lib.kind === "cloud" ? "Фон сохранён" : "Фон сохранён в папку трека");
+    } catch (e) {
+      toast(`Фон не сохранился: ${(e as Error).message}`);
+    }
   };
 
   const applyYouTube = async () => {

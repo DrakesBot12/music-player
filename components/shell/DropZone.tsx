@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { collectDropped } from "@/lib/library";
-import { useLibrary } from "@/store/library";
+import { importFrom } from "../track/importFrom";
 import { useUI } from "@/store/ui";
 import s from "./shell.module.css";
 
@@ -32,8 +32,8 @@ export function DropZone() {
       depth = 0;
       useUI.getState().setDragging(false);
       if ((e.target as HTMLElement)?.closest?.("[data-own-drop]")) return;
-      const files = await collectDropped(e.dataTransfer);
-      await useLibrary.getState().importFiles(files);
+      const dt = e.dataTransfer;
+      await importFrom((onError) => collectDropped(dt, onError));
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);

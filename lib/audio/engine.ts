@@ -3,7 +3,7 @@
 import { EQ_FREQS } from "../defaults";
 
 /** status — что-то поменялось в состоянии <audio> (играет / пауза / догружается) */
-type EngineEvent = "ended" | "play" | "pause" | "duration" | "error" | "loaded" | "status" | "blocked";
+type EngineEvent = "ended" | "duration" | "error" | "status" | "blocked";
 
 const STATUS_EVENTS = ["play", "pause", "playing", "waiting", "stalled", "canplay", "canplaythrough", "loadstart", "loadeddata", "seeking", "seeked", "emptied", "ended", "error"];
 
@@ -13,7 +13,7 @@ class AudioEngine {
   private eq: BiquadFilterNode[] = [];
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  analyser: AnalyserNode | null = null;
+  private analyser: AnalyserNode | null = null;
   /** Отдельный анализатор без сглаживания — для поиска долей (сглаженный их размывает) */
   private onsetAnalyser: AnalyserNode | null = null;
   private onsetBuf: Uint8Array<ArrayBuffer> | null = null;
@@ -45,10 +45,7 @@ class AudioEngine {
       el.preload = "auto";
       el.crossOrigin = "anonymous";
       el.addEventListener("ended", () => i === this.active && !this.fading && this.emit("ended"));
-      el.addEventListener("play", () => i === this.active && this.emit("play"));
-      el.addEventListener("pause", () => i === this.active && !this.fading && this.emit("pause"));
       el.addEventListener("durationchange", () => i === this.active && this.emit("duration"));
-      el.addEventListener("loadedmetadata", () => i === this.active && this.emit("loaded"));
       el.addEventListener("error", () => i === this.active && this.emit("error"));
       for (const ev of STATUS_EVENTS) el.addEventListener(ev, () => i === this.active && this.emit("status"));
       this.els.push(el);
@@ -133,6 +130,11 @@ class AudioEngine {
     this.preloaded = url;
   }
 
+  /** Этот файл уже грузится во втором <audio>? */
+  hasPreload(url: string) {
+    return this.preloaded === url;
+  }
+
   /** Убрать предзагрузку (следующий трек поменялся или её больше не надо). */
   dropPreload() {
     if (!this.preloaded || this.fading) return;
@@ -206,8 +208,24 @@ class AudioEngine {
     this.resetClock(el.currentTime);
   }
 
+  /** Остановить и выгрузить звук совсем (смена библиотеки). */
+  stop() {
+    this.cancelFade();
+    this.dropPreload();
+    this.wantPlay = false;
+    const el = this.el;
+    if (el) {
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    }
+    this.emit("status");
+  }
+
   pause() {
     this.wantPlay = false;
+    // Пауза посреди кроссфейда: уходящий трек тоже замолкает, а не доигрывает хвост.
+    if (this.fading) this.cancelFade();
     this.el?.pause();
     this.emit("status");
   }
@@ -241,6 +259,15 @@ class AudioEngine {
     if (!el) return;
     el.currentTime = Math.max(0, Math.min(t, (el.duration || t) - 0.05));
     this.resetClock(el.currentTime);
+  }
+
+  /** Адреса, которые сейчас в <audio>: их нельзя отзывать. */
+  inUse(url: string) {
+    return this.els.some((el) => el.getAttribute("src") === url);
+  }
+
+  get playbackRate() {
+    return this.rate;
   }
 
   get duration() {
@@ -326,6 +353,7 @@ class AudioEngine {
   /** Кроссфейд в следующий трек: новый играет на втором <audio>. */
   crossfadeTo(url: string, seconds: number) {
     this.ensureGraph();
+    if (this.fading) this.cancelFade(); // прошлый переход ещё идёт — его таймер не должен тронуть новый
     if (!this.ctx || this.gains.length < 2) {
       this.load(url);
       this.play();
@@ -348,7 +376,10 @@ class AudioEngine {
     this.gains[from].gain.linearRampToValueAtTime(0, now + seconds);
     this.fading = true;
     this.active = to;
-    next.play().catch(() => {});
+    next.play().catch((e) => {
+      if ((e as DOMException).name === "NotAllowedError") this.emit("blocked");
+      this.emit("status");
+    });
     this.resetClock(0);
     this.emit("duration");
     this.fadeTimer = window.setTimeout(() => {
@@ -357,6 +388,8 @@ class AudioEngine {
       this.els[from].load();
       this.fading = false;
       this.fadeTimer = null;
+      // Новый трек оказался короче самого перехода — его «конец» пришёлся на кроссфейд.
+      if (next.ended) this.emit("ended");
     }, seconds * 1000 + 50);
   }
 

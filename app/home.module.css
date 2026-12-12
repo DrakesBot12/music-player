@@ -57,6 +57,8 @@
   letter-spacing: -0.035em;
   text-align: center;
   text-wrap: balance;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   animation: heroIn 0.6s var(--ease-out);
   text-shadow: 0 6px 40px rgba(0, 0, 0, 0.25);
 }
@@ -135,17 +137,6 @@
 .roundBtn:disabled {
   opacity: 0.4;
   pointer-events: none;
-}
-.emptyCard {
-  padding: 28px;
-  border-radius: 20px;
-  background: var(--bg-1);
-  border: 1px dashed var(--line-2);
-  max-width: 640px;
-}
-.emptyCard p {
-  line-height: 1.6;
-  margin: 0 0 18px;
 }
 .controls .vol {
   flex: none;

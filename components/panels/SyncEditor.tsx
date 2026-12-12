@@ -6,7 +6,7 @@ import { engine } from "@/lib/audio/engine";
 import { useLyrics } from "@/store/lyrics";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
-import { toast } from "@/store/ui";
+import { guardPanel, toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";
 import { PlayIcon } from "../player/PlayIcon";
 import s from "./panels.module.css";
@@ -14,13 +14,21 @@ import s from "./panels.module.css";
 /** Строка редактора: время -1 — ещё не расставлено. */
 type EdLine = { time: number; text: string; words?: { text: string; time: number }[] };
 
+/** Шаг истории. offset — только у «Вшить»: вместе со строками возвращается и сдвиг. */
+type Step = { lines: EdLine[]; offset?: number };
+
 const REACTION = 0.12; // поправка на реакцию при нажатии, сек
 
+/** «м:сс.сс» или просто секунды. Пустое и мусор — null (аудит C-05). */
 function parseTimeInput(v: string): number | null {
-  const m = v.trim().match(/^(\d{1,3}):(\d{1,2}(?:[.,]\d{1,3})?)$/);
-  if (m) return Number(m[1]) * 60 + Number(m[2].replace(",", "."));
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+  const s = v.trim();
+  const m = s.match(/^(\d{1,3}):(\d{1,2}(?:[.,]\d{1,3})?)$/);
+  if (m) {
+    const sec = Number(m[2].replace(",", "."));
+    return sec < 60 ? Number(m[1]) * 60 + sec : null;
+  }
+  if (!/^\d{1,5}(?:[.,]\d{1,3})?$/.test(s)) return null;
+  return Number(s.replace(",", "."));
 }
 
 function wordsOf(l: EdLine): { text: string; time: number }[] {
@@ -43,7 +51,12 @@ function fillWords(ws: { text: string; time: number }[], start: number, end: num
   return out.map((w, i) => ({ text: w.text, time: w.time, end: out[i + 1]?.time ?? end }));
 }
 
-export function SyncEditor({ track }: { track: Track }) {
+export function SyncEditor({ track: current }: { track: Track }) {
+  // Аудит C-01: редактор закреплён за треком, с которым его открыли. Если трек
+  // сменился (доиграл, пропустили), правки всё равно сохраняются в «свой» трек,
+  // а тапы выключены — время теперь идёт от чужого звука.
+  const [track] = useState(current);
+  const away = current.id !== track.id;
   const lyr = useLyrics();
   const wordMode = track.lyricsMode === "word";
   const initial = useMemo<EdLine[]>(() => {
@@ -54,19 +67,22 @@ export function SyncEditor({ track }: { track: Track }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [lines, setLines] = useState<EdLine[]>(initial);
-  const [past, setPast] = useState<EdLine[][]>([]);
-  const [future, setFuture] = useState<EdLine[][]>([]);
+  const [past, setPast] = useState<Step[]>([]);
+  const [future, setFuture] = useState<Step[]>([]);
   const [cursor, setCursor] = useState(() => Math.max(0, initial.findIndex((l) => l.time < 0)));
   const [wordCursor, setWordCursor] = useState(0);
   const [dirty, setDirty] = useState(!!lyr.draftPlain);
   const [offset, setOffset] = useState(track.lyricsOffset ?? 0);
-  const time = usePlayer((p) => p.time);
+  /** Сдвиг вшит в строки, но файл ещё старый: новый сдвиг запишем только вместе с ним (аудит C-07) */
+  const [baked, setBaked] = useState(false);
+  /** Альбом, автор, длина и прочее из шапки файла — сохраняем как были. Новый текст чужую шапку не берёт. */
+  const [meta] = useState(() => (lyr.draftPlain ? {} : (lyr.lyrics?.meta ?? {})));
   const playing = usePlayer((p) => p.playing);
   const listRef = useRef<HTMLDivElement>(null);
 
   const commit = useCallback(
-    (next: EdLine[]) => {
-      setPast((p) => [...p.slice(-99), lines]);
+    (next: EdLine[], wasOffset?: number) => {
+      setPast((p) => [...p.slice(-99), { lines, offset: wasOffset }]);
       setFuture([]);
       setLines(next);
       setDirty(true);
@@ -75,21 +91,46 @@ export function SyncEditor({ track }: { track: Track }) {
   );
 
   const undo = useCallback(() => {
-    if (!past.length) return;
-    setFuture((f) => [lines, ...f]);
-    setLines(past[past.length - 1]);
+    const step = past[past.length - 1];
+    if (!step) return;
+    setFuture((f) => [{ lines, offset: step.offset == null ? undefined : offset }, ...f]);
+    setLines(step.lines);
+    setDirty(true);
+    if (step.offset != null) {
+      setOffset(step.offset);
+      setBaked((b) => !b);
+    }
     setPast((p) => p.slice(0, -1));
-  }, [past, lines]);
+  }, [past, lines, offset]);
   const redo = useCallback(() => {
-    if (!future.length) return;
-    setPast((p) => [...p, lines]);
-    setLines(future[0]);
+    const step = future[0];
+    if (!step) return;
+    setPast((p) => [...p, { lines, offset: step.offset == null ? undefined : offset }]);
+    setLines(step.lines);
+    setDirty(true);
+    if (step.offset != null) {
+      setOffset(step.offset);
+      setBaked((b) => !b);
+    }
     setFuture((f) => f.slice(1));
-  }, [future, lines]);
+  }, [future, lines, offset]);
+
+  // Закрыть панель с несохранёнными правками — только с подтверждением.
+  const unsaved = dirty && past.length + future.length > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const off = guardPanel(() => confirm("Правки в синхронизации не сохранены и пропадут. Закрыть?"));
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      off();
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, [unsaved]);
 
   /** Тап: ставим время текущей строке (или слову) и переходим дальше. */
   const tap = useCallback(() => {
-    if (!lines.length) return;
+    if (!lines.length || away) return;
     if (cursor >= lines.length) {
       toast("Все строки расставлены — можно сохранять");
       return;
@@ -99,6 +140,14 @@ export function SyncEditor({ track }: { track: Track }) {
     const next = lines.map((l) => ({ ...l, words: l.words ? l.words.map((w) => ({ ...w })) : undefined }));
     if (wordMode) {
       const ws = wordsOf(next[i]).map((w) => ({ ...w }));
+      // Пустая строка (проигрыш): слов нет — ставим время строке и идём дальше (аудит C-04).
+      if (!ws.length) {
+        next[i].time = t;
+        commit(next);
+        setWordCursor(0);
+        setCursor(Math.min(i + 1, lines.length));
+        return;
+      }
       const wi = Math.min(wordCursor, ws.length - 1);
       ws[wi].time = t;
       if (wi === 0) next[i].time = t;
@@ -114,7 +163,7 @@ export function SyncEditor({ track }: { track: Track }) {
       commit(next);
       setCursor(Math.min(i + 1, lines.length));
     }
-  }, [lines, cursor, wordCursor, wordMode, offset, commit]);
+  }, [lines, cursor, wordCursor, wordMode, offset, commit, away]);
 
   const untap = useCallback(() => {
     if (wordMode && wordCursor > 0) {
@@ -133,6 +182,7 @@ export function SyncEditor({ track }: { track: Track }) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const typing = !!el.closest("input, textarea, select");
+      if (el.closest("[role=menu]")) return;
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
         if (typing) return;
         e.preventDefault();
@@ -153,6 +203,7 @@ export function SyncEditor({ track }: { track: Track }) {
       switch (e.code) {
         case "Space":
           e.preventDefault();
+          if (away) break;
           if (!playing) P.play();
           else tap();
           break;
@@ -166,10 +217,12 @@ export function SyncEditor({ track }: { track: Track }) {
           break;
         case "ArrowLeft":
           e.preventDefault();
+          if (away) break;
           P.seek(engine.currentTime - (e.shiftKey ? 5 : 2));
           break;
         case "ArrowRight":
           e.preventDefault();
+          if (away) break;
           P.seek(engine.currentTime + (e.shiftKey ? 5 : 2));
           break;
         case "ArrowUp":
@@ -186,7 +239,7 @@ export function SyncEditor({ track }: { track: Track }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tap, untap, undo, redo, playing, lines.length]);
+  }, [tap, untap, undo, redo, playing, lines.length, away]);
 
   // Держим строку под курсором в поле зрения. Прокручиваем только саму панель:
   // scrollIntoView двигал и предков — весь полноэкранный плеер уезжал влево.
@@ -200,14 +253,16 @@ export function SyncEditor({ track }: { track: Track }) {
   }, [cursor]);
 
   // Какая строка звучит сейчас (по уже расставленным)
-  const playingIdx = useMemo(() => {
-    const t = time - offset;
+  // Подписка на номер строки, а не на время: иначе весь список перерисовывался бы 4 раза в секунду.
+  const playingIdx = usePlayer((p) => {
+    if (away) return -1;
+    const t = p.time - offset;
     let idx = -1;
     lines.forEach((l, i) => {
       if (l.time >= 0 && l.time <= t && (idx < 0 || l.time >= lines[idx].time)) idx = i;
     });
     return idx;
-  }, [lines, time, offset]);
+  });
 
   const setLine = (i: number, patch: Partial<EdLine>) => commit(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const nudge = (i: number, d: number) => {
@@ -220,7 +275,8 @@ export function SyncEditor({ track }: { track: Track }) {
 
   const saveOffset = (v: number) => {
     setOffset(v);
-    useLibrary.getState().updateTrack(track.id, { lyricsOffset: v });
+    if (baked) setDirty(true);
+    else useLibrary.getState().updateTrack(track.id, { lyricsOffset: v });
   };
 
   const save = async () => {
@@ -241,9 +297,11 @@ export function SyncEditor({ track }: { track: Track }) {
       }
       return line;
     });
-    const lrc = serializeLRC({ lines: recomputeEnds(asLines, dur), meta: { ti: track.title, ar: track.artist } }, asLines.some((l) => l.words));
-    await useLyrics.getState().save(track.id, lrc);
-    useLyrics.getState().setDraftPlain(null);
+    const lrc = serializeLRC({ lines: recomputeEnds(asLines, dur), meta: { ...meta, ti: track.title, ar: track.artist } }, asLines.some((l) => l.words));
+    if (!(await useLyrics.getState().save(track.id, lrc))) return;
+    if ((useLibrary.getState().byId[track.id]?.lyricsOffset ?? 0) !== offset) await useLibrary.getState().updateTrack(track.id, { lyricsOffset: offset }).catch(() => {});
+    if (useLyrics.getState().trackId === track.id) useLyrics.getState().setDraftPlain(null);
+    setBaked(false);
     setDirty(false);
     const untimed = lines.length - timed.length;
     toast(untimed ? `Сохранено. Строк без времени: ${untimed} — они не попали в файл` : "Сохранено в lyrics.lrc");
@@ -257,9 +315,11 @@ export function SyncEditor({ track }: { track: Track }) {
         time: l.time >= 0 ? Math.max(0, l.time + offset) : l.time,
         words: l.words?.map((w) => ({ ...w, time: w.time >= 0 ? Math.max(0, w.time + offset) : w.time })),
       })),
+      offset,
     );
-    saveOffset(0);
-    toast("Сдвиг перенесён в тайминги — не забудьте сохранить");
+    setOffset(0);
+    setBaked((b) => !b);
+    toast("Сдвиг перенесён в тайминги — запишется, когда нажмёте «Сохранить»");
   };
 
   if (!lines.length) {
@@ -275,15 +335,26 @@ export function SyncEditor({ track }: { track: Track }) {
   return (
     <>
       <div className={s.syncBar}>
+        {away && (
+          <div className={s.awayNote}>
+            <span>
+              Сейчас играет другой трек. Правки сохранятся в «{track.title}», а тапы вернутся, когда он снова заиграет.
+            </span>
+            <button className="btn small" onClick={() => void usePlayer.getState().playId(track.id)}>
+              Вернуться к треку
+            </button>
+          </div>
+        )}
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button className="play-btn" style={{ width: 38, height: 38 }} onClick={() => usePlayer.getState().toggle()} title="Пауза (Enter)">
             <PlayIcon size={18} />
           </button>
-          <button className="btn small primary" onClick={tap} title="Пробел">
+          <button className="btn small primary" onClick={tap} disabled={away} title="Пробел">
             <Icon name="tap" size={14} /> Тап
           </button>
           <button
             className="btn small"
+            disabled={away}
             onClick={() => {
               setCursor(0);
               setWordCursor(0);
@@ -313,6 +384,7 @@ export function SyncEditor({ track }: { track: Track }) {
             max={5}
             step={0.05}
             value={offset}
+            aria-label="Сдвиг всего текста, секунды"
             style={{ "--p": `${((offset + 5) / 10) * 100}%` } as React.CSSProperties}
             onChange={(e) => saveOffset(Number(e.target.value))}
           />
@@ -359,6 +431,7 @@ export function SyncEditor({ track }: { track: Track }) {
                 <button className={`icon-btn ${s.mini}`} onClick={() => nudge(i, 0.1)} title="Позже на 0.1 с">+.1</button>
                 <button
                   className={`icon-btn ${s.mini}`}
+                  disabled={away}
                   onClick={(e) => {
                     e.stopPropagation();
                     setLine(i, { time: Math.max(0, engine.time() - offset) });
@@ -411,6 +484,7 @@ export function SyncEditor({ track }: { track: Track }) {
                       className={`${s.wordChip} ${i === cursor && j === wordCursor ? s.on : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (away) return;
                         const nw = ws.map((x, k) => (k === j ? { ...x, time: Math.max(0, engine.time() - offset - REACTION) } : x));
                         setLine(i, { words: nw, time: j === 0 ? nw[0].time : l.time });
                       }}
@@ -442,7 +516,8 @@ function TimeField({ value, onChange }: { value: number; onChange: (t: number) =
       onBlur={() => {
         if (text != null) {
           const t = parseTimeInput(text);
-          if (t != null && t >= 0) onChange(t);
+          // Без изменений — не трогаем строку (иначе лишний шаг в «Отменить»).
+          if (t != null && t >= 0 && Math.abs(t - value) > 0.0005) onChange(t);
         }
         setText(null);
       }}

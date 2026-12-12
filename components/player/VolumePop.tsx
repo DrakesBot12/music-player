@@ -1,6 +1,8 @@
 "use client";
+import { useRef } from "react";
 import { usePlayer } from "@/store/player";
 import { Icon } from "../ui/Icon";
+import { useWheelVolume } from "./useWheelVolume";
 import s from "./player.module.css";
 
 /**
@@ -13,14 +15,12 @@ export function VolumePop({ className, dark = false, glass = false }: { classNam
   const v = muted ? 0 : volume;
   const P = usePlayer.getState();
 
-  const onWheel = (e: React.WheelEvent) => {
-    const next = Math.max(0, Math.min(1, v - Math.sign(e.deltaY) * 0.05));
-    P.setVolume(next);
-  };
+  const box = useRef<HTMLDivElement>(null);
+  useWheelVolume(box);
 
   return (
-    <div className={`${s.volPop} ${dark ? s.volPopDark : ""} ${className ?? ""}`} onWheel={onWheel} data-lg-glass={glass ? "" : undefined}>
-      <button className={s.volPopBtn} onClick={P.toggleMute} title="Без звука (M)" aria-label="Громкость">
+    <div ref={box} className={`${s.volPop} ${dark ? s.volPopDark : ""} ${className ?? ""}`} data-lg-glass={glass ? "" : undefined}>
+      <button className={s.volPopBtn} onClick={P.toggleMute} title="Без звука (M)" aria-label="Без звука" aria-pressed={muted}>
         <Icon name={v === 0 ? "mute" : v < 0.5 ? "volume-low" : "volume"} />
       </button>
       <div className={s.volPopSlide}>

@@ -91,7 +91,12 @@ npm run build    # статический сайт в папке out/
 
 1. Создайте проект на [supabase.com](https://supabase.com) и выполните [`supabase/schema.sql`](supabase/schema.sql) в SQL Editor.
 2. Скопируйте `.env.example` в `.env.local` и впишите адрес проекта и публичный (anon) ключ.
-3. В Supabase → Authentication создайте пользователя-владельца. Войдя под ним в «Настройках», вы сможете добавлять и удалять треки для всех; остальные слушают и меняют оформление только у себя.
+3. В Supabase → Authentication создайте пользователя-владельца и выключите регистрацию и анонимный вход (Sign In / Providers → «Allow new users to sign up», «Allow anonymous sign-ins»).
+4. Назначьте себя владельцем — один раз в SQL Editor:
+   ```sql
+   insert into public.admins (user_id) select id from auth.users where email = 'ваша@почта';
+   ```
+   Войдя под этим аккаунтом в «Настройках», вы сможете добавлять и удалять треки для всех; остальные слушают и меняют оформление только у себя.
 
 ## Формат библиотеки: «папка = трек»
 

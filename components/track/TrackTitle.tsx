@@ -36,7 +36,13 @@ export function TrackTitle({ track, className }: { track: Track; className?: str
           if (places.length === 1) go(places[0].href);
           else menu.open(e);
         }}
-        onKeyDown={(e) => e.key === "Enter" && places.length === 1 && go(places[0].href)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          // несколько альбомов/плейлистов — открыть их список и с клавиатуры (аудит D-06)
+          if (places.length === 1) go(places[0].href);
+          else menu.open(e);
+        }}
         onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
         onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "")}
       >

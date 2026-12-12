@@ -31,6 +31,17 @@ from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_UPLOAD = 400 * 1024 * 1024  # 400 МБ хватит и на длинный flac
+MAX_PENDING = 3  # заданий в очереди и в работе разом
+
+# Каким сайтам можно обращаться к помощнику (аудит A-05). Чужая открытая
+# страница в браузере тоже «с этого компьютера» — её не пускаем.
+ALLOWED_ORIGINS = {
+    "https://music-player-gamma-sooty.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:4173",
+}
+PORT = {"value": 8765}
 
 # Модель качаем обычным HTTP: новый протокол hf-xet на медленном канале почти стоит.
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
@@ -147,10 +158,9 @@ def split_lines(segments: list[list], lang: str | None) -> list[list]:
 
 
 def fmt(t: float) -> str:
-    t = max(0.0, t)
-    m = int(t // 60)
-    s = t - m * 60
-    return f"{m:02d}:{s:05.2f}"
+    # сначала округляем до сотых, потом делим на минуты — иначе 59.996 даёт «00:60.00»
+    m, cs = divmod(round(max(0.0, t) * 100), 6000)
+    return f"{m:02d}:{cs // 100:02d}.{cs % 100:02d}"
 
 
 def clean_word(s: str) -> str:
@@ -351,11 +361,27 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        # Chrome: запросы с сайта в интернете к 127.0.0.1 (Private Network Access)
-        self.send_header("Access-Control-Allow-Private-Network", "true")
+        origin = self.headers.get("Origin")
+        if origin and origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "*")
+            # Chrome: запросы с сайта в интернете к 127.0.0.1 (Private Network Access)
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Vary", "Origin")
+
+    def allowed(self) -> bool:
+        """Только свои сайты и только по адресу 127.0.0.1/localhost (защита от DNS rebinding)."""
+        host = (self.headers.get("Host") or "").lower()
+        port = PORT["value"]
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            self.send_json(403, {"error": "чужой адрес"})
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin not in ALLOWED_ORIGINS:
+            self.send_json(403, {"error": "этому сайту нельзя — добавьте его: --allow-origin"})
+            return False
+        return True
 
     def send_json(self, code: int, obj: dict):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -367,12 +393,16 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_OPTIONS(self):
+        if not self.allowed():
+            return
         self.send_response(204)
         self.cors()
         self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
     def do_GET(self):
+        if not self.allowed():
+            return
         if self.path.rstrip("/") == "/health":
             return self.send_json(
                 200,
@@ -396,8 +426,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "не найдено"})
 
     def do_POST(self):
+        if not self.allowed():
+            return
         if self.path.rstrip("/") != "/jobs":
             return self.send_json(404, {"error": "не найдено"})
+        with JOBS_LOCK:
+            pending = sum(1 for j in JOBS.values() if j["status"] in ("queued", "running"))
+        if pending >= MAX_PENDING:
+            return self.send_json(429, {"error": "помощник занят — дождитесь, пока закончатся текущие расшифровки"})
         ctype = self.headers.get("Content-Type", "")
         length = int(self.headers.get("Content-Length") or 0)
         if not ctype.startswith("multipart/form-data") or length <= 0:
@@ -419,6 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                 file_name = part.get_filename() or file_name
             elif name:
                 fields[name] = data.decode("utf-8", "replace").strip()
+        del body, msg  # не держать в памяти вторую копию файла
         if not file_bytes:
             return self.send_json(400, {"error": "нет файла"})
 
@@ -450,8 +487,16 @@ def main():
     )
     ap.add_argument("--device", default=os.environ.get("MSC_DEVICE", "auto"), choices=["auto", "cpu", "cuda"])
     ap.add_argument("--no-vad", action="store_true", help="не вырезать тишину (если пропадают тихие куплеты)")
+    ap.add_argument(
+        "--allow-origin",
+        action="append",
+        default=[],
+        help="ещё один сайт, которому можно обращаться к помощнику (например, https://мой-домен.ru); можно несколько раз",
+    )
     args = ap.parse_args()
     OPTS["vad"] = not args.no_vad
+    PORT["value"] = args.port
+    ALLOWED_ORIGINS.update(o.rstrip("/") for o in args.allow_origin)
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")

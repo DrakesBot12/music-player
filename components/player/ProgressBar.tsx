@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { engine } from "@/lib/audio/engine";
 import { fmt, usePointerSeek } from "./seek";
+import { playheadTime, setSliderTime, usePlayhead } from "./usePlayhead";
 import s from "./player.module.css";
 
 /**
@@ -20,25 +21,21 @@ export function ProgressBar({
   /** Скрытое время не занимает места (плашка с фоном не стоит пустой высокой) */
   collapse?: boolean;
 }) {
-  const { ref: bar, dragRef, drag, duration, handlers } = usePointerSeek();
+  const { ref: bar, dragRef, drag, duration, handlers, onKeyDown } = usePointerSeek();
   const fill = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
   const cur = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      const d = engine.duration || duration;
-      const t = dragRef.current ?? engine.time();
-      const p = d ? Math.min(1, t / d) : 0;
-      if (fill.current) fill.current.style.transform = `scaleX(${p})`;
-      if (thumb.current) thumb.current.style.left = `${p * 100}%`;
-      if (cur.current) cur.current.textContent = fmt(t);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [duration, dragRef]);
+  usePlayhead(() => {
+    const d = engine.duration || duration;
+    const t = playheadTime(dragRef.current);
+    const p = d ? Math.min(1, t / d) : 0;
+    if (fill.current) fill.current.style.transform = `scaleX(${p})`;
+    if (thumb.current) thumb.current.style.left = `${p * 100}%`;
+    const label = fmt(t);
+    if (cur.current && cur.current.textContent !== label) cur.current.textContent = label;
+    setSliderTime(bar.current, t, d);
+  }, drag != null);
 
   return (
     <div className={`${s.progress} ${compact ? s.progressCompact : ""} ${timesOnHover ? s.progressHover : ""} ${collapse ? s.progressCollapse : ""} ${drag != null ? s.progressActive : ""}`}>
@@ -49,8 +46,10 @@ export function ProgressBar({
         role="slider"
         aria-label="Позиция"
         aria-valuemin={0}
-        aria-valuemax={duration}
-        aria-valuenow={Math.round(drag ?? 0)}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={0}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
       >
         <div className={s.barInner}>
           <div className={s.barTrack}>

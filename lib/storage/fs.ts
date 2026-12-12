@@ -84,6 +84,34 @@ export async function readJSON<T>(dir: FileSystemDirectoryHandle, name: string):
   }
 }
 
+/**
+ * Как readJSON, но различает «файла нет» и «файл есть, но не прочитался или битый»
+ * (аудит A-06): во втором случае его нельзя молча перезаписывать пустым.
+ */
+export async function readJSONChecked<T>(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+): Promise<{ state: "missing" } | { state: "ok"; value: T } | { state: "broken"; text: string | null }> {
+  let file: File;
+  try {
+    file = await (await dir.getFileHandle(name)).getFile();
+  } catch (e) {
+    if ((e as DOMException)?.name === "NotFoundError") return { state: "missing" };
+    return { state: "broken", text: null };
+  }
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    return { state: "broken", text: null };
+  }
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === "object" && !Array.isArray(v)) return { state: "ok", value: v as T };
+  } catch {}
+  return { state: "broken", text };
+}
+
 export async function writeFile(dir: FileSystemDirectoryHandle, name: string, data: Blob | string) {
   const h = await dir.getFileHandle(name, { create: true });
   const w = await h.createWritable();

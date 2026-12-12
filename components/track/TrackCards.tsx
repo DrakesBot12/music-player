@@ -23,7 +23,7 @@ export function TrackCards({ ids }: { ids: string[] }) {
         <div
           key={t.id}
           className={`${s.card} ${menu?.track.id === t.id ? s.cardOpen : ""}`}
-          onClick={() => usePlayer.getState().playId(t.id, valid)}
+          onClick={(e) => e.detail < 2 && usePlayer.getState().playId(t.id, valid)}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu({ track: t, anchor: { x: e.clientX, y: e.clientY } });
@@ -31,9 +31,10 @@ export function TrackCards({ ids }: { ids: string[] }) {
         >
           <div className={s.cardCover}>
             <Cover track={t} size="100%" radius={12} />
-            <span className={`play-btn ${s.cardPlay}`} style={ownPlayStyle(t.color)}>
+            {/* нажатие всплывает до карточки — она и включает трек */}
+            <button className={`play-btn ${s.cardPlay}`} style={ownPlayStyle(t.color)} aria-label={`Играть: ${t.title}`}>
               <Icon name="play" size={20} />
-            </span>
+            </button>
             <button
               className={s.cardMore}
               aria-label="Ещё"

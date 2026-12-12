@@ -65,8 +65,8 @@ function DuplicatesModal({ groups, onClose }: { groups: Track[][]; onClose: () =
     setBusy({ done: 0, total: ids.length });
     let done = 0;
     for (const id of ids) {
-      await lib.deleteTrack(id);
-      setBusy({ done: ++done, total: ids.length });
+      if (await lib.deleteTrack(id)) done++;
+      setBusy({ done, total: ids.length });
     }
     toast(`Удалено дубликатов: ${done}${ids.length < to.size ? " (играющий сейчас — оставлен)" : ""}`);
     onClose();

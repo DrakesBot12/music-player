@@ -100,7 +100,8 @@
   transform: translateY(6px);
   transition: opacity 0.2s, transform 0.2s;
 }
-.releaseCard:hover .releasePlay {
+.releaseCard:hover .releasePlay,
+.releasePlay:focus-visible {
   opacity: 1;
   transform: none;
 }

@@ -4,6 +4,7 @@ import type { Lyrics } from "@/lib/types";
 import { parseLRC } from "@/lib/lyrics/lrc";
 import { autoFindLyrics } from "@/lib/lyrics/lrclib";
 import { useLibrary } from "./library";
+import { toast } from "./ui";
 
 type Status = "idle" | "loading" | "searching" | "ready" | "none";
 
@@ -16,11 +17,25 @@ interface LyricsState {
   draftPlain: string | null;
   setDraftPlain(text: string | null): void;
   load(id: string | null, force?: boolean): Promise<void>;
-  /** Сохранить новый текст (LRC) и сразу показать */
-  save(id: string, lrc: string | null): Promise<void>;
+  /** Сохранить новый текст (LRC) и сразу показать. false — не сохранилось (об ошибке уже сказали) или передумали. */
+  save(id: string, lrc: string | null): Promise<boolean>;
 }
 
 let token = 0;
+/** Идущий автопоиск — при смене трека обрываем, чтобы запросы не копились */
+let searching: AbortController | null = null;
+
+const linesKey = (l: Lyrics | null) => (l ? JSON.stringify(l.lines.map((x) => x.text)) : "");
+
+/** Стили отдельных строк и слов привязаны к номерам: сменился текст — они уедут на чужие строки. */
+async function stylesWillShift(id: string, lrc: string | null): Promise<boolean> {
+  const o = useLibrary.getState().byId[id]?.overrides;
+  if (!Object.keys(o?.lines ?? {}).length && !Object.keys(o?.words ?? {}).length) return false;
+  if (!lrc) return true;
+  const st = useLyrics.getState();
+  const was = st.trackId === id && st.lyrics ? st.lyrics : parseLRC((await useLibrary.getState().readLyrics(id).catch(() => null)) ?? "");
+  return linesKey(was) !== linesKey(parseLRC(lrc));
+}
 
 export const useLyrics = create<LyricsState>((set, get) => ({
   trackId: null,
@@ -33,6 +48,8 @@ export const useLyrics = create<LyricsState>((set, get) => ({
   async load(id, force = false) {
     if (!force && id === get().trackId && get().status !== "idle") return;
     const my = ++token;
+    searching?.abort();
+    searching = null;
     if (!id) return set({ trackId: null, status: "idle", raw: null, lyrics: null });
     set({ trackId: id, status: "loading", raw: null, lyrics: null, draftPlain: null });
     const lib = useLibrary.getState();
@@ -40,12 +57,21 @@ export const useLyrics = create<LyricsState>((set, get) => ({
     let raw = await lib.readLyrics(id).catch(() => null);
     if (my !== token) return;
 
-    if (!raw && t && !t.lyricsAutoSearched && navigator.onLine) {
+    // без длительности не проверить, тот ли это трек, — тогда только ручной поиск
+    if (!raw && t?.duration && !t.lyricsAutoSearched && navigator.onLine) {
       set({ status: "searching" });
-      raw = await autoFindLyrics(t.title, t.artist, t.duration);
+      let failed = false;
+      const ctl = (searching = new AbortController());
+      raw = await autoFindLyrics(t.title, t.artist, t.duration, ctl.signal).catch(() => {
+        failed = true;
+        return null;
+      });
       if (my !== token) return;
-      lib.updateTrack(id, { lyricsAutoSearched: true }).catch(() => {});
+      // Сеть подвела — флаг не ставим, поищем в следующий раз (аудит C-06).
+      if (!failed) lib.updateTrack(id, { lyricsAutoSearched: true }).catch(() => {});
       if (raw) await lib.writeLyrics(id, raw, { quiet: true }).catch(() => {});
+      // Пока писали файл, могли переключить трек (аудит C-02).
+      if (my !== token) return;
     }
     if (!raw) {
       // Текст без таймингов из папки трека — его можно расставить в «Синхронизации».
@@ -58,7 +84,27 @@ export const useLyrics = create<LyricsState>((set, get) => ({
   },
 
   async save(id, lrc) {
-    await useLibrary.getState().writeLyrics(id, lrc);
+    const shift = await stylesWillShift(id, lrc);
+    if (
+      shift &&
+      lrc &&
+      !confirm("У отдельных строк или слов этого трека есть своё оформление. Текст меняется, номера строк съедут, поэтому это оформление сбросится. Сохранить новый текст?")
+    )
+      return false;
+    // Ручное сохранение отменяет идущий автопоиск этого трека, иначе он
+    // перезапишет выбранный текст своим (аудит C-03).
+    if (get().trackId === id) {
+      ++token;
+      if (get().status === "searching" || get().status === "loading") set({ status: get().lyrics ? "ready" : "none" });
+    }
+    searching?.abort();
+    try {
+      await useLibrary.getState().writeLyrics(id, lrc);
+    } catch (e) {
+      toast(`Текст не сохранился: ${(e as Error).message || "нет доступа к папке или сети"}`);
+      return false;
+    }
+    if (shift) await useLibrary.getState().updateTrack(id, { overrides: undefined }).catch(() => {});
     if (get().trackId === id) {
       const t = useLibrary.getState().byId[id];
       if (!lrc) set({ raw: null, lyrics: null, status: "none" });
@@ -67,5 +113,6 @@ export const useLyrics = create<LyricsState>((set, get) => ({
         set({ raw: lrc, lyrics, status: lyrics.lines.length ? "ready" : "none" });
       }
     }
+    return true;
   },
 }));

@@ -15,7 +15,7 @@
   --line-2: rgba(255, 255, 255, 0.14);
   --text: #f5f5f8;
   --text-2: #9293a3;
-  --text-3: #74758a;
+  --text-3: #8a8b9e;
   --accent: #f02acb;
   --accent-hover: #f55bd7;
   /* на розовом — тёмный текст: белый даёт контраст 3,5 : 1, мелкие подписи не читаются */
@@ -120,10 +120,12 @@
 @property --logo-5 { syntax: "<color>"; inherits: true; initial-value: #4c1048; }
 @property --logo-6 { syntax: "<color>"; inherits: true; initial-value: #140c19; }
 @property --logo-7 { syntax: "<color>"; inherits: true; initial-value: #0c0b12; }
+/* Аудит D-02: каждый кадр такого перехода пересчитывает стили всей страницы,
+   поэтому плавно меняются только крупные заливки, и чуть быстрее;
+   акцент, логотип и мелкие оттенки переключаются сразу. */
 :root {
-  transition-property: --accent, --accent-hover, --accent-ink, --accent-soft, --brand-purple, --brand-lavender, --bg, --bg-1, --bg-2, --bg-3, --bg-4,
-    --app-bg, --logo-1, --logo-2, --logo-3, --logo-4, --logo-5, --logo-6, --logo-7;
-  transition-duration: 1s;
+  transition-property: --bg, --bg-1, --bg-2, --app-bg;
+  transition-duration: 0.6s;
   transition-timing-function: ease;
 }
 /* пружина точнее, где браузер умеет linear(): мягкий доезд с отскоком на 1 % */
@@ -579,8 +581,21 @@ input[type="color"]::-webkit-color-swatch {
     transform: rotate(360deg);
   }
 }
+/* «Меньше движения» в системе: всё появляется сразу, ничего не ездит и не мигает.
+   Индикатор загрузки крутится, но медленно — иначе он выглядит зависшим. */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
   .spinner {
-    animation-duration: 2.4s;
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
   }
 }

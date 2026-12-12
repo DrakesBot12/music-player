@@ -2,8 +2,10 @@
 import { useState } from "react";
 import { expandZips, fromFileList } from "@/lib/library";
 import { matchTrack } from "@/lib/match";
+import type { Playlist } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
+import { importFrom } from "./importFrom";
 
 /** Найти в библиотеке недостающие треки плейлиста и поставить их в конец. Возвращает, сколько ещё не хватает. */
 function recheckMissing(pid: string): number {
@@ -31,16 +33,18 @@ const ymSearch = (m: { title: string; artist: string }) =>
  * Треки плейлиста, которых нет в библиотеке. Лира не скачивает музыку сама — пользователь
  * добавляет свои файлы, а они сразу встают в плейлист.
  */
+const NONE: NonNullable<Playlist["missing"]> = []; // один и тот же пустой список: новый на каждый вызов зациклил бы перерисовку
+
 export function MissingTracks({ playlistId, compact }: { playlistId: string; compact?: boolean }) {
-  const missing = useLibrary((l) => l.data.playlists.find((p) => p.id === playlistId)?.missing ?? []);
+  const missing = useLibrary((l) => l.data.playlists.find((p) => p.id === playlistId)?.missing ?? NONE);
   const importing = useLibrary((l) => l.importing);
   const [result, setResult] = useState<{ added: number; left: number } | null>(null);
 
   const addFiles = async (list: FileList | null) => {
     if (!list?.length) return;
     const before = missing.length;
-    const files = await expandZips(fromFileList(list));
-    await useLibrary.getState().importFiles(files);
+    const picked = fromFileList(list);
+    if (!(await importFrom((onError) => expandZips(picked, onError)))) return;
     const left = recheckMissing(playlistId);
     setResult({ added: before - left, left });
   };

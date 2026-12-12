@@ -7,12 +7,12 @@ export function Toasts() {
   const toasts = useUI((u) => u.toasts);
   const dismiss = useUI((u) => u.dismiss);
   return (
-    <div className={s.toasts}>
+    <div className={s.toasts} role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={s.toast}>
           {t.icon && <Icon name={t.icon} size={18} />}
           <span>{t.text}</span>
-          <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => dismiss(t.id)}>
+          <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => dismiss(t.id)} aria-label="Закрыть уведомление">
             <Icon name="close" size={14} />
           </button>
         </div>

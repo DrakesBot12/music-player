@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLibrary } from "@/store/library";
 import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
@@ -32,6 +32,7 @@ export default function SettingsPage() {
   const themeColor = usePrefs((p) => p.themeColor);
   // поле HEX — своё состояние, чтобы можно было стереть и набрать цвет заново
   const [hex, setHex] = useState(themeColor);
+  const colorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hexFor, setHexFor] = useState(themeColor);
   if (hexFor !== themeColor) {
     setHexFor(themeColor);
@@ -44,35 +45,91 @@ export default function SettingsPage() {
     });
 
   useEffect(() => {
-    pingTranscriber(st.transcriberUrl).then((r) =>
-      setHelper(r.ok ? `на связи (${r.model}, ${r.device === "cuda" ? "видеокарта" : "процессор"})` : "не запущен"),
-    );
+    // адрес набирают по букве — спрашиваем, когда ввод замер, и слушаем только последний ответ
+    let alive = true;
+    const timer = setTimeout(() => {
+      pingTranscriber(st.transcriberUrl).then(
+        (r) => alive && setHelper(r.ok ? `на связи (${r.model}, ${r.device === "cuda" ? "видеокарта" : "процессор"})` : "не запущен"),
+      );
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, [st.transcriberUrl]);
 
 
-  /** Вся библиотека в zip — чтобы перенести на телефон. */
+  /**
+   * Вся библиотека в zip — чтобы перенести на телефон. Архив собирается потоком
+   * (аудит D-04): где можно — сразу в файл на диске, иначе кусками в Blob,
+   * без второй полной копии в памяти и без замирания интерфейса.
+   */
   const exportZip = async () => {
     if (!root) return;
+    const NAME = "Лира-библиотека.zip";
+    type Picker = (o: object) => Promise<FileSystemFileHandle>;
+    const picker = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker;
+    let out: FileSystemWritableFileStream | null = null;
+    if (picker) {
+      try {
+        const h = await picker({ suggestedName: NAME, types: [{ description: "Архив zip", accept: { "application/zip": [".zip"] } }] });
+        out = await h.createWritable();
+      } catch (e) {
+        if ((e as DOMException).name === "AbortError") return; // передумали
+      }
+    }
     setZipping(true);
+    const parts: BlobPart[] = [];
+    let writes: Promise<void> = Promise.resolve();
     try {
-      const files: Record<string, Uint8Array> = {};
+      const { Zip, ZipPassThrough } = await import("fflate");
+      let finish!: () => void;
+      let failZip!: (e: unknown) => void;
+      const done = new Promise<void>((res, rej) => {
+        finish = res;
+        failZip = rej;
+      });
+      const zip = new Zip((err, chunk, final) => {
+        if (err) return failZip(err);
+        if (out) {
+          const w = out;
+          writes = writes.then(() => w.write(chunk as Uint8Array<ArrayBuffer>));
+        } else parts.push(chunk as Uint8Array<ArrayBuffer>);
+        if (final) writes.then(finish, failZip);
+      });
       const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
         for (const e of await listEntries(dir)) {
           if (e.kind === "file") {
             const f = await (e as FileSystemFileHandle).getFile();
-            files[prefix + e.name] = new Uint8Array(await f.arrayBuffer());
+            const entry = new ZipPassThrough(prefix + e.name);
+            zip.add(entry);
+            const reader = f.stream().getReader();
+            for (;;) {
+              const { value, done: end } = await reader.read();
+              if (end) break;
+              entry.push(value, false);
+              await writes; // не читаем быстрее, чем пишется на диск
+            }
+            entry.push(new Uint8Array(0), true);
+            await writes;
           } else await walk(e as FileSystemDirectoryHandle, `${prefix}${e.name}/`);
         }
       };
       await walk(root, "");
-      const { zipSync } = await import("fflate");
-      const zip = zipSync(files, { level: 0 });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
-      a.download = "Лира-библиотека.zip";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      zip.end();
+      await done;
+      if (out) {
+        await out.close();
+        toast("Архив сохранён");
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(parts, { type: "application/zip" }));
+        a.download = NAME;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
     } catch (e) {
+      await out?.abort().catch(() => {});
       toast(`Не получилось: ${(e as Error).message}`);
     } finally {
       setZipping(false);
@@ -101,7 +158,9 @@ export default function SettingsPage() {
             value={hex}
             onChange={(v) => {
               setHex(v);
-              usePrefs.getState().setThemeColor(v);
+              // пока ведут по палитре — перекрашиваем сайт не на каждый шаг (аудит D-02)
+              if (colorTimer.current) clearTimeout(colorTimer.current);
+              colorTimer.current = setTimeout(() => usePrefs.getState().setThemeColor(v), 120);
             }}
           />
           {themeColor !== BRAND.pink && (
@@ -180,6 +239,8 @@ export default function SettingsPage() {
               step={1}
               value={st.eq[i]}
               className={s.vslider}
+              aria-label={f >= 1000 ? `${f / 1000} кГц` : `${f} Гц`}
+              aria-valuetext={`${st.eq[i]} дБ`}
               onChange={(e) =>
                 set((x) => {
                   x.eq = x.eq.map((g, j) => (j === i ? Number(e.target.value) : g));
@@ -231,7 +292,7 @@ export default function SettingsPage() {
 
       <Section>Авторасшифровка</Section>
       <Field label="Адрес помощника">
-        <input className="input" value={st.transcriberUrl} onChange={(e) => set((x) => (x.transcriberUrl = e.target.value))} />
+        <input className="input" aria-label="Адрес помощника" value={st.transcriberUrl} onChange={(e) => set((x) => (x.transcriberUrl = e.target.value))} />
       </Field>
       <p className="muted" style={{ fontSize: 13 }}>Помощник: {helper}. Запуск — transcriber/start.bat, подробности в transcriber/README.md.</p>
 

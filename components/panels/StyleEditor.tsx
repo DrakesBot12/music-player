@@ -6,6 +6,7 @@ import { BUILTIN_PRESETS, PRESET_GOOGLE_FONTS } from "@/lib/presets";
 import { BRAT_ORDER, BRAT_THEMES } from "@/lib/brat/themes";
 import { splitWords } from "@/lib/lyrics/lrc";
 import { loadGoogleFont } from "@/lib/fonts";
+import { sanitizeOverrides, sanitizeStyle } from "@/lib/meta";
 import { useLibrary } from "@/store/library";
 import { useLyrics } from "@/store/lyrics";
 import { toast } from "@/store/ui";
@@ -76,10 +77,13 @@ export function StyleEditor({ track }: { track: Track }) {
   const importStyle = async (file?: File) => {
     if (!file) return;
     try {
+      // чужой файл: берём только известные поля с допустимыми значениями
       const json = JSON.parse(await file.text());
-      if (!json.style) throw new Error();
-      writeLayer(json.style);
-      if (scope === "track" && json.overrides) lib.updateTrack(track.id, { overrides: json.overrides });
+      const style = sanitizeStyle(json?.style);
+      if (!style) throw new Error();
+      writeLayer(style);
+      const overrides = sanitizeOverrides(json.overrides);
+      if (scope === "track" && overrides) void lib.updateTrack(track.id, { overrides });
       toast("Стиль загружен");
     } catch {
       toast("Это не файл стиля");
@@ -129,7 +133,11 @@ export function StyleEditor({ track }: { track: Track }) {
         </button>
         <label className="btn small">
           <Icon name="upload" size={14} /> Импорт
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => importStyle(e.target.files?.[0])} />
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              void importStyle(f);
+            }} />
         </label>
         <button
           className="btn small ghost danger"
@@ -255,8 +263,8 @@ function Basic({
             tabIndex={0}
             className={`${brat ? s.themeBtn : s.preset} ${isPreset(p.style) ? s.on : ""}`}
             style={{
-              background: r.display === "brat" ? r.brat.bg ?? BRAT_THEMES[r.brat.theme].bg : r.background === "color" ? r.backgroundColor : "#2a2a30",
-              color: r.display === "brat" ? r.brat.color ?? BRAT_THEMES[r.brat.theme].color : r.color,
+              background: r.display === "brat" ? r.brat.bg ?? (BRAT_THEMES[r.brat.theme] ?? BRAT_THEMES.green).bg : r.background === "color" ? r.backgroundColor : "#2a2a30",
+              color: r.display === "brat" ? r.brat.color ?? (BRAT_THEMES[r.brat.theme] ?? BRAT_THEMES.green).color : r.color,
               fontFamily: r.fontFamily,
               fontWeight: r.fontWeight,
               fontStyle: r.italic ? "italic" : undefined,
@@ -668,7 +676,7 @@ function Advanced({
               );
             })}
           </div>
-          {sel && (
+          {sel && lines[sel.line] && (
             <div style={{ marginTop: 10 }}>
               <div className="row" style={{ marginBottom: 4 }}>
                 <b className="grow">{sel.word == null ? `Строка ${sel.line + 1}` : `Слово «${(lines[sel.line].words?.[sel.word]?.text ?? splitWords(lines[sel.line].text)[sel.word] ?? "").trim()}»`}</b>

@@ -12,6 +12,8 @@ interface PlayerState {
   index: number;
   /** Порядок до перемешивания — чтобы вернуть его */
   unshuffled: string[] | null;
+  /** Порядок следующего круга при «повторе всего» с перемешиванием; годится, пока очередь — та самая of */
+  nextRound: { of: string[]; ids: string[] } | null;
   /**
    * Что уже отыграло в ЭТОМ прослушивании (старые → новые), как временная история в ЯМ.
    * Включили другой плейлист/альбом/трек — начинается заново; общая история — в library.data.history.
@@ -32,7 +34,8 @@ interface PlayerState {
 
   currentId(): string | null;
   playList(ids: string[], start?: number): Promise<void>;
-  playId(id: string, context?: string[]): Promise<void>;
+  /** join — если трек уже играет, но из другого списка: музыка идёт дальше, а очередь становится этим списком. */
+  playId(id: string, context?: string[], join?: boolean): Promise<void>;
   toggle(): void;
   play(): void;
   pause(): void;
@@ -46,12 +49,18 @@ interface PlayerState {
   removeFromQueue(i: number): void;
   moveInQueue(from: number, to: number): void;
   jump(i: number): Promise<void>;
+  /** Включить трек сразу, сохранив очередь (он встаёт после текущего). */
+  playNow(id: string): Promise<void>;
   cycleRepeat(): void;
   toggleShuffle(): void;
   setVolume(v: number): void;
   toggleMute(): void;
   /** Вернуть очередь и позицию, на которой остановились в прошлый раз (без автозапуска). */
   restore(): Promise<void>;
+  /** Убрать из очереди треки, которых больше нет в библиотеке. */
+  prune(): void;
+  /** Остановить всё и очистить очередь (смена библиотеки). */
+  reset(): void;
 }
 
 interface SavedSession {
@@ -64,7 +73,23 @@ interface SavedSession {
   played?: { id: string; at: number }[];
 }
 
-const sessionKey = () => `msc:session:${useLibrary.getState().kind ?? "none"}`;
+const sessionKey = (kind: string | null = useLibrary.getState().kind) => `msc:session:${kind ?? "none"}`;
+/** Из какой библиотеки взята очередь — сессию пишем под её ключ, а не под текущий (аудит B-02). */
+let sessionKind: string | null = null;
+
+/** Громкость в library.json пишем не на каждый шаг ползунка, а когда он замер (аудит B-06). */
+let volTimer: ReturnType<typeof setTimeout> | null = null;
+let volPending: number | null = null;
+function flushVolume() {
+  if (volTimer) clearTimeout(volTimer);
+  volTimer = null;
+  if (volPending == null) return;
+  const v = volPending;
+  volPending = null;
+  useLibrary.getState().updateData((d) => {
+    d.settings.volume = v;
+  });
+}
 
 function shuffled<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -75,6 +100,32 @@ function shuffled<T>(arr: T[]): T[] {
   return a;
 }
 
+/** Новый круг перемешанного списка: не начинаем с трека, который только что доиграл. */
+function newRound(queue: string[], last: string | undefined): string[] {
+  const ids = shuffled(queue);
+  if (ids[0] === last) {
+    const j = 1 + Math.floor(Math.random() * (ids.length - 1));
+    [ids[0], ids[j]] = [ids[j], ids[0]];
+  }
+  return ids;
+}
+
+type Upcoming = Pick<PlayerState, "queue" | "index" | "repeat" | "shuffle" | "nextRound">;
+
+/** Список кончится, а порядок следующего круга ещё не выбран? */
+const needsRound = (s: Upcoming) => s.repeat === "all" && s.shuffle && s.queue.length > 2 && s.nextRound?.of !== s.queue;
+
+/**
+ * Что сыграет дальше: место и очередь, в которой оно (у нового круга очередь другая).
+ * null — ещё не выбрано, это делает ensureNext().
+ */
+export function upNext(s: Upcoming, from = s.index): { index: number; queue: string[]; id: string } | null {
+  if (from < s.queue.length - 1) return { index: from + 1, queue: s.queue, id: s.queue[from + 1] };
+  if (s.repeat !== "all" || !s.queue.length || needsRound(s)) return null;
+  const queue = s.shuffle && s.nextRound?.of === s.queue ? s.nextRound.ids : s.queue;
+  return { index: 0, queue, id: queue[0] };
+}
+
 let gapTimer: ReturnType<typeof setTimeout> | null = null;
 let loadToken = 0;
 /** Идёт поиск файла трека (до engine.load) */
@@ -82,8 +133,20 @@ let resolvingToken = 0;
 const pendingLoad = () => resolvingToken !== 0;
 /** Какой трек сейчас загружен — при смене он уходит во временную историю */
 let loadedId: string | null = null;
+/** Куда уже едем, пока файл ищется: быстрые «далее/назад» считаем отсюда, а не от старого индекса */
+let targetIndex: number | null = null;
+/** С какого места продолжить после восстановления сессии (пока файл ещё не загружен) */
+let resumeAt = 0;
 /** Начался новый контекст — уходящий трек в историю этого прослушивания не пишем */
 let freshContext = false;
+
+/** Из какого списка запущена очередь (до «играть следующим», перестановок и перемешивания) */
+let contextIds: string[] | null = null;
+function fromContext(ids: string[], base: string[]): boolean {
+  if (!contextIds) return sameContext(ids, base); // очередь восстановлена с прошлого раза
+  const a = new Set(contextIds);
+  return a.size === new Set(ids).size && ids.every((x) => a.has(x));
+}
 
 /** Тот же список, что играет сейчас (порядок и добавленные в конец случайные треки не важны)? */
 function sameContext(ids: string[], base: string[]): boolean {
@@ -91,6 +154,18 @@ function sameContext(ids: string[], base: string[]): boolean {
   const a = new Set(ids);
   const b = base.slice(0, ids.length);
   return a.size === new Set(b).size && b.every((x) => a.has(x));
+}
+
+/** Трек сменился (обычной загрузкой или кроссфейдом): уходящий — во временную историю. */
+function trackChanged(id: string): PlayerState["played"] {
+  const prev = loadedId;
+  const was = freshContext ? [] : usePlayer.getState().played;
+  const played = !freshContext && prev && prev !== id ? [...was, { id: prev, at: Date.now() }].slice(-100) : was;
+  freshContext = false;
+  loadedId = id;
+  resumeAt = 0;
+  sessionKind = useLibrary.getState().kind;
+  return played;
 }
 
 export const usePlayer = create<PlayerState>((set, get) => {
@@ -101,6 +176,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!t) return;
     if (gapTimer) clearTimeout(gapTimer);
     const token = ++loadToken;
+    targetIndex = i;
     if (autoplay) {
       resolvingToken = token;
       set({ buffering: true });
@@ -108,44 +184,37 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const url = await getAudioUrl(t).catch(() => null);
     if (resolvingToken === token) resolvingToken = 0;
     if (token !== loadToken) return;
+    targetIndex = null;
     if (!url) {
       set({ buffering: false });
       syncStatus();
       toast("Файл трека не найден");
       return;
     }
-    const prev = loadedId;
-    const played = freshContext ? [] : get().played;
-    set({
-      index: i,
-      time: startAt,
-      duration: t.duration ?? 0,
-      gapUntil: 0,
-      played: !freshContext && prev && prev !== id ? [...played, { id: prev, at: Date.now() }].slice(-100) : played,
-    });
-    freshContext = false;
-    loadedId = id;
+    // Пока искали файл, очередь могли переставить.
+    const q = get().queue;
+    const at = q[i] === id ? i : q.indexOf(id);
+    if (at < 0) {
+      set({ buffering: false });
+      return syncStatus();
+    }
+    set({ index: at, time: startAt, duration: t.duration ?? 0, gapUntil: 0, played: trackChanged(id) });
     engine.load(url, startAt);
     syncStatus();
-    if (autoplay) await engine.play();
-    if (record) afterTrackChange(id);
-    else updateMediaSession(id);
-  };
-
-  const afterTrackChange = (id: string) => {
-    const lib = useLibrary.getState();
-    lib.updateData((d) => {
-      d.history = [{ id, at: Date.now() }, ...d.history.filter((h) => h.id !== id)].slice(0, 300);
-    });
+    // Экран блокировки и заголовок вкладки — сразу, не дожидаясь звука (в облаке он может идти долго).
     updateMediaSession(id);
+    if (autoplay) await engine.play();
+    if (record) addToHistory(id);
   };
 
-  /** Индекс следующего трека или null, если надо брать случайный из библиотеки. */
-  const nextIndex = (): number | null => {
-    const { queue, index, repeat } = get();
-    if (index < queue.length - 1) return index + 1;
-    if (repeat === "all" && queue.length) return 0;
-    return null;
+  /** Очередь кончается — выбрать, что дальше: новый круг или случайный трек из библиотеки. */
+  const prepareNext = () => {
+    const s = get();
+    const from = targetIndex ?? s.index;
+    if (upNext(s, from)) return;
+    if (needsRound(s)) return set({ nextRound: { of: s.queue, ids: newRound(s.queue, s.queue[from]) } });
+    const rnd = randomFromLibrary();
+    if (rnd) set({ queue: [...s.queue, rnd] });
   };
 
   const randomFromLibrary = (): string | null => {
@@ -161,6 +230,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     queue: [],
     index: -1,
     unshuffled: null,
+    nextRound: null,
     played: [],
     playing: false,
     buffering: false,
@@ -178,6 +248,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!ids.length) return;
       const { unshuffled, queue: was } = get();
       if (!sameContext(ids, unshuffled ?? was)) freshContext = true;
+      contextIds = ids;
       let queue = ids;
       let index = start;
       if (get().shuffle) {
@@ -190,9 +261,24 @@ export const usePlayer = create<PlayerState>((set, get) => {
       await loadIndex(index);
     },
 
-    async playId(id, context) {
+    async playId(id, context, join = false) {
       const cur = get().currentId();
-      if (cur === id) return get().toggle();
+      if (cur === id) {
+        const s = get();
+        if (!join || !context?.length || fromContext(context, s.unshuffled ?? s.queue)) return s.toggle();
+        const at = Math.max(0, context.indexOf(id));
+        // Трек уже доиграл или едем к другому — просто запускаем этот список с него.
+        if (targetIndex != null || s.gapUntil > Date.now() || engine.el?.ended) return s.playList(context, at);
+        contextIds = context;
+        set(
+          s.shuffle
+            ? { queue: [id, ...shuffled(context.filter((_, i) => i !== at))], index: 0, unshuffled: context, played: [] }
+            : { queue: context, index: at, unshuffled: null, played: [] },
+        );
+        if (!s.playing) s.play();
+        toast("Дальше играет этот список");
+        return;
+      }
       if (context?.length) return get().playList(context, Math.max(0, context.indexOf(id)));
       return get().playList([id], 0);
     },
@@ -209,7 +295,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
         return;
       }
       if (!engine.el?.src) {
-        loadIndex(get().index);
+        loadIndex(get().index, true, resumeAt);
+        return;
+      }
+      // Трек доиграл и остановился (пауза между треками) — дальше следующий, а не этот же сначала.
+      if (engine.el.ended && get().repeat !== "one") {
+        void get().next(true);
         return;
       }
       // Файл не загрузился (сеть, формат) — пробуем загрузить заново с того же места.
@@ -237,38 +328,36 @@ export const usePlayer = create<PlayerState>((set, get) => {
         engine.play();
         return;
       }
-      const ni = nextIndex();
-      if (ni !== null) {
-        if (ni === 0 && get().shuffle && get().queue.length > 2) {
-          // новый круг перемешанного списка
-          set({ queue: shuffled(get().queue) });
-        }
-        return loadIndex(ni);
-      }
-      // Очередь кончилась и повтора нет — случайный трек из всей библиотеки.
-      const rnd = randomFromLibrary();
-      if (!rnd) return;
-      set({ queue: [...get().queue, rnd] });
-      return loadIndex(get().queue.length - 1);
+      prepareNext();
+      const s = get();
+      const n = upNext(s, targetIndex ?? s.index);
+      if (!n) return;
+      // Новый круг: пока файл ищется, текущим остаётся тот же трек, только на новом месте.
+      if (n.queue !== s.queue) set({ queue: n.queue, index: n.queue.indexOf(s.queue[s.index]) });
+      return loadIndex(n.index);
     },
 
     ensureNext() {
-      if (get().repeat === "one" || nextIndex() !== null || get().index < 0) return;
-      const rnd = randomFromLibrary();
-      if (rnd) set({ queue: [...get().queue, rnd] });
+      if (get().repeat !== "one" && get().index >= 0) prepareNext();
     },
 
     async prev() {
-      if (engine.currentTime > 3 || get().index <= 0) {
-        engine.seek(0);
-        return;
-      }
-      return loadIndex(get().index - 1);
+      // уже едем к другому треку — следующее нажатие ещё на один назад
+      if (targetIndex != null && targetIndex > 0) return loadIndex(targetIndex - 1);
+      const { index, queue, repeat, shuffle } = get();
+      if (targetIndex == null && (engine.currentTime > 3 || index < 0)) return get().seek(0);
+      if (targetIndex == null && index > 0) return loadIndex(index - 1);
+      // Первый трек: при «повторе всего» — на последний, иначе в начало.
+      if (repeat !== "all" || queue.length < 2) return get().seek(0);
+      // «Далее» с него вернёт сюда же, а не начнёт новый случайный круг.
+      if (shuffle) set({ nextRound: { of: queue, ids: queue } });
+      return loadIndex(queue.length - 1);
     },
 
     seek(t) {
       engine.seek(t);
-      set({ time: t });
+      set({ time: Math.max(0, t) });
+      pushPosition();
     },
 
     playNext(id) {
@@ -304,6 +393,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
     async jump(i) {
       await loadIndex(i);
     },
+    async playNow(id) {
+      const index = targetIndex ?? get().index;
+      if (index < 0) return get().playList([id]);
+      const q = [...get().queue];
+      q.splice(index + 1, 0, id);
+      set({ queue: q });
+      await loadIndex(index + 1);
+    },
 
     cycleRepeat() {
       const order: Repeat[] = ["off", "all", "one"];
@@ -320,9 +417,27 @@ export const usePlayer = create<PlayerState>((set, get) => {
         set({ shuffle: true, unshuffled: queue, queue: cur ? [cur, ...shuffled(rest)] : shuffled(rest), index: cur ? 0 : -1 });
         toast("Перемешивание включено", "shuffle");
       } else {
+        // Аудит B-03: треки, добавленные во время перемешивания («следующим»,
+        // «в конец», случайные), не теряем, а играющий остаётся текущим.
         const cur = queue[index];
-        const back = unshuffled ?? queue;
-        set({ shuffle: false, unshuffled: null, queue: back, index: Math.max(0, back.indexOf(cur)) });
+        const base = unshuffled ?? queue;
+        const inBase = new Set(base);
+        const before = queue.slice(0, Math.max(0, index)).filter((id) => !inBase.has(id));
+        const after = queue.slice(index + 1).filter((id) => !inBase.has(id));
+        let back: string[];
+        let ni: number;
+        if (!cur) {
+          back = [...base, ...before, ...after];
+          ni = index;
+        } else if (!inBase.has(cur)) {
+          back = [...base, ...before, cur, ...after];
+          ni = base.length + before.length;
+        } else {
+          const p = base.indexOf(cur);
+          back = [...base.slice(0, p), ...before, cur, ...after, ...base.slice(p + 1)];
+          ni = p + before.length;
+        }
+        set({ shuffle: false, unshuffled: null, queue: back, index: ni });
         toast("Перемешивание выключено", "shuffle");
       }
     },
@@ -331,9 +446,51 @@ export const usePlayer = create<PlayerState>((set, get) => {
       engine.setVolume(v);
       set({ volume: v, muted: false });
       engine.setMuted(false);
-      useLibrary.getState().updateData((d) => {
-        d.settings.volume = v;
-      });
+      volPending = v;
+      if (volTimer) clearTimeout(volTimer);
+      volTimer = setTimeout(flushVolume, 400);
+    },
+
+    prune() {
+      // Аудит B-01: удалённый трек не должен застревать в очереди.
+      const { queue, index, unshuffled, played, playing } = get();
+      if (index < 0) return;
+      const byId = useLibrary.getState().byId;
+      const ok = (id: string) => !!byId[id];
+      if (queue.every(ok) && (unshuffled ?? []).every(ok) && played.every((h) => ok(h.id))) return;
+      const q = queue.filter(ok);
+      const ni = queue.slice(0, index).filter(ok).length;
+      const patch = { queue: q, unshuffled: unshuffled?.filter(ok) ?? null, played: played.filter((h) => ok(h.id)) };
+      if (ok(queue[index])) return set({ ...patch, index: ni });
+      // Удалили то, что играет: переходим к следующему по очереди.
+      if (!q.length) return get().reset();
+      const i = Math.min(ni, q.length - 1);
+      loadedId = null;
+      set({ ...patch, index: i });
+      void loadIndex(i, playing, 0, playing);
+    },
+
+    reset() {
+      saveSession();
+      // Библиотека уже сменилась — недописанную громкость в чужую не пишем.
+      if (volTimer) clearTimeout(volTimer);
+      volTimer = null;
+      volPending = null;
+      if (gapTimer) clearTimeout(gapTimer);
+      gapTimer = null;
+      ++loadToken;
+      resolvingToken = 0;
+      contextIds = null;
+      loadedId = null;
+      targetIndex = null;
+      resumeAt = 0;
+      sessionKind = null;
+      engine.stop();
+      set({ queue: [], index: -1, unshuffled: null, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = "none";
+      }
     },
     toggleMute() {
       const m = !get().muted;
@@ -351,10 +508,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const byId = useLibrary.getState().byId;
       const cur = saved.queue[saved.index];
       const queue = saved.queue.filter((id) => byId[id]);
-      const index = queue.indexOf(cur);
-      if (index < 0) return;
+      if (!byId[cur]) return;
+      // не indexOf: трек может стоять в очереди дважды
+      const index = saved.queue.slice(0, saved.index).filter((id) => byId[id]).length;
+      // индекс — сразу вместе с очередью: «Играть» до загрузки файла продолжит её, а не всю библиотеку
       set({
         queue,
+        index,
         repeat: saved.repeat ?? "off",
         shuffle: !!saved.shuffle,
         unshuffled: saved.unshuffled?.filter((id) => byId[id]) ?? null,
@@ -364,14 +524,15 @@ export const usePlayer = create<PlayerState>((set, get) => {
       freshContext = false;
       const dur = byId[cur].duration ?? 0;
       const at = Math.max(0, saved.time || 0);
-      await loadIndex(index, false, dur && at > dur - 3 ? 0 : at, false);
+      resumeAt = dur && at > dur - 3 ? 0 : at;
+      await loadIndex(index, false, resumeAt, false);
     },
   };
 });
 
 function saveSession() {
   const s = usePlayer.getState();
-  if (s.index < 0) return;
+  if (s.index < 0 || !sessionKind) return;
   const data: SavedSession = {
     queue: s.queue,
     index: s.index,
@@ -382,14 +543,14 @@ function saveSession() {
     played: s.played,
   };
   try {
-    localStorage.setItem(sessionKey(), JSON.stringify(data));
+    localStorage.setItem(sessionKey(sessionKind), JSON.stringify(data));
   } catch {}
 }
 
 // ── связь с движком ────────────────────────────────────────────────
 
-/** Для какой пары «текущий → следующий» уже запущена предзагрузка */
-let preloadedFor: string | null = null;
+/** Для какой пары «текущий → следующий» уже запущена предзагрузка и какой файл (null — ещё ищем) */
+let preloadedFor: { key: string; url: string | null } | null = null;
 
 /**
  * Предзагрузка следующего трека: когда текущий уже спокойно играет,
@@ -403,21 +564,33 @@ async function maybePreload() {
   if (conn?.saveData) return; // режим экономии трафика
   s.ensureNext();
   const st = usePlayer.getState();
-  const ni = st.index < st.queue.length - 1 ? st.index + 1 : st.repeat === "all" ? 0 : -1;
   const curId = st.queue[st.index];
-  const nextId = ni >= 0 ? st.queue[ni] : undefined;
+  const nextId = upNext(st)?.id;
   if (!nextId || nextId === curId) return;
   const key = `${curId}>${nextId}`;
-  if (key === preloadedFor) return;
-  preloadedFor = key;
+  // Ушли с трека и быстро вернулись — пара та же, а предзагрузка уже сброшена.
+  if (preloadedFor?.key === key && (!preloadedFor.url || engine.hasPreload(preloadedFor.url))) return;
+  const mine = { key, url: null as string | null };
+  preloadedFor = mine;
   const t = useLibrary.getState().byId[nextId];
   const url = t ? await getAudioUrl(t).catch(() => null) : null;
   const now = usePlayer.getState();
-  if (!url || now.queue[now.index] !== curId || now.queue[ni] !== nextId) {
+  if (preloadedFor !== mine) return;
+  if (!url || now.queue[now.index] !== curId || upNext(now)?.id !== nextId) {
     preloadedFor = null;
     return;
   }
+  mine.url = url;
   engine.preload(url);
+}
+
+/** Позиция на экране блокировки: с настоящей скоростью, и на паузе тоже. */
+function pushPosition() {
+  const duration = engine.duration;
+  if (!("mediaSession" in navigator) || !duration) return;
+  try {
+    navigator.mediaSession.setPositionState({ duration, position: Math.min(engine.currentTime, duration), playbackRate: engine.playbackRate });
+  } catch {}
 }
 
 /** Свести playing / buffering к тому, что на самом деле с <audio>. */
@@ -436,7 +609,11 @@ export function wirePlayer() {
   const P = usePlayer;
 
   engine.on("status", syncStatus);
-  engine.on("duration", () => engine.duration && P.setState({ duration: engine.duration }));
+  engine.on("duration", () => {
+    if (!engine.duration) return;
+    P.setState({ duration: engine.duration });
+    pushPosition();
+  });
   engine.on("error", () => {
     syncStatus();
     toast(navigator.onLine === false ? "Нет интернета — трек не загрузился" : "Браузер не смог воспроизвести этот файл");
@@ -484,11 +661,7 @@ export function wirePlayer() {
     if (cf > 0 && dur > cf * 2 && !engine.paused && !engine.isCrossfading && s.repeat !== "one" && dur - t <= cf) {
       startCrossfade(cf);
     }
-    if ("mediaSession" in navigator && dur && !engine.paused) {
-      try {
-        navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(t, dur), playbackRate: 1 });
-      } catch {}
-    }
+    if (!engine.paused) pushPosition();
   }, 250);
 
   // Медиаклавиши Windows, гарнитура, экран блокировки телефона.
@@ -513,20 +686,36 @@ export function wirePlayer() {
     if (s.queue !== prev.queue || s.index !== prev.index || s.repeat !== prev.repeat || s.shuffle !== prev.shuffle || s.playing !== prev.playing)
       saveSession();
   });
-  window.addEventListener("pagehide", saveSession);
-  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveSession());
+  window.addEventListener("pagehide", () => {
+    flushVolume();
+    saveSession();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    flushVolume();
+    saveSession();
+  });
 
-  // Настройки из library.json
+  // Настройки из library.json. Объект настроек новый при любом изменении данных (лайк, история),
+  // поэтому трогаем движок, только когда поменялись сами значения.
+  let eqWas = "";
   const applySettings = () => {
     const st = useLibrary.getState().data.settings;
+    const key = JSON.stringify([st.eq, st.eqEnabled]);
+    if (key === eqWas) return;
+    eqWas = key;
     engine.setEq(st.eq, st.eqEnabled);
   };
   // Скорость — часть стиля (трек → исполнитель → общий), поэтому следим и за треком, и за данными библиотеки.
+  let rateWas = "";
   const applyRate = () => {
     const { queue, index } = P.getState();
     const lib = useLibrary.getState();
     const t = lib.byId[queue[index]];
     const st = resolveStyle(t ?? null, lib.data);
+    const key = `${st.speed}|${st.keepPitch}`;
+    if (key === rateWas) return;
+    rateWas = key;
     engine.setRate(st.speed, st.keepPitch);
   };
   P.subscribe((s, prev) => {
@@ -538,6 +727,9 @@ export function wirePlayer() {
   applyRate();
 
   useLibrary.subscribe((s, prev) => {
+    // Другая библиотека — старая очередь ей не принадлежит (аудит B-02).
+    if (prev.kind && s.kind !== prev.kind) P.getState().reset();
+    else if (s.byId !== prev.byId && s.status === "ready") P.getState().prune();
     if (s.data.settings !== prev.data.settings) applySettings();
     if (s.status === "ready" && prev.status !== "ready") {
       engine.setVolume(s.data.settings.volume);
@@ -549,36 +741,45 @@ export function wirePlayer() {
   if (useLibrary.getState().status === "ready") P.getState().restore();
 }
 
+/** Переход уже готовится (ищем файл следующего) — тик не должен запустить второй */
+let crossfadeStarting = false;
+
 async function startCrossfade(seconds: number) {
+  if (crossfadeStarting || targetIndex != null) return;
   const P = usePlayer;
-  const s = P.getState();
-  const { queue, index, repeat } = s;
-  let ni = index < queue.length - 1 ? index + 1 : repeat === "all" ? 0 : -1;
-  if (ni < 0) {
-    const all = useLibrary.getState().tracks.map((t) => t.id);
-    if (!all.length) return;
-    const rnd = all[Math.floor(Math.random() * all.length)];
-    P.setState({ queue: [...queue, rnd] });
-    ni = queue.length;
-  }
-  const id = P.getState().queue[ni];
-  const t = useLibrary.getState().byId[id];
-  if (!t) return;
-  const url = await getAudioUrl(t);
-  if (!url) return;
+  P.getState().ensureNext();
+  const { index } = P.getState();
+  const id = upNext(P.getState())?.id;
+  const t = id ? useLibrary.getState().byId[id] : null;
+  if (!t || !id) return;
+  const token = loadToken;
+  crossfadeStarting = true;
+  const url = await getAudioUrl(t).catch(() => null);
+  crossfadeStarting = false;
+  // Пока искали файл, могли нажать паузу, перемотать, сменить трек или очередь.
+  const now = P.getState();
+  if (!url || token !== loadToken || engine.paused || engine.duration - engine.currentTime > seconds + 0.5) return;
+  const n = upNext(now);
+  if (now.index !== index || n?.id !== id) return;
   engine.crossfadeTo(url, seconds);
-  P.setState({ index: ni, time: 0, duration: t.duration ?? 0 });
+  P.setState({ queue: n.queue, index: n.index, time: 0, duration: t.duration ?? 0, played: trackChanged(id) });
+  addToHistory(id);
+  updateMediaSession(id);
+}
+
+/** Трек заиграл — он первый в истории прослушиваний. */
+function addToHistory(id: string) {
   useLibrary.getState().updateData((d) => {
     d.history = [{ id, at: Date.now() }, ...d.history.filter((h) => h.id !== id)].slice(0, 300);
   });
-  updateMediaSession(id);
 }
 
 async function updateMediaSession(id: string) {
   if (!("mediaSession" in navigator)) return;
   const t = useLibrary.getState().byId[id];
   if (!t) return;
-  const cover = await getCoverUrl(t);
+  const cover = await getCoverUrl(t).catch(() => null);
+  if (usePlayer.getState().currentId() !== id) return; // уже играет другой
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.title,
     artist: t.artist,

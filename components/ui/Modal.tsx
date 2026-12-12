@@ -1,7 +1,8 @@
 "use client";
 import { createPortal } from "react-dom";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
+import { useFocusTrap } from "./focusTrap";
 import s from "./ui.module.css";
 
 export function Modal({
@@ -15,6 +16,8 @@ export function Modal({
   children: React.ReactNode;
   wide?: boolean;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -28,7 +31,7 @@ export function Modal({
 
   return createPortal(
     <div className={s.backdrop} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`${s.modal} ${wide ? s.wide : ""}`} role="dialog" aria-label={title}>
+      <div ref={box} className={`${s.modal} ${wide ? s.wide : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <div className={s.modalHead}>
           <h3>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Закрыть">

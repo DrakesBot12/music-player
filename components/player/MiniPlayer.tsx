@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { ArtistLinks } from "../track/ArtistLinks";
 import { TrackTitle } from "../track/TrackTitle";
 import { engine } from "@/lib/audio/engine";
@@ -14,6 +14,7 @@ import { useMenu } from "../ui/Menu";
 import { TrackMenu } from "../track/TrackMenu";
 import { Volume } from "./Volume";
 import { fmt, startFlow, usePointerSeek } from "./seek";
+import { playheadTime, usePlayhead } from "./usePlayhead";
 import { useSwipeTrack } from "./useSwipeTrack";
 import s from "./player.module.css";
 
@@ -30,29 +31,24 @@ export function MiniPlayer() {
   const shuffle = usePlayer((p) => p.shuffle);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const queueOpen = useUI((u) => u.queueOpen);
+  const covered = useUI((u) => u.fullscreen);
   // гость общей библиотеки ничего не добавляет — ему подсказываем выбрать трек
   const canAdd = useLibrary((l) => l.kind !== "cloud" || l.isAdmin);
   const isMobile = useMediaQuery("(max-width: 860px)");
   const P = usePlayer.getState();
   const menu = useMenu({ place: "above" });
   const openFull = () => track && useUI.getState().setFullscreen(true);
-  const { ref, dragRef, drag, duration, dur, timeAt, handlers } = usePointerSeek({});
-  const swipe = useSwipeTrack((root) => root.querySelector<HTMLElement>(`.${s.miniLeft}`));
+  const { ref, dragRef, drag, duration, dur, timeAt, handlers } = usePointerSeek({ enabled: !isMobile });
+  const swipe = useSwipeTrack((root) => root.querySelector<HTMLElement>(`.${s.miniLeft}`), isMobile);
   const seekOn = !!track && !isMobile;
   const fill = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      const d = engine.duration || duration;
-      const t = dragRef.current ?? engine.time();
-      if (fill.current) fill.current.style.transform = `scaleX(${track && d ? Math.min(1, t / d) : 0})`;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [duration, dragRef, track]);
+  usePlayhead(() => {
+    const d = engine.duration || duration;
+    const t = playheadTime(dragRef.current);
+    if (fill.current) fill.current.style.transform = `scaleX(${track && d ? Math.min(1, t / d) : 0})`;
+  }, drag != null);
 
   /** Подсказка со временем едет за курсором — только над пустым местом таблетки. */
   const moveTip = (e: React.PointerEvent) => {
@@ -74,6 +70,7 @@ export function MiniPlayer() {
       className={`${s.mini} ${drag != null ? s.miniDrag : ""}`}
       role="region"
       aria-label="Плеер"
+      inert={covered}
       {...(seekOn ? handlers : {})}
       {...(isMobile && track
         ? {
@@ -123,6 +120,7 @@ export function MiniPlayer() {
             <button
               className={`icon-btn ${liked ? "on" : ""} ${s.hideSm}`}
               onClick={() => useLibrary.getState().toggleLike(track.id)}
+              aria-pressed={liked}
               title="Нравится (L)"
             >
               <Icon name={liked ? "heart-fill" : "heart"} />
@@ -135,7 +133,7 @@ export function MiniPlayer() {
       </div>
 
       <div className={s.miniCenter}>
-        <button className={`icon-btn ${s.gb} ${shuffle ? "on" : ""} ${s.hideSm}`} onClick={P.toggleShuffle} title="Перемешать">
+        <button className={`icon-btn ${s.gb} ${shuffle ? "on" : ""} ${s.hideSm}`} onClick={P.toggleShuffle} aria-pressed={shuffle} title="Перемешать">
           <Icon name="shuffle" size={18} />
         </button>
         <button className={`icon-btn ${s.gb} ${s.hideSm}`} onClick={() => P.prev()} title="Предыдущий" disabled={!track}>

@@ -23,14 +23,16 @@ export function VersionBadge() {
   const show = () => {
     setOpen(true);
     setFresh(false);
-    localStorage.setItem(SEEN_KEY, APP_VERSION);
+    try {
+      localStorage.setItem(SEEN_KEY, APP_VERSION);
+    } catch {}
   };
 
   return (
     <>
-      <button className={s.version} onClick={show} title="Что нового?">
+      <button className={s.version} onClick={show} title="Что нового?" aria-label={`${fresh ? "Новая версия" : "Версия"} ${APP_VERSION}. Что нового?`}>
         {APP_VERSION}
-        {fresh && <span className={s.versionDot} aria-label="новая версия" />}
+        {fresh && <span className={s.versionDot} aria-hidden />}
       </button>
       {open && <WhatsNewModal onClose={() => setOpen(false)} />}
     </>

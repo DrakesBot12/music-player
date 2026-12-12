@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { engine } from "@/lib/audio/engine";
 import type { Track } from "@/lib/types";
 import { TrackTitle } from "../track/TrackTitle";
 import { fmt, usePointerSeek } from "./seek";
+import { playheadTime, setSliderTime, usePlayhead } from "./usePlayhead";
 import s from "./player.module.css";
 
 /**
@@ -12,21 +13,16 @@ import s from "./player.module.css";
  * Название — ссылка на альбом (или меню, если трек в нескольких местах).
  */
 export function SeekPill({ track }: { track: Track }) {
-  const { ref, dragRef, drag, duration, dur, timeAt, handlers } = usePointerSeek();
+  const { ref, dragRef, drag, duration, dur, timeAt, handlers, onKeyDown } = usePointerSeek({ touchTap: false });
   const fill = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      const d = engine.duration || duration;
-      const t = dragRef.current ?? engine.time();
-      if (fill.current) fill.current.style.transform = `scaleX(${d ? Math.min(1, t / d) : 0})`;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [duration, dragRef]);
+  usePlayhead(() => {
+    const d = engine.duration || duration;
+    const t = playheadTime(dragRef.current);
+    if (fill.current) fill.current.style.transform = `scaleX(${d ? Math.min(1, t / d) : 0})`;
+    setSliderTime(ref.current, t, d);
+  }, drag != null);
 
   /** Подсказка едет за курсором и показывает время под ним. */
   const moveTip = (clientX: number, target?: EventTarget) => {
@@ -55,8 +51,10 @@ export function SeekPill({ track }: { track: Track }) {
       role="slider"
       aria-label="Перемотка"
       aria-valuemin={0}
-      aria-valuemax={duration}
-      aria-valuenow={Math.round(drag ?? 0)}
+      aria-valuemax={Math.round(duration)}
+        aria-valuenow={0}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
     >
       <div className={s.pillClip}>
         <div ref={fill} className={s.pillFill} />

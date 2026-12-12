@@ -9,6 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
 import { nTracks } from "@/lib/plural";
+import { reorderVisible } from "@/lib/mergeShared";
+import { ymUrl } from "@/lib/ym";
 
 export default function PlaylistPage() {
   return (
@@ -40,8 +42,8 @@ function PlaylistInner() {
           <div className="muted" style={{ fontSize: 13, paddingBottom: 6 }}>
             <div style={{ textTransform: "uppercase", letterSpacing: "0.08em", fontSize: 12 }}>{p.kind === "album" ? "Альбом" : "Плейлист"}</div>
             {p.owner && <div style={{ marginTop: 4 }}>{p.owner}</div>}
-            {p.source && (
-              <a href={p.source} target="_blank" rel="noreferrer" style={{ color: "inherit" }}>
+            {ymUrl(p.source) && (
+              <a href={ymUrl(p.source)!} target="_blank" rel="noreferrer" style={{ color: "inherit" }}>
                 открыть в Яндекс Музыке
               </a>
             )}
@@ -97,11 +99,7 @@ function PlaylistInner() {
         reorder={(from, to) =>
           lib.updateData((d) => {
             const x = d.playlists.find((q) => q.id === p.id);
-            if (!x) return;
-            const list = x.trackIds.filter((t) => byId[t]);
-            const [moved] = list.splice(from, 1);
-            list.splice(to, 0, moved);
-            x.trackIds = list;
+            if (x) x.trackIds = reorderVisible(x.trackIds, (t) => !!byId[t], from, to);
           })
         }
         empty={

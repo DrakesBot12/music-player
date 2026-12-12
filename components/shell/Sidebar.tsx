@@ -7,6 +7,7 @@ import { Icon } from "../ui/Icon";
 import { Cover } from "../ui/Cover";
 import { LiraLogo } from "../ui/LiraLogo";
 import { usePrefs } from "@/store/prefs";
+import { useUI } from "@/store/ui";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
@@ -40,16 +41,18 @@ function SidebarInner() {
   const createPlaylist = useLibrary((st) => st.createPlaylist);
   const norm = (p: string) => (p.endsWith("/") ? p : p + "/");
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
+  // под полноэкранным плеером панель недоступна и с клавиатуры
+  const covered = useUI((u) => u.fullscreen);
   const toggle = () => usePrefs.getState().setSidebarCollapsed(!collapsed);
 
   return (
-    <nav className={s.side}>
+    <nav className={s.side} inert={covered}>
       <div className={s.logoRow}>
         <Link href="/" className={s.logo} title="Лира">
           <LiraLogo size={30} className={s.logoTile} />
           <span className={s.collapsible}>Лира</span>
         </Link>
-        <span className={s.collapsible}>
+        <span className={`${s.collapsible} ${s.versionWrap}`}>
           <VersionBadge />
         </span>
         <button

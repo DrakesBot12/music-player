@@ -14,12 +14,11 @@ function toSec(m: string, s: string, frac?: string) {
 
 export function formatTime(t: number, withFrac = true) {
   if (!Number.isFinite(t) || t < 0) t = 0;
-  const m = Math.floor(t / 60);
-  const s = t - m * 60;
-  if (!withFrac) return `${m}:${String(Math.floor(s)).padStart(2, "0")}`;
-  const cs = Math.round(s * 100);
-  const ss = Math.floor(cs / 100);
-  return `${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (!withFrac) return `${Math.floor(t / 60)}:${two(Math.floor(t % 60))}`;
+  // сначала округляем, потом делим на минуты — иначе 59,996 превращается в «00:60.00»
+  const cs = Math.round(t * 100);
+  return `${two(Math.floor(cs / 6000))}:${two(Math.floor((cs % 6000) / 100))}.${two(cs % 100)}`;
 }
 
 export function parseLRC(src: string, duration = 0): Lyrics {
@@ -44,23 +43,25 @@ export function parseLRC(src: string, duration = 0): Lyrics {
       continue;
     }
     const body = line.slice(lastIdx);
-    const words = parseWords(body);
+    const words = parseWords(body, Math.min(...times));
     if (words) hasWordTiming = true;
     const text = body.replace(WORD_TAG, "").replace(/\s+/g, " ").trim();
     for (const t of times) raw.push({ time: t, text, words: words?.map((w) => ({ ...w })) });
   }
 
   raw.sort((a, b) => a.time - b.time);
-  const offset = meta.offset ? Number(meta.offset) / 1000 : 0;
+  const ms = parseFloat(meta.offset ?? "");
+  const offset = Number.isFinite(ms) ? ms / 1000 : 0; // мусор в [offset:] — без сдвига
+  // раньше нуля времени нет: отрицательное в редакторе значит «ещё не расставлено»
+  const shift = (t: number) => Math.max(0, t - offset);
   const lines: LyricLine[] = raw.map((r, i) => {
     const next = raw[i + 1]?.time ?? Math.max(duration, r.time + 5);
-    const time = r.time - offset;
-    const line: LyricLine = { time, end: next - offset, text: r.text };
+    const line: LyricLine = { time: shift(r.time), end: shift(next), text: r.text };
     if (r.words?.length) {
       line.words = r.words.map((w, j) => ({
         text: w.text,
-        time: w.time - offset,
-        end: (r.words![j + 1]?.time ?? next) - offset,
+        time: shift(w.time),
+        end: shift(r.words![j + 1]?.time ?? next),
       }));
     }
     return line;
@@ -68,13 +69,16 @@ export function parseLRC(src: string, duration = 0): Lyrics {
   return { lines, hasWordTiming, meta };
 }
 
-function parseWords(body: string): LyricWord[] | undefined {
+function parseWords(body: string, lineTime: number): LyricWord[] | undefined {
   WORD_TAG.lastIndex = 0;
   const marks: { at: number; len: number; time: number }[] = [];
   let m: RegExpExecArray | null;
   while ((m = WORD_TAG.exec(body))) marks.push({ at: m.index, len: m[0].length, time: toSec(m[1], m[2], m[3]) });
   if (!marks.length) return undefined;
   const words: LyricWord[] = [];
+  // слова до первой метки поются с начала строки
+  const lead = body.slice(0, marks[0].at);
+  if (lead.trim()) words.push({ text: lead.replace(/\s+/g, " ").trimStart(), time: Math.min(lineTime, marks[0].time), end: 0 });
   for (let i = 0; i < marks.length; i++) {
     const start = marks[i].at + marks[i].len;
     const stop = marks[i + 1]?.at ?? body.length;

@@ -9,7 +9,7 @@ export const LIRA_MARK = "M67.8 22.8H75.6V31.1L35 77.8H20.8Z M75.6 43.3V77.8H65V
  * flat — без свечения (для мелких размеров и одноцветных мест).
  */
 export function LiraLogo({ size = 30, flat = false, className }: { size?: number; flat?: boolean; className?: string }) {
-  const id = useId().replace(/:/g, "");
+  const id = useId();
   if (flat) {
     return (
       <svg className={className} width={size} height={size} viewBox="0 0 100 100" aria-hidden>

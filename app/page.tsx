@@ -89,7 +89,7 @@ export default function Home() {
                 <Icon name="lyrics-t" />
               </button>
               <SeekPill track={track} />
-              <button data-lg-glass="" className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} title="Нравится">
+              <button data-lg-glass="" className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-pressed={liked} title="Нравится">
                 <Icon name={liked ? "heart-fill" : "heart"} />
               </button>
               <button data-lg-glass="" className={s.roundBtn} onClick={menu.open} title="Ещё">

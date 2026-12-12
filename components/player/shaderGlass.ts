@@ -21,8 +21,8 @@ const MESH_GAP_REDUCED = 95;
  */
 type GlassStats = { frames: number; ms: number; max: number };
 function track(ms: number) {
-  const w = window as unknown as { __liraGlass?: GlassStats };
-  const st = (w.__liraGlass ??= { frames: 0, ms: 0, max: 0 });
+  const st = (window as unknown as { __liraGlass?: GlassStats }).__liraGlass;
+  if (!st) return; // замер не включён
   st.frames++;
   st.ms = Math.round((st.ms + ms) * 100) / 100;
   st.max = Math.max(st.max, Math.round(ms * 100) / 100);
@@ -133,6 +133,8 @@ export function useShaderGlass(root: HTMLElement | null, source: GlassSource, en
     let lastOff = "";
     let force = true;
     let visible = true;
+    /** Скругления кнопок: меняются только вместе с размером или наведением (тогда зовётся schedule) */
+    let radii = new WeakMap<HTMLElement, string>();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const dpr = () => Math.min(2, window.devicePixelRatio || 1);
@@ -192,9 +194,13 @@ export function useShaderGlass(root: HTMLElement | null, source: GlassSource, en
       const padPx = SHADOW_PAD * k;
       const fx = mc.width / mr.width;
       const fy = mc.height / mr.height;
-      scene.width = W;
-      scene.height = H;
+      // смена размера заново выделяет холст — только когда он правда другой
+      if (scene.width !== W || scene.height !== H) {
+        scene.width = W;
+        scene.height = H;
+      }
       const c = scene.getContext("2d")!;
+      c.clearRect(0, 0, W, H);
       c.drawImage(mc, (rr.left - padPx - mr.left) * fx, (rr.top - padPx - mr.top) * fy, (rr.width + padPx * 2) * fx, (rr.height + padPx * 2) * fy, 0, 0, W, H);
       if (dim() > 0) {
         c.fillStyle = `rgba(0,0,0,${dim()})`;
@@ -271,15 +277,18 @@ export function useShaderGlass(root: HTMLElement | null, source: GlassSource, en
       gl.uniform1f(u.u_shadowOffY, g.shadowOffsetY * ratio);
       gl.uniform1f(u.u_bevelMode, g.bevelMode);
 
-      const els = [...root.querySelectorAll<HTMLElement>("[data-lg-glass]")];
+      // размеры и скругления читаем один раз на кадр, а не на каждый проход
+      const plates = [...root.querySelectorAll<HTMLElement>("[data-lg-glass]")].map((el) => {
+        let br = radii.get(el);
+        if (br == null) radii.set(el, (br = getComputedStyle(el).borderTopLeftRadius));
+        return { el, r: el.getBoundingClientRect(), br };
+      });
       for (const pass of [0, 1]) {
         gl.uniform1f(u.u_pass, pass);
-        for (const el of els) {
-          const r = el.getBoundingClientRect();
+        for (const { el, r, br } of plates) {
           if (!r.width || !r.height) continue;
           const bw = r.width / k;
           const bh = r.height / k;
-          const br = getComputedStyle(el).borderTopLeftRadius;
           const rad = br.endsWith("%") ? (Math.min(bw, bh) * parseFloat(br)) / 100 : parseFloat(br) || 0;
           gl.uniform2f(u.u_center, k2(r.left + r.width / 2 - rr.left) + SHADOW_PAD * ratio, k2(r.top + r.height / 2 - rr.top) + SHADOW_PAD * ratio);
           gl.uniform2f(u.u_size, bw * ratio, bh * ratio);
@@ -291,10 +300,12 @@ export function useShaderGlass(root: HTMLElement | null, source: GlassSource, en
         }
       }
       gl.disable(gl.BLEND);
-      root.dataset.lg = "";
+      // за меткой следит LiquidGlass — ставим один раз, а не на каждом кадре
+      if (root.dataset.lg === undefined) root.dataset.lg = "";
     };
     const schedule = () => {
       if (dead) return;
+      radii = new WeakMap();
       const s = srcRef.current;
       // меш: рисуем вместе с его следующим кадром (на паузе он отрисует один по просьбе)
       if (s.type === "mesh") {

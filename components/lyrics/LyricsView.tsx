@@ -130,6 +130,12 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     [shown, anchor, scaleIn, transition],
   );
 
+  /** Последняя расстановка — для наблюдателей, которых незачем пересоздавать на каждой строке. */
+  const layoutRef = useRef(layout);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
+
   /** Сбросить ручную прокрутку и одним плавным движением, без «волны», встать на текущую строку. */
   const glide = useCallback(() => {
     if (scrollTimer.current) clearTimeout(scrollTimer.current);
@@ -196,11 +202,18 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => layout(true));
+    const ro = new ResizeObserver(() => layoutRef.current(true));
     ro.observe(el);
-    document.fonts?.ready.then(() => layout(true));
     return () => ro.disconnect();
-  }, [layout]);
+  }, []);
+  // Шрифт догрузился — высота строк другая.
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready.then(() => alive && layoutRef.current(true));
+    return () => {
+      alive = false;
+    };
+  }, [style.fontFamily, lines]);
 
   // Покадровый цикл: активная строка, подсветка слова, пульс.
   useEffect(() => {
@@ -209,6 +222,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
     let lastWord = -2;
     let lastFirst: HTMLSpanElement | null = null;
     const beat = new BeatDetector();
+    const pulse = style.beatPulse && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const loop = () => {
       const t = engine.time() - offset;
       const idx = findLineIndex(lines, t);
@@ -248,7 +262,7 @@ export function LyricsView({ lyrics, style, overrides, wordMode, offset, anchor 
         lastWord = wi;
         lastFirst = wordEls.current[0];
       }
-      if (style.beatPulse && pulseEl.current) {
+      if (pulse && pulseEl.current) {
         const p = beat.update(engine);
         pulseEl.current.style.transform = `scale(${1 + p * 0.045})`;
       }

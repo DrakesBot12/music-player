@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { engine } from "@/lib/audio/engine";
 import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
@@ -31,15 +31,16 @@ const DRAG_PX = 6;
 /**
  * Перемотка перетаскиванием по элементу-полосе (мышь и палец).
  * Пока тянем, время только показывается, перематываем при отпускании.
- * Кнопки и ссылки внутри работают как обычно. tap — что делать при простом нажатии
- * (без него нажатие перематывает в эту точку).
+ * Кнопки и ссылки внутри работают как обычно, нажатие перематывает в эту точку. touchTap: false — пальцем перематывать
+ * только движением вбок, простое касание ничего не делает (аудит B-05).
+ * Вертикальный жест пальцем отдаём прокрутке страницы.
  */
-export function usePointerSeek({ tap }: { tap?: () => void } = {}) {
+export function usePointerSeek({ touchTap = true, enabled = true }: { touchTap?: boolean; enabled?: boolean } = {}) {
   const duration = usePlayer((p) => p.duration);
   const ref = useRef<HTMLDivElement>(null);
   const dragRef = useRef<number | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
-  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const start = useRef<{ x: number; y: number; moved: boolean; touch: boolean } | null>(null);
 
   const dur = () => engine.duration || duration;
   const timeAt = (clientX: number) => {
@@ -52,15 +53,37 @@ export function usePointerSeek({ tap }: { tap?: () => void } = {}) {
     setDrag(null);
   };
 
+  // Перемотку выключили посреди перетаскивания (экран стал узким) — pointerup уже не придёт.
+  useEffect(() => {
+    if (!enabled) return;
+    return () => {
+      start.current = null;
+      dragRef.current = null;
+      setDrag(null);
+    };
+  }, [enabled]);
+
+  /** Полоса с клавиатуры: стрелки — 5 с, PageUp/PageDown — 30 с, Home/End — начало и конец. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !dur()) return;
+    const step: Record<string, number> = { ArrowLeft: -5, ArrowRight: 5, PageDown: -30, PageUp: 30 };
+    const to = e.key === "Home" ? 0 : e.key === "End" ? dur() - 1 : step[e.key] ? engine.currentTime + step[e.key] : null;
+    if (to == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    usePlayer.getState().seek(Math.max(0, to));
+  };
+
   const handlers = {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       const own = (e.target as HTMLElement).closest(OWN);
       if (own && own !== e.currentTarget) return;
-      start.current = { x: e.clientX, y: e.clientY, moved: false };
+      const touch = e.pointerType !== "mouse";
+      start.current = { x: e.clientX, y: e.clientY, moved: false, touch };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       // мышью — сразу показываем, куда перемотаем; пальцем — только когда поведёт вбок
-      if (!tap) {
+      if (!touch) {
         dragRef.current = timeAt(e.clientX);
         setDrag(dragRef.current);
       }
@@ -68,24 +91,28 @@ export function usePointerSeek({ tap }: { tap?: () => void } = {}) {
     onPointerMove: (e: React.PointerEvent) => {
       const s = start.current;
       if (!s) return;
-      if (!s.moved && Math.hypot(e.clientX - s.x, e.clientY - s.y) > DRAG_PX) s.moved = true;
-      if (tap && !s.moved) return;
+      if (!s.moved && Math.hypot(e.clientX - s.x, e.clientY - s.y) > DRAG_PX) {
+        // пальцем повели вверх-вниз — это прокрутка, не перемотка
+        if (s.touch && Math.abs(e.clientY - s.y) > Math.abs(e.clientX - s.x)) return end();
+        s.moved = true;
+      }
+      if (s.touch && !s.moved) return;
       dragRef.current = timeAt(e.clientX);
       setDrag(dragRef.current);
     },
-    onPointerUp: () => {
+    onPointerUp: (e: React.PointerEvent) => {
       const s = start.current;
       if (!s) return;
-      if (tap && !s.moved) {
-        end();
-        tap();
-        return;
+      if (s.touch && !s.moved) {
+        if (!touchTap) return end();
+        dragRef.current = timeAt(e.clientX);
       }
       if (dragRef.current != null && dur() > 0) usePlayer.getState().seek(dragRef.current);
       end();
     },
     onPointerCancel: end,
+    onLostPointerCapture: end,
   };
 
-  return { ref, dragRef, drag, duration, dur, timeAt, handlers };
+  return { ref, dragRef, drag, duration, dur, timeAt, handlers, onKeyDown };
 }

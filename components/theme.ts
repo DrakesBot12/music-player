@@ -35,16 +35,8 @@ function apply(theme: Theme) {
 /** Иконка вкладки — после того, как цвет устоялся (не на каждый кадр перехода). */
 function setFavicon(theme: Theme) {
   const href = "data:image/svg+xml," + encodeURIComponent(faviconSvg(theme.logo, LIRA_MARK));
-  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"][data-theme]');
-  if (!link) {
-    document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]').forEach((l) => l.remove());
-    link = document.createElement("link");
-    link.rel = "icon";
-    link.type = "image/svg+xml";
-    link.dataset.theme = "";
-    document.head.appendChild(link);
-  }
-  link.href = href;
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); // из app/layout.tsx
+  if (link) link.href = href;
 }
 
 /**
@@ -75,7 +67,10 @@ export function useThemeSync() {
       if (!url) return useTheme.setState({ cover: null });
       const [pal, col] = await Promise.all([getTrackPalette(track), getTrackColor(track)]);
       if (alive) useTheme.setState({ cover: { id: track.id, base: pickBase([...pal, col]) } });
-    })();
+    })().catch(() => {
+      // обложка не прочиталась — фирменный цвет, а не цвет прошлого трека
+      if (alive) useTheme.setState({ cover: null });
+    });
     return () => {
       alive = false;
     };

@@ -2,6 +2,7 @@
 import { expandZips, fromFileList } from "@/lib/library";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
+import { importFrom } from "./importFrom";
 import { DuplicatesButton } from "./DuplicatesButton";
 
 /** Кнопки добавления треков: файлы, папка, zip. Перетаскивание работает в любом месте окна. */
@@ -9,8 +10,8 @@ export function ImportButtons() {
   const importing = useLibrary((l) => l.importing);
   const run = async (list: FileList | null) => {
     if (!list?.length) return;
-    const files = await expandZips(fromFileList(list));
-    await useLibrary.getState().importFiles(files);
+    const picked = fromFileList(list); // до ожиданий: поле выбора сразу очищается
+    await importFrom((onError) => expandZips(picked, onError));
   };
   return (
     <div className="row" style={{ flexWrap: "wrap" }}>

@@ -3,6 +3,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { BackgroundSpec, LibraryData, LyricStyle, Playlist, StylePreset, Track, TrackMeta } from "./types";
 import { IMAGE_EXT, extOf } from "./storage/fs";
+import { mergeShared } from "./mergeShared";
+import { sanitizeMeta } from "./meta";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -31,13 +33,15 @@ export interface TrackRow {
 }
 
 function rowToTrack(r: TrackRow): Track {
-  let background: BackgroundSpec | null | undefined = r.meta.background;
+  // meta в облаке пишут и гости — проверяем типы, иначе один «кривой» трек ронял бы сайт у всех
+  const meta = sanitizeMeta(r.meta, { title: "Без названия" });
+  let background: BackgroundSpec | null | undefined = meta.background;
   if (r.background_file && background?.kind !== "youtube") {
     background = { kind: "file", file: r.background_file, media: IMAGE_EXT.includes(extOf(r.background_file)) ? "image" : "video" };
   }
   if (background?.kind === "file" && !r.background_file) background = null;
   return {
-    ...r.meta,
+    ...meta,
     background,
     id: r.id,
     audioFile: r.audio_file,
@@ -86,7 +90,7 @@ const MIME: Record<string, string> = {
   mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", ogg: "audio/ogg", oga: "audio/ogg",
   opus: "audio/ogg", wav: "audio/wav", weba: "audio/webm", webm: "video/webm", mp4: "video/mp4", mov: "video/quicktime",
   m4v: "video/mp4", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
-  avif: "image/avif", lrc: "text/plain;charset=utf-8", txt: "text/plain;charset=utf-8",
+  avif: "image/avif", lrc: "text/plain", txt: "text/plain",
   ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2",
 };
 
@@ -105,12 +109,16 @@ export async function removeObjects(paths: string[]) {
   fail("Файлы не удалены", error);
 }
 
-/** Удалить трек целиком: файлы и строку (запросы на удаление уходят каскадом). */
+/**
+ * Удалить трек целиком: сначала строку (запросы на удаление уходят каскадом), потом файлы.
+ * Наоборот нельзя: если строка не удалится, трек останется у всех, но без звука.
+ */
 export async function deleteCloudTrack(id: string) {
   const { data } = await sb().storage.from(BUCKET).list(id, { limit: 100 });
-  await removeObjects((data ?? []).map((f) => `${id}/${f.name}`));
-  const { error } = await sb().from("tracks").delete().eq("id", id);
+  const { data: gone, error } = await sb().from("tracks").delete().eq("id", id).select("id");
   fail("Трек не удалён", error);
+  if (!gone?.length) throw new Error("Трек не удалён: его уже нет или это может только владелец");
+  await removeObjects((data ?? []).map((f) => `${id}/${f.name}`)).catch((e) => console.warn("Файлы трека остались в хранилище", id, e));
 }
 
 /** Новый трек: строка → файлы → «готово». Пока не готов, его никто не видит. */
@@ -157,15 +165,39 @@ export const sharedPart = (d: LibraryData): SharedData => ({
   defaultStyle: d.settings.defaultStyle,
 });
 
+// Аудит A-07: общие данные пишем, только если знаем, с какой версии начинали
+// (updated_at). Если другое устройство успело записать раньше — перечитываем
+// и сливаем: чужие правки остаются, наши ложатся поверх (lib/mergeShared.ts).
+let sharedSeen: string | null = null;
+let sharedBase: Partial<SharedData> = {};
+
 export async function fetchShared(): Promise<Partial<SharedData> | null> {
-  const { data, error } = await sb().from("shared").select("data").eq("id", 1).maybeSingle();
+  const { data, error } = await sb().from("shared").select("data, updated_at").eq("id", 1).maybeSingle();
   fail("Общие данные не загрузились", error);
+  sharedSeen = (data?.updated_at as string | undefined) ?? null;
+  sharedBase = (data?.data as Partial<SharedData>) ?? {};
   return (data?.data as Partial<SharedData>) ?? null;
 }
 
-export async function saveShared(s: SharedData) {
-  const { error } = await sb().from("shared").update({ data: s }).eq("id", 1);
-  fail("Плейлисты и стили не сохранены", error);
+/** Записать общие данные. Возвращает то, что в итоге лежит в базе (после слияния). */
+export async function saveShared(s: SharedData): Promise<SharedData> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const stamp = new Date().toISOString();
+    let q = sb().from("shared").update({ data: s, updated_at: stamp }).eq("id", 1);
+    if (sharedSeen) q = q.eq("updated_at", sharedSeen);
+    const { data, error } = await q.select("updated_at");
+    fail("Плейлисты и стили не сохранены", error);
+    if (data?.length) {
+      sharedSeen = data[0].updated_at as string;
+      sharedBase = s;
+      return s;
+    }
+    // Версия устарела: кто-то записал раньше нас.
+    const base = sharedBase;
+    const fresh = (await fetchShared()) ?? {};
+    s = mergeShared(base, s, fresh) as SharedData;
+  }
+  throw new Error("Плейлисты и стили не сохранены: их одновременно меняют на другом устройстве — попробуйте ещё раз");
 }
 
 // ── шрифты ────────────────────────────────────────────────────────
@@ -211,8 +243,19 @@ export async function uploadCloudFont(file: File): Promise<string> {
 export async function signIn(email: string, password: string) {
   const { error } = await sb().auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message === "Invalid login credentials" ? "Неверная почта или пароль" : error.message);
+  // войти может и не владелец (если регистрация в Supabase открыта) — такой сессии не держим
+  if (!(await checkAdmin())) {
+    await sb().auth.signOut();
+    throw new Error("Этот аккаунт не владелец библиотеки");
+  }
 }
 export const signOut = () => sb().auth.signOut();
+
+/** Владелец ли текущая сессия — решает база (public.is_admin: id в таблице admins), не клиент. */
+export async function checkAdmin(): Promise<boolean> {
+  const { data, error } = await sb().rpc("is_admin");
+  return !error && data === true;
+}
 
 export async function requestDeletion(trackId: string, reason: string) {
   const { error } = await sb().from("delete_requests").insert({ track_id: trackId, reason: reason.trim() });

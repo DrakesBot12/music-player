@@ -121,11 +121,11 @@ function ArtistInner() {
           </section>
           <section className={s.release}>
             <h2>Новое</h2>
-            <div className={s.releaseCard} onClick={() => P.playId(newest.id, ids)}>
+            <div className={s.releaseCard} onClick={(e) => e.detail < 2 && P.playId(newest.id, ids)}>
               <Cover track={newest} full size="100%" radius={10} />
-              <span className={`play-btn ${s.releasePlay}`} style={ownPlayStyle(newest.color)}>
+              <button className={`play-btn ${s.releasePlay}`} style={ownPlayStyle(newest.color)} aria-label={`Играть: ${newest.title}`}>
                 <Icon name="play" size={22} />
-              </span>
+              </button>
             </div>
             <div className={s.releaseTitle}>{newest.title}</div>
             <ArtistLinks artist={newest.artist} className={s.releaseSub} />

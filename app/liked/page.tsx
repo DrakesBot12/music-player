@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
 import { nTracks } from "@/lib/plural";
+import { reorderVisible } from "@/lib/mergeShared";
 
 export default function LikedPage() {
   const liked = useLibrary((l) => l.data.liked);
@@ -24,10 +25,7 @@ export default function LikedPage() {
         ids={ids}
         reorder={(from, to) =>
           useLibrary.getState().updateData((d) => {
-            const list = d.liked.filter((id) => byId[id]);
-            const [x] = list.splice(from, 1);
-            list.splice(to, 0, x);
-            d.liked = list;
+            d.liked = reorderVisible(d.liked, (id) => !!byId[id], from, to);
           })
         }
         empty={

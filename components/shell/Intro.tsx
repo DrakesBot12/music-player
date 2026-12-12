@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { usePrefs } from "@/store/prefs";
 import { usePlayer } from "@/store/player";
@@ -8,6 +8,7 @@ import { useCurrentTrack } from "../hooks";
 import { useAmbient } from "../theme";
 import { Visualizer } from "../player/Visualizer";
 import { Icon } from "../ui/Icon";
+import { useFocusTrap } from "../ui/focusTrap";
 import { LIRA_MARK } from "../ui/LiraLogo";
 import s from "./intro.module.css";
 
@@ -34,21 +35,29 @@ function IntroScreen() {
   const { colors } = useAmbient(track);
   // фон течёт, только пока играет музыка; на паузе — стоит
   const playing = usePlayer((p) => p.playing);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
 
   const close = () => {
     usePrefs.getState().setIntroSeen(INTRO);
     // список «Что нового?» про эту версию уже прочитан здесь — точку у номера версии не зажигаем
-    localStorage.setItem("lira:seen-version", APP_VERSION);
+    try {
+      localStorage.setItem("lira:seen-version", APP_VERSION);
+    } catch {}
   };
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // Esc закрывает только этот экран, а не плеер под ним
+      close();
+    };
+    window.addEventListener("keydown", esc, true);
+    return () => window.removeEventListener("keydown", esc, true);
   }, []);
 
   return (
-    <div className={s.intro} role="dialog" aria-label="Лира 2.0">
+    <div ref={box} className={s.intro} role="dialog" aria-modal="true" aria-label="Лира 2.0">
       <div className={s.bg} aria-hidden>
         <Visualizer colors={colors} intensity={0.9} tone="dark" paused={!playing} />
         <div className={s.grain} />

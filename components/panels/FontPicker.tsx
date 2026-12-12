@@ -32,13 +32,13 @@ export function FontPicker({
   useEffect(() => {
     if (!open) return;
     if (tab === "google") GOOGLE_FONTS.forEach((f) => loadGoogleFont(f.name));
-    if (tab === "mine") listLibraryFonts().then(setMine);
+    if (tab === "mine") listLibraryFonts().then(setMine, () => toast("Папка fonts не прочиталась"));
   }, [tab, open]);
 
   const pickGoogle = async (name: string) => {
-    const ok = await loadGoogleFont(name);
-    if (!ok) {
-      toast(`Шрифт «${name}» не нашёлся в Google Fonts`);
+    const r = await loadGoogleFont(name);
+    if (r !== "ok") {
+      toast(r === "offline" ? "Google Fonts не отвечает — проверьте интернет и попробуйте ещё раз" : `Шрифт «${name}» не нашёлся в Google Fonts`);
       return;
     }
     if (!googleUsed.includes(name))
@@ -160,8 +160,13 @@ export function FontPicker({
                 input.value = "";
                 if (!files.length) return;
                 const before = new Set(mine.map((f) => f.family));
-                for (const f of files) await addLibraryFont(f);
-                const list = await listLibraryFonts();
+                let list: LibraryFont[];
+                try {
+                  for (const f of files) await addLibraryFont(f);
+                  list = await listLibraryFonts();
+                } catch (err) {
+                  return toast(`Шрифт не добавился: ${(err as Error).message}`);
+                }
                 setMine(list);
                 const added = list.filter((f) => !before.has(f.family));
                 toast(

@@ -10,16 +10,30 @@ export interface LrclibResult {
   syncedLyrics: string | null;
 }
 
-export async function searchLrclib(title: string, artist: string, query?: string): Promise<LrclibResult[]> {
+/** Дольше не ждём: база иногда «висит» */
+const TIMEOUT = 12000;
+
+export async function searchLrclib(title: string, artist: string, query?: string, signal?: AbortSignal): Promise<LrclibResult[]> {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   else {
     params.set("track_name", title);
     if (artist) params.set("artist_name", artist);
   }
-  const res = await fetch(`https://lrclib.net/api/search?${params}`);
-  if (!res.ok) throw new Error(`lrclib: ${res.status}`);
-  return (await res.json()) as LrclibResult[];
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  const timer = setTimeout(stop, TIMEOUT);
+  if (signal?.aborted) stop();
+  signal?.addEventListener("abort", stop);
+  try {
+    const res = await fetch(`https://lrclib.net/api/search?${params}`, { signal: ctl.signal });
+    if (!res.ok) throw new Error(`lrclib: ${res.status}`);
+    const list: unknown = await res.json();
+    return Array.isArray(list) ? (list as LrclibResult[]) : [];
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
 }
 
 /** Отсортировать: сначала с синхронизацией и близкой длительностью. */
@@ -33,13 +47,14 @@ export function rankResults(list: LrclibResult[], duration?: number) {
   });
 }
 
-/** Автопоиск: берём лучший синхронизированный вариант, если длительность совпадает (±4 с). */
-export async function autoFindLyrics(title: string, artist: string, duration?: number): Promise<string | null> {
-  try {
-    const list = rankResults(await searchLrclib(title, artist), duration);
-    const best = list.find((r) => r.syncedLyrics && (!duration || !r.duration || Math.abs(r.duration - duration) <= 4));
-    return best?.syncedLyrics ?? null;
-  } catch {
-    return null;
-  }
+/**
+ * Автопоиск: берём лучший синхронизированный вариант, только если длительность известна и совпадает
+ * (±4 с) — иначе молча записали бы текст другой песни; такие варианты видны в «Найти текст».
+ * null — «искали, не нашли». Сетевая ошибка пробрасывается (аудит C-06):
+ * тогда трек не помечается как «уже искали» и попробует снова в следующий раз.
+ */
+export async function autoFindLyrics(title: string, artist: string, duration: number, signal?: AbortSignal): Promise<string | null> {
+  const list = rankResults(await searchLrclib(title, artist, undefined, signal), duration);
+  const best = list.find((r) => r.syncedLyrics && r.duration && Math.abs(r.duration - duration) <= 4);
+  return best?.syncedLyrics ?? null;
 }

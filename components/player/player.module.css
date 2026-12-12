@@ -302,6 +302,44 @@
 .qPast {
   opacity: 0.5;
 }
+.qTitle {
+  display: block;
+  max-width: 100%;
+  font-weight: 700;
+  text-align: left;
+}
+.qDur {
+  font-size: 12px;
+}
+/* «выше / ниже»: вместо длительности при наведении и с клавиатуры, на сенсорном экране — всегда
+   (перетаскивание там не работает) */
+.qMove {
+  display: none;
+}
+.qMove button {
+  width: 28px;
+  height: 28px;
+}
+.qMove button:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+.qItem:hover .qMove,
+.qItem:focus-within .qMove {
+  display: flex;
+}
+.qItem:hover .qDur,
+.qItem:focus-within .qDur {
+  display: none;
+}
+@media (hover: none) {
+  .qMove {
+    display: flex;
+  }
+  .qDur {
+    display: none;
+  }
+}
 .queueFoot {
   padding: 12px 20px 16px;
   font-size: 12px;
@@ -421,7 +459,8 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  touch-action: none;
+  /* вертикальный жест — прокрутка страницы (аудит B-05) */
+  touch-action: pan-y;
   user-select: none;
   overflow: visible;
 }

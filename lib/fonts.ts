@@ -53,7 +53,9 @@ export const BUILTIN_FONTS: { name: string; css: string }[] = [
 ];
 
 const loaded = new Set<string>();
-const loading = new Map<string, Promise<boolean>>();
+/** "offline" — до Google Fonts не достучались, "missing" — такого шрифта там нет */
+export type FontResult = "ok" | "missing" | "offline";
+const loading = new Map<string, Promise<FontResult>>();
 
 export function fontCss(name: string) {
   return `'${name.replace(/'/g, "")}'`;
@@ -66,8 +68,8 @@ const ALL_STYLES = [100, 200, 300, 400, 500, 600, 700, 800, 900].flatMap((w) => 
  * Старый API css?family= сам отдаёт только существующие начертания — один запрос на шрифт
  * (css2 отвечает ошибкой, если попросить жирность или курсив, которых у шрифта нет).
  */
-export function loadGoogleFont(name: string): Promise<boolean> {
-  if (loaded.has(name)) return Promise.resolve(true);
+export function loadGoogleFont(name: string): Promise<FontResult> {
+  if (loaded.has(name)) return Promise.resolve("ok");
   const hit = loading.get(name);
   if (hit) return hit;
   const fam = encodeURIComponent(name).replace(/%20/g, "+");
@@ -75,10 +77,12 @@ export function loadGoogleFont(name: string): Promise<boolean> {
     `https://fonts.googleapis.com/css?family=${fam}:${ALL_STYLES}&display=swap`,
     `https://fonts.googleapis.com/css2?family=${fam}&display=swap`,
   ];
-  const p = (async () => {
+  const p = (async (): Promise<FontResult> => {
+    let reached = false;
     for (const url of urls) {
       try {
         const res = await fetch(url);
+        reached ||= res.status < 500;
         if (!res.ok) continue;
         const css = await res.text();
         const el = document.createElement("style");
@@ -86,14 +90,16 @@ export function loadGoogleFont(name: string): Promise<boolean> {
         el.textContent = css;
         document.head.appendChild(el);
         loaded.add(name);
-        return true;
+        return "ok";
       } catch {
         /* следующий вариант */
       }
     }
-    return false;
+    return reached ? "missing" : "offline";
   })();
   loading.set(name, p);
+  // не вышло — в следующий раз пробуем заново, а не отдаём старую неудачу
+  void p.then((r) => r !== "ok" && loading.delete(name));
   return p;
 }
 

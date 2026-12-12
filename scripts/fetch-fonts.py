@@ -35,6 +35,15 @@ def get(url: str) -> bytes:
                 raise
             print(f"  повтор ({e.__class__.__name__})")
             time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"не скачалось: {url}")  # сюда не доходим: последняя попытка бросает сама
+
+
+def find(pattern: str, block: str) -> str:
+    """Первая группа из блока @font-face; нет её — Google поменял формат, лучше сказать об этом прямо."""
+    m = re.search(pattern, block)
+    if m is None:
+        raise ValueError(f"в ответе Google Fonts не нашлось {pattern!r}:\n{block}")
+    return m.group(1)
 
 
 def main():
@@ -50,8 +59,8 @@ def main():
             subset = subset or f"part{i:03d}"
             if keep is not None and subset not in keep:
                 continue
-            url = re.search(r"url\((https://[^)]+\.woff2)\)", block).group(1)
-            weight = re.search(r"font-weight:\s*([\d ]+);", block).group(1).replace(" ", "-")
+            url = find(r"url\((https://[^)]+\.woff2)\)", block)
+            weight = find(r"font-weight:\s*([\d ]+);", block).replace(" ", "-")
             name = f"{subset.strip('[]')}-{weight}.woff2"
             path = os.path.join(OUT_DIR, folder, name)
             if not os.path.exists(path):

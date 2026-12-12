@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       data-dock-hidden={dockHidden || undefined}
     >
       <Sidebar />
-      <main className={s.main} id="main-scroll">
+      <main className={s.main} id="main-scroll" inert={fullscreen}>
         {children}
       </main>
       <div className={s.plate} aria-hidden />

@@ -82,10 +82,7 @@ export function HistoryView({ anchor = 0.42 }: { anchor?: number }) {
             <button
               key={`h${h.at}`}
               className={`${s.hRow} ${s.hPast}`}
-              onClick={() => {
-                P.playNext(t.id);
-                P.next();
-              }}
+              onClick={() => void P.playNow(t.id)}
               title="Включить снова"
             >
               <Cover track={t} size={44} radius={6} />

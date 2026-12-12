@@ -34,6 +34,15 @@ interface UIState {
 }
 
 let toastId = 1;
+/** Спросить, прежде чем закрыть панель с несохранёнными правками; false — не закрывать */
+let panelGuard: (() => boolean) | null = null;
+export function guardPanel(fn: () => boolean) {
+  panelGuard = fn;
+  return () => {
+    if (panelGuard === fn) panelGuard = null;
+  };
+}
+const mayClose = () => !panelGuard || panelGuard();
 
 export const useUI = create<UIState>((set, get) => ({
   fullscreen: false,
@@ -45,12 +54,18 @@ export const useUI = create<UIState>((set, get) => ({
   toasts: [],
   dragging: false,
   installPrompt: null,
-  setFullscreen: (v) => set({ fullscreen: v, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false }),
+  setFullscreen: (v) => {
+    if (!v && get().panel && !mayClose()) return;
+    set({ fullscreen: v, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false });
+  },
   setWallpaper: (v) => set({ wallpaper: v }),
   setQueueOpen: (v) => set({ queueOpen: v }),
   setHeroInView: (v) => set({ heroInView: v }),
   setRightView: (v) => set({ rightView: v }),
-  setPanel: (p) => set({ panel: p }),
+  setPanel: (p) => {
+    if (p !== get().panel && !mayClose()) return;
+    set({ panel: p });
+  },
   toast: (text, icon, ms) => {
     const id = toastId++;
     set({ toasts: [...get().toasts.slice(-2), { id, text, icon }] });

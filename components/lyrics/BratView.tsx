@@ -63,6 +63,9 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
     let last = -2;
     let lastCycle = performance.now();
     const beat = new BeatDetector();
+    // Аудит C-13: вспышки всего экрана — не чаще 2 раз в секунду (WCAG 2.3.1
+    // разрешает до 3), а при «уменьшить движение» цвета не чередуются вовсе.
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const loop = () => {
       if (lyrics && previewText == null) {
         const i = findLineIndex(lyrics.lines, engine.time() - offset);
@@ -73,11 +76,11 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
       }
       const p = beat.update(engine);
       const now = performance.now();
-      if (theme.cycle && !engine.paused && (beat.hit || now - lastCycle > 1000)) {
+      if (theme.cycle && !calm && !engine.paused && now - lastCycle > 500 && (beat.hit || now - lastCycle > 1000)) {
         lastCycle = now;
         setCycle((c) => c + 1);
       }
-      if (style.beatPulse && pulseEl.current) pulseEl.current.style.transform = `scale(${1 + p * 0.05})`;
+      if (style.beatPulse && !calm && pulseEl.current) pulseEl.current.style.transform = `scale(${1 + p * 0.05})`;
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

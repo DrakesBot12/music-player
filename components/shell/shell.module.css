@@ -94,6 +94,11 @@
     opacity 0.25s ease,
     max-width 0.35s var(--ease-out);
 }
+/* точка «новая версия» выходит за край значка — место под неё внутри обрезки */
+.versionWrap {
+  padding: 5px;
+  margin: -5px;
+}
 .sideTitleLink {
   color: inherit;
   text-decoration: none;
@@ -209,6 +214,12 @@
   opacity: 0;
   max-width: 0;
   pointer-events: none;
+  /* невидимое не получает фокус по Tab; прячем, когда подпись уже погасла */
+  visibility: hidden;
+  transition:
+    opacity 0.25s ease,
+    max-width 0.35s var(--ease-out),
+    visibility 0s 0.25s;
 }
 .app[data-collapsed] .logoRow {
   gap: 0;

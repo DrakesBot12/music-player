@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { engine } from "@/lib/audio/engine";
-import { usePlayer } from "@/store/player";
+import { upNext, usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
 import { useCurrentTrack, useTrackPalette } from "../hooks";
 import { Cover } from "../ui/Cover";
@@ -83,17 +83,28 @@ const FLOAT = Array.from({ length: 9 }, (_, i) => ({
   delay: rnd(i, 9) * 6,
 }));
 
+/** Отсчёт до следующего трека. Отдельно от финала, чтобы 4 раза в секунду перерисовывался только он. */
+function Countdown() {
+  const left = usePlayer((p) => Math.max(0, p.duration - p.time));
+  // полный круг — сколько оставалось, когда финал появился
+  const [total] = useState(() => Math.max(1, left));
+  return (
+    <span className={s.ring} title={`через ${fmt(left)}`}>
+      <svg viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="15" className={s.ringBg} />
+        <circle cx="18" cy="18" r="15" className={s.ringFg} style={{ strokeDashoffset: 94.25 * (1 - Math.min(1, left / total)) }} />
+      </svg>
+      <span>{Math.ceil(left)}</span>
+    </span>
+  );
+}
+
 /** Конец песни: ноты разлетаются, выплывают титры и «Дальше» с отсчётом до следующего трека. */
 export function Outro() {
   const track = useCurrentTrack();
   const palette = useTrackPalette(track);
-  const nextId = usePlayer((p) =>
-    p.repeat === "one" ? p.queue[p.index] : (p.queue[p.index + 1] ?? (p.repeat === "all" ? p.queue[0] : undefined)),
-  );
+  const nextId = usePlayer((p) => (p.repeat === "one" ? p.queue[p.index] : upNext(p)?.id));
   const next = useLibrary((l) => (nextId ? l.byId[nextId] : undefined));
-  const left = usePlayer((p) => Math.max(0, p.duration - p.time));
-  // полный круг отсчёта — сколько оставалось, когда финал появился
-  const [total] = useState(() => Math.max(1, left));
   const color = (i: number) => palette[i % palette.length];
   const ref = useRef<HTMLDivElement>(null);
 
@@ -158,13 +169,7 @@ export function Outro() {
             <span className={`${s.upNextTitle} ellipsis`}>{next.title}</span>
             <span className={`${s.upNextArtist} ellipsis`}>{next.artist}</span>
           </span>
-          <span className={s.ring} title={`через ${fmt(left)}`}>
-            <svg viewBox="0 0 36 36">
-              <circle cx="18" cy="18" r="15" className={s.ringBg} />
-              <circle cx="18" cy="18" r="15" className={s.ringFg} style={{ strokeDashoffset: 94.25 * (1 - Math.min(1, left / total)) }} />
-            </svg>
-            <span>{Math.ceil(left)}</span>
-          </span>
+          <Countdown />
         </button>
       )}
     </div>

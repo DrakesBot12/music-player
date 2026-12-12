@@ -10,7 +10,7 @@ export function Volume() {
   const v = muted ? 0 : volume;
   return (
     <div className={s.volume}>
-      <button className="icon-btn" onClick={toggleMute} title="Без звука (M)">
+      <button className="icon-btn" onClick={toggleMute} title="Без звука (M)" aria-label="Без звука" aria-pressed={muted}>
         <Icon name={v === 0 ? "mute" : v < 0.5 ? "volume-low" : "volume"} />
       </button>
       <input

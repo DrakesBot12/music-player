@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { usePlayer } from "@/store/player";
 
 const MIN_DX = 70; // столько пикселей вбок — и это свайп, а не случайное касание
@@ -8,7 +8,7 @@ const MIN_DX = 70; // столько пикселей вбок — и это с�
  * Свайп влево — следующий трек, вправо — предыдущий (телефон, экран с текстом).
  * Пока палец едет, содержимое сдвигается за ним; вертикальные жесты не трогаем.
  */
-export function useSwipeTrack(pick?: (root: HTMLElement) => HTMLElement | null) {
+export function useSwipeTrack(pick?: (root: HTMLElement) => HTMLElement | null, enabled = true) {
   const st = useRef<{ x: number; y: number; dx: number; horiz: boolean | null; el: HTMLElement } | null>(null);
   /** Когда был свайп: «клик» сразу после него не считается нажатием */
   const swipedAt = useRef(0);
@@ -18,6 +18,15 @@ export function useSwipeTrack(pick?: (root: HTMLElement) => HTMLElement | null) 
     el.style.transform = "";
     el.style.opacity = "";
   };
+
+  // Повернули экран посреди жеста — обработчики сняты, touchend не придёт: возвращаем блок на место.
+  useEffect(() => {
+    if (!enabled) return;
+    return () => {
+      if (st.current) reset(st.current.el);
+      st.current = null;
+    };
+  }, [enabled]);
 
   return {
     onTouchStart(e: React.TouchEvent<HTMLElement>) {

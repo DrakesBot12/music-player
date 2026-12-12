@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";
@@ -44,7 +44,7 @@ export default function PlaylistsPage() {
         {playlists.map((p) => {
           const first = p.trackIds.map((id) => byId[id]).find(Boolean);
           return (
-            <Link key={p.id} href={`/playlist/?id=${p.id}`} className={t.card}>
+            <div key={p.id} className={t.card}>
               <div className={t.cardCover}>
                 {p.cover ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -52,25 +52,23 @@ export default function PlaylistsPage() {
                 ) : (
                   <Cover track={first} size="100%" radius={12} />
                 )}
-                <span
+                <button
                   className={`play-btn ${t.cardPlay}`}
                   style={ownPlayStyle(first?.color)}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    usePlayer.getState().playList(p.trackIds.filter((id) => byId[id]));
-                  }}
+                  aria-label={`Играть: ${p.name}`}
+                  onClick={() => usePlayer.getState().playList(p.trackIds.filter((id) => byId[id]))}
                 >
                   <Icon name="play" size={20} />
-                </span>
+                </button>
               </div>
               <div>
-                <div className="ellipsis" style={{ fontWeight: 700 }}>{p.name}</div>
+                <Link href={`/playlist/?id=${p.id}`} className={`ellipsis ${t.cardLink}`} style={{ fontWeight: 700, display: "block" }}>{p.name}</Link>
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                   {p.kind === "album" ? "Альбом · " : ""}
                   {nTracks(p.trackIds.length)}{p.missing?.length ? ` · не хватает ${p.missing.length}` : ""}
                 </div>
               </div>
-            </Link>
+            </div>
           );
         })}
       </div>
@@ -158,7 +156,7 @@ function FromLink({ onMade }: { onMade: (m: Made) => void }) {
     }
   };
 
-  const matched = list ? list.tracks.map((it) => ({ it, track: matchTrack(it, tracks) })) : [];
+  const matched = useMemo(() => (list ? list.tracks.map((it) => ({ it, track: matchTrack(it, tracks) })) : []), [list, tracks]);
   const found = matched.filter((m) => m.track).length;
 
   return (
@@ -230,8 +228,10 @@ function FromText({ onMade }: { onMade: (m: Made) => void }) {
   const [name, setName] = useState("Мне нравится (ЯМ)");
   const [text, setText] = useState("");
   const tracks = useLibrary((l) => l.tracks);
-  const items = parseList(text);
-  const found = items.filter((it) => matchTrack(it, tracks)).length;
+  // большой вставленный список сопоставляем в фоне, не на каждое нажатие (аудит D-03)
+  const deferred = useDeferredValue(text);
+  const items = useMemo(() => parseList(deferred), [deferred]);
+  const found = useMemo(() => items.filter((it) => matchTrack(it, tracks)).length, [items, tracks]);
 
   return (
     <>
@@ -246,7 +246,7 @@ function FromText({ onMade }: { onMade: (m: Made) => void }) {
           Строк: {items.length} · нашлось в библиотеке: <b style={{ color: "var(--text)" }}>{found}</b> · не хватает: {items.length - found}
         </div>
       )}
-      <button className="btn primary" onClick={() => onMade(makePlaylist(name, items))} disabled={!items.length}>
+      <button className="btn primary" onClick={() => onMade(makePlaylist(name, parseList(text)))} disabled={!items.length}>
         Создать плейлист
       </button>
     </>
