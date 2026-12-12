@@ -1,15 +1,30 @@
-import { useId } from "react";
+"use client";
+import { useEffect, useId, useState } from "react";
+import { LIRA_MARK } from "@/lib/brand";
+import { useTheme } from "../theme";
+import s from "./ui.module.css";
 
-/** Знак «Лиры» — геометрическая «Л»: длинный косой штрих и короткая ножка со срезом. Координаты в плитке 100×100. */
-export const LIRA_MARK = "M67.8 22.8H75.6V31.1L35 77.8H20.8Z M75.6 43.3V77.8H65V56.7Z";
+const STOPS = [0, 0.3, 0.5, 0.62, 0.76, 0.9, 1];
 
 /**
- * Логотип: тёмная плитка с «горизонтом» снизу и белым знаком. Цвета горизонта — из темы (--logo-1…7):
- * фирменный розовый, свой цвет или цвет обложки.
+ * Логотип: тёмная плитка с «горизонтом» снизу и белым знаком. Цвета горизонта — из темы:
+ * фирменный розовый, свой цвет или цвет обложки. Цвет сменился — старый горизонт уходит вниз,
+ * за ним поднимается новый.
  * flat — без свечения (для мелких размеров и одноцветных мест).
  */
 export function LiraLogo({ size = 30, flat = false, className }: { size?: number; flat?: boolean; className?: string }) {
   const id = useId();
+  const colors = useTheme((t) => t.theme.logo);
+  // последний слой — нынешний, остальные уходят вниз
+  const [layers, setLayers] = useState([{ n: 0, colors }]);
+  const top = layers[layers.length - 1];
+  if (top.colors.join() !== colors.join()) setLayers([...layers.slice(-2), { n: top.n + 1, colors }]);
+  // Ушедшие убираем по времени: если листать быстро, слой не успевает подняться и «конца анимации» у него нет.
+  useEffect(() => {
+    if (layers.length < 2) return;
+    const t = setTimeout(() => setLayers((was) => was.slice(-1)), 600);
+    return () => clearTimeout(t);
+  }, [layers]);
   if (flat) {
     return (
       <svg className={className} width={size} height={size} viewBox="0 0 100 100" aria-hidden>
@@ -20,23 +35,39 @@ export function LiraLogo({ size = 30, flat = false, className }: { size?: number
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 100 100" aria-hidden>
       <defs>
-        <radialGradient id={`${id}h`} cx="50" cy="108" r="64" gradientUnits="userSpaceOnUse" gradientTransform="translate(50 108) scale(1.7 1) translate(-50 -108)">
-          <stop offset="0" style={{ stopColor: "var(--logo-1)" }} />
-          <stop offset=".3" style={{ stopColor: "var(--logo-2)" }} />
-          <stop offset=".5" style={{ stopColor: "var(--logo-3)" }} />
-          <stop offset=".62" style={{ stopColor: "var(--logo-4)" }} />
-          <stop offset=".76" style={{ stopColor: "var(--logo-5)" }} />
-          <stop offset=".9" style={{ stopColor: "var(--logo-6)" }} />
-          <stop offset="1" style={{ stopColor: "var(--logo-7)" }} />
-        </radialGradient>
+        {layers.map((l) => (
+          <radialGradient key={l.n} id={`${id}h${l.n}`} cx="50" cy="108" r="64" gradientUnits="userSpaceOnUse" gradientTransform="translate(50 108) scale(1.7 1) translate(-50 -108)">
+            {/* край прозрачный: под ним плитка, и у движущегося слоя не видно границы */}
+            {STOPS.map((o, i) => (
+              <stop key={o} offset={o} stopColor={l.colors[i]} stopOpacity={o === 1 ? 0 : 1} />
+            ))}
+          </radialGradient>
+        ))}
+        <clipPath id={`${id}c`}>
+          <rect width="100" height="100" rx="22" />
+        </clipPath>
         <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity=".5" />
           <stop offset=".5" stopColor="#fff" stopOpacity=".08" />
           <stop offset="1" stopColor="#fff" stopOpacity=".35" />
         </linearGradient>
       </defs>
-      <rect width="100" height="100" rx="22" style={{ fill: "var(--logo-7)" }} />
-      <rect width="100" height="100" rx="22" fill={`url(#${id}h)`} />
+      <rect className={s.logoBase} width="100" height="100" rx="22" style={{ fill: colors[6] }} />
+      <g clipPath={`url(#${id}c)`}>
+        {layers.map((l) => {
+          const leaving = l.n !== top.n;
+          return (
+            <rect
+              key={l.n}
+              className={`${s.horizon} ${leaving ? s.horizonOut : l.n ? s.horizonIn : ""}`}
+              // выше плитки: поднимается с лёгким перелётом, и снизу не должно быть щели
+              width="100"
+              height="125"
+              fill={`url(#${id}h${l.n})`}
+            />
+          );
+        })}
+      </g>
       <rect x=".4" y=".4" width="99.2" height="99.2" rx="21.6" fill="none" stroke={`url(#${id}e)`} strokeWidth=".8" />
       <path fill="#fff" d={LIRA_MARK} />
     </svg>

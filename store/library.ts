@@ -26,6 +26,7 @@ import {
 import { MemDir } from "@/lib/storage/mem";
 import { parseFontInfo, type FontInfo } from "@/lib/fontinfo";
 import * as cloud from "@/lib/cloud";
+import { isLossless, toM4a } from "@/lib/compress";
 import {
   LIBRARY_JSON,
   TRACK_JSON,
@@ -652,7 +653,7 @@ export const useLibrary = create<LibState>((set, get) => {
         try {
           let t: Track | "duplicate" | null;
           if (root) t = await importGroup(root, g, isDuplicate);
-          else if (g.audio.size > cloud.MAX_FILE_BYTES) {
+          else if (g.audio.size > cloud.MAX_FILE_BYTES && !isLossless(g.audio.name)) {
             tooBig++;
             t = null;
           } else t = await importToCloud(g, isDuplicate);
@@ -1047,14 +1048,20 @@ async function importToCloud(
   const t = await importGroup(mem.asHandle(), g, isDuplicate);
   if (!t || t === "duplicate") return t;
   const dir = await mem.getDirectoryHandle(t.id);
+  const small = isLossless(t.audioFile) ? await toM4a(g.audio) : null;
+  const audioFile = small ? "audio.m4a" : t.audioFile;
+  if ((small ?? g.audio).size > cloud.MAX_FILE_BYTES) throw new Error("файл больше 50 МБ");
   // Слишком большой фон или обложку пропускаем, трек всё равно добавляем.
   const files = dir
     .files()
     .filter((f) => f.name !== TRACK_JSON && f.blob.size <= cloud.MAX_FILE_BYTES)
-    .map((f) => ({ name: f.name, blob: f.blob }));
+    .map((f) => ({ name: f.name, blob: f.blob }))
+    .filter((f) => !small || f.name !== t.audioFile);
+  if (small) files.push({ name: audioFile, blob: small });
   const has = (n?: string) => !!n && files.some((f) => f.name === n);
   const ready: Track = {
     ...t,
+    audioFile,
     coverFile: has(t.coverFile) ? t.coverFile : undefined,
     backgroundFile: has(t.backgroundFile) ? t.backgroundFile : undefined,
     background: t.background?.kind === "file" && !has(t.backgroundFile) ? null : t.background,

@@ -1,6 +1,6 @@
 {
   "name": "msc",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -10,10 +10,12 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.7",
     "@supabase/supabase-js": "^2.120.0",
     "fast-average-color": "^9.6.0",
     "fflate": "^0.8.3",
     "idb-keyval": "^6.3.0",
+    "mediabunny": "^1.66.7",
     "music-metadata": "^13.0.5",
     "next": "16.5.0",
     "react": "19.3.1",
