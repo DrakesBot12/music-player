@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
-import { formatDay, formatTime, MONTHS, MONTHS_IN, nPlays, nTimes, partOfDay, WEEKDAYS_ON, type YearStats } from "@/lib/year";
+import { formatDay, formatMoment, formatTime, MONTHS, MONTHS_IN, nPlays, nTimes, partOfDay, WEEKDAYS_ON, type YearStats } from "@/lib/year";
 import { plural } from "@/lib/plural";
 import { useMediaQuery, useTrackPalette } from "../hooks";
 import { useThemeMesh } from "../theme";
@@ -24,7 +24,7 @@ export function YearShow({ y, demo, onClose }: { y: YearStats; demo: boolean; on
   const top = y.tracks[0];
   const star = y.artists[0];
   // фон — в цветах того, о ком слайд
-  const hero = byId[star && i === 2 ? star.track : top.id];
+  const hero = byId[i === 1 ? y.first.id : star && i === 3 ? star.track : top.id];
   const palette = useTrackPalette(hero);
   const mesh = useThemeMesh();
   const colors = hero?.coverFile ? palette : mesh;
@@ -34,6 +34,16 @@ export function YearShow({ y, demo, onClose }: { y: YearStats; demo: boolean; on
       <p className={s.lead}>Лира считала весь год</p>
       <h2 className={s.huge}>{y.year}</h2>
       <p className={s.sub}>Вот каким он был в вашей музыке</p>
+    </div>,
+    <div key="first" className={`${s.slide} ${s.split}`}>
+      <Cover track={byId[y.first.id]} full size="min(38vw, 52vh)" radius={28} className={s.art} />
+      <div>
+        <p className={s.lead}>Год начался с этого трека</p>
+        <h2 className={s.name}>{y.first.title}</h2>
+        <p className={s.sub}>
+          {y.first.artist}. Вы включили его {formatMoment(y.first.at)}
+        </p>
+      </div>
     </div>,
     <div key="time" className={s.slide}>
       <p className={s.lead}>Музыка играла</p>

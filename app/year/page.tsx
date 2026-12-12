@@ -8,6 +8,7 @@ import { artistHref } from "@/lib/artists";
 import {
   cap,
   formatDay,
+  formatMoment,
   formatTime,
   MONTHS,
   MONTHS_IN,
@@ -140,6 +141,9 @@ function Year({ y }: { y: YearStats }) {
 
       <h2>Как вы слушали весь год</h2>
       <ul className={s.facts}>
+        <Fact big={formatMoment(y.first.at)}>
+          год начался с трека «{y.first.title}», {y.first.artist}
+        </Fact>
         <Fact big={cap(partOfDay(y.hour))}>
           чаще всего, обычно около {y.hour}:00 и {WEEKDAYS_ON[y.weekday]}
         </Fact>

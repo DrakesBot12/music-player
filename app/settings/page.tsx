@@ -14,6 +14,7 @@ import { DuplicatesButton } from "@/components/track/DuplicatesButton";
 import { VersionLine } from "@/components/shell/WhatsNew";
 import s from "./settings.module.css";
 import { nTracks } from "@/lib/plural";
+import { useWave } from "@/store/wave";
 import { StatsSection } from "@/components/year/StatsSection";
 
 export default function SettingsPage() {
@@ -29,6 +30,7 @@ export default function SettingsPage() {
   const glass = usePrefs((p) => p.glass);
   const liquidKind = usePrefs((p) => p.liquidKind);
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
+  const ask = useWave((w) => w.ask);
   const themeMode = usePrefs((p) => p.themeMode);
   const themeColor = usePrefs((p) => p.themeColor);
   // поле HEX — своё состояние, чтобы можно было стереть и набрать цвет заново
@@ -208,6 +210,11 @@ export default function SettingsPage() {
         <Slider value={st.crossfadeSeconds} min={0} max={12} step={0.5} onChange={(v) => set((x) => (x.crossfadeSeconds = v))} format={(v) => (v ? `${v} с` : "выкл")} />
       </Field>
       {st.crossfadeSeconds > 0 && <div className="muted" style={{ fontSize: 12 }}>При кроссфейде пауза между треками не используется.</div>}
+
+      <Section>Моя волна</Section>
+      <Field label="Спрашивать о метках" hint="В конце трека — маленькая карточка: верны ли его настроение, занятие и жанр. О каждом треке один раз">
+        <Switch value={ask} onChange={(v) => useWave.getState().setAsk(v)} />
+      </Field>
 
       <Section>Эквалайзер</Section>
       <Field label="Включён">

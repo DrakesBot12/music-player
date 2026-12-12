@@ -20,6 +20,10 @@ import { ImportButtons } from "@/components/track/ImportButtons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TrackCards } from "@/components/track/TrackCards";
 import { startFlow } from "@/components/player/seek";
+import { waveSummary } from "@/components/wave/WaveTuner";
+import { Finds } from "@/components/wave/Finds";
+import { useWave } from "@/store/wave";
+import { isTuned } from "@/lib/wave/pick";
 import s from "./home.module.css";
 
 export default function Home() {
@@ -41,6 +45,8 @@ export default function Home() {
   // «назад / играть / вперёд» под таблеткой — такие же линзы
   const [transport, setTransport] = useState<HTMLDivElement | null>(null);
   useShaderGlass(transport, { type: "mesh", id: "home", dim: 0.2 }, glassMode === "liquid" && !fsOpen, liquidKind);
+  const wave = useWave((w) => w.settings);
+  const waveOn = usePlayer((p) => p.wave);
   const menu = useMenu({ place: "above", align: "end" });
   const tracks = useLibrary((l) => l.tracks);
   const history = useLibrary((l) => l.data.history);
@@ -73,9 +79,18 @@ export default function Home() {
         <div className={s.frost} />
       </div>
       <section className={s.hero} style={{ "--c": color } as React.CSSProperties}>
+        {tracks.length > 0 && (
+          <button className={s.waveBtn} data-on={waveOn || undefined} onClick={() => useWave.getState().setOpen(true)} aria-haspopup="dialog">
+            <Icon name="settings" size={18} />
+            <span className="ellipsis">
+              {waveOn ? "Моя волна" : "Настроить волну"}
+              {isTuned(wave) && <small>{waveSummary(wave)}</small>}
+            </span>
+          </button>
+        )}
         <div className={s.heroInner}>
           <h1 className={s.big} key={track?.id ?? "none"}>
-            {track ? <ArtistLinks artist={track.artist} /> : "Поток"}
+            {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
           </h1>
           {track && (
             <button className={s.heroCover} onClick={() => useUI.getState().setFullscreen(true)} title="Открыть текст и полный экран (F)">
@@ -99,7 +114,7 @@ export default function Home() {
           ) : (
             <div className={s.pill} ref={heroRef}>
               <span className="ellipsis grow" style={{ textAlign: "center", fontWeight: 700 }}>
-                {tracks.length ? "Все ваши треки вперемешку" : "Добавьте музыку, чтобы начать"}
+                {tracks.length ? "Ваша музыка под настроение" : "Добавьте музыку, чтобы начать"}
               </span>
             </div>
           )}
@@ -107,7 +122,7 @@ export default function Home() {
             <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.prev()} disabled={!track} title="Предыдущий">
               <Icon name="prev" />
             </button>
-            <button data-lg-glass="" className={`${s.roundBtn} ${s.playBtn}`} onClick={startFlow} title={track ? "Играть / пауза" : "Слушать поток"}>
+            <button data-lg-glass="" className={`${s.roundBtn} ${s.playBtn}`} onClick={startFlow} title={track ? "Играть / пауза" : "Включить «Мою волну»"}>
               <PlayIcon size={24} />
             </button>
             <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.next()} disabled={!tracks.length} title="Следующий">
@@ -135,6 +150,7 @@ export default function Home() {
                 <TrackCards ids={listened} />
               </>
             )}
+            <Finds />
             <h2>Недавно добавленные</h2>
             <TrackCards ids={recent} />
           </>

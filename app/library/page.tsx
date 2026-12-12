@@ -7,10 +7,35 @@ import { ImportButtons } from "@/components/track/ImportButtons";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
+import { Seg } from "@/components/panels/controls";
+import { RateList } from "@/components/wave/RateList";
 
 type Sort = "added" | "title" | "artist";
 
 export default function LibraryPage() {
+  const any = useLibrary((l) => l.tracks.length > 0);
+  const [tab, setTab] = useState<"all" | "rate">("all");
+  return (
+    <div className="page fade-in">
+      <h1>Треки</h1>
+      {any && (
+        <div style={{ marginBottom: 20 }}>
+          <Seg
+            value={tab}
+            options={[
+              ["all", "Все треки"],
+              ["rate", "Оценить метки"],
+            ]}
+            onChange={setTab}
+          />
+        </div>
+      )}
+      {any && tab === "rate" ? <RateList /> : <AllTracks />}
+    </div>
+  );
+}
+
+function AllTracks() {
   const tracks = useLibrary((l) => l.tracks);
   const [sort, setSort] = useState<Sort>("added");
   const [q, setQ] = useState("");
@@ -27,8 +52,7 @@ export default function LibraryPage() {
   }, [tracks, sort, q]);
 
   return (
-    <div className="page fade-in">
-      <h1>Треки</h1>
+    <>
       <div className="row" style={{ flexWrap: "wrap", marginBottom: 20 }}>
         <button className="btn" onClick={() => usePlayer.getState().playList(ids, 0)} disabled={!ids.length}>
           <Icon name="play" size={16} /> Слушать
@@ -64,6 +88,6 @@ export default function LibraryPage() {
           )
         }
       />
-    </div>
+    </>
   );
 }

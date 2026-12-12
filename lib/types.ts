@@ -1,4 +1,5 @@
 // Общие типы приложения.
+import type { TrackTags } from "./wave/tags";
 
 export type LyricsMode = "line" | "word";
 export type LineTransition = "scale" | "fade" | "slide";
@@ -118,6 +119,8 @@ export interface TrackMeta {
   pauseColor?: string;
   style?: LyricStyle;
   overrides?: TrackStyleOverrides;
+  /** Метки и измерения звука для «Моей волны» */
+  tags?: TrackTags;
 }
 
 /** Трек в памяти: track.json + найденные файлы папки. */

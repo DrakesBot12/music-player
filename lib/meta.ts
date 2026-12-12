@@ -4,6 +4,7 @@
 // ронял интерфейс у всех гостей общей библиотеки.
 import type { BackgroundSpec, LyricStyle, TrackMeta, TrackStyleOverrides } from "./types";
 import { BRAT_THEMES } from "./brat/themes";
+import { isTag, type TrackTags } from "./wave/tags";
 
 /** Длинее этого названия и имена не бывают; заодно защищает регулярки от огромных строк. */
 export const META_TEXT_MAX = 300;
@@ -77,6 +78,21 @@ export function sanitizeOverrides(v: unknown): TrackStyleOverrides | undefined {
   return { lines: part(v.lines), words: part(v.words) } as TrackStyleOverrides;
 }
 
+function tags(v: unknown): TrackTags | undefined {
+  if (!isObj(v)) return undefined;
+  const ids = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter(isTag))] : undefined);
+  const out: TrackTags = {};
+  const t = ids(v.t);
+  const g = ids(v.g);
+  const note = text(v.note);
+  if (t) out.t = t;
+  if (g?.length) out.g = g;
+  if (note) out.note = note;
+  if (Array.isArray(v.f) && v.f.length <= 16 && v.f.every((x) => typeof x === "number" && Number.isFinite(x))) out.f = v.f as number[];
+  if (v.tried === true) out.tried = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
 function background(v: unknown): BackgroundSpec | null | undefined {
   if (v === null) return null;
   if (!isObj(v)) return undefined;
@@ -110,5 +126,6 @@ export function sanitizeMeta(raw: unknown, fallback: { title: string; artist?: s
   out.pauseColor = color(src.pauseColor);
   out.style = sanitizeStyle(src.style);
   out.overrides = sanitizeOverrides(src.overrides);
+  out.tags = tags(src.tags);
   return out as unknown as TrackMeta;
 }

@@ -1,5 +1,6 @@
 // Поиск в интернете: обложки и метаданные (iTunes Search, MusicBrainz / Cover Art Archive).
 // Аудио не скачиваем — только сведения о треке и картинки.
+import { artistKey, splitArtists } from "./artists";
 
 export interface OnlineMeta {
   source: "itunes" | "musicbrainz";
@@ -33,6 +34,21 @@ export async function searchItunes(term: string): Promise<OnlineMeta[]> {
     artworkSmall: r.artworkUrl100,
     artwork: r.artworkUrl100?.replace(/\/\d+x\d+bb\./, "/1200x1200bb."),
   }));
+}
+
+/** Жанр трека по каталогу iTunes; null — такого трека там нет. */
+export async function lookupGenre(title: string, artist: string): Promise<string | null> {
+  const main = splitArtists(artist)[0] ?? artist;
+  const key = artistKey(main);
+  // российская витрина знает и русских исполнителей, и большую часть зарубежных
+  for (const country of ["ru", "us"]) {
+    const res = await fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=8&country=${country}&term=${encodeURIComponent(`${main} ${title.replace(/[([].*/, "")}`.trim())}`);
+    if (!res.ok) throw new Error(`iTunes: ${res.status}`);
+    const { results } = (await res.json()) as { results: { artistName?: string; primaryGenreName?: string }[] };
+    const hit = results.find((r) => r.primaryGenreName && splitArtists(r.artistName).some((a) => artistKey(a) === key));
+    if (hit) return hit.primaryGenreName!;
+  }
+  return null;
 }
 
 export async function searchMusicBrainz(title: string, artist: string): Promise<OnlineMeta[]> {

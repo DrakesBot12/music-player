@@ -37,6 +37,8 @@
   position: relative;
   min-height: min(78vh, 760px);
   display: grid;
+  /* сверху кнопка волны, остальное — по центру оставшегося места */
+  grid-template-rows: auto 1fr;
   place-items: center;
 }
 .heroInner {
@@ -46,7 +48,8 @@
   flex-direction: column;
   align-items: center;
   gap: 26px;
-  padding: 40px 20px;
+  grid-row: 2;
+  padding: 28px 20px 40px;
   width: min(820px, 100%);
 }
 .big {
@@ -172,4 +175,36 @@
     width: 56px;
     height: 56px;
   }
+}
+
+/* настройка волны: над именем исполнителя, пока играет волна — подсвечена */
+.waveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  grid-row: 1;
+  margin-top: 24px;
+  max-width: calc(100% - 40px);
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  color: #fff;
+  font-weight: 600;
+  transition: box-shadow 0.15s;
+}
+.waveBtn:hover {
+  box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.22);
+}
+.waveBtn[data-on] svg {
+  color: var(--accent);
+}
+.waveBtn small {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.8;
 }

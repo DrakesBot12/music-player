@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { engine } from "@/lib/audio/engine";
 import { getAudioUrl, getCoverUrl, useLibrary } from "./library";
 import { toast } from "./ui";
+import { useWave, warmWave, waveContext, waveNext } from "./wave";
 import { resolveStyle } from "@/lib/defaults";
 import { type PlayHow, playEnded, playLogged, playStarted, playTick } from "@/lib/stats";
 
@@ -15,6 +16,8 @@ interface PlayerState {
   unshuffled: string[] | null;
   /** Порядок следующего круга при «повторе всего» с перемешиванием; годится, пока очередь — та самая of */
   nextRound: { of: string[]; ids: string[] } | null;
+  /** Играет «Моя волна»: следующий трек подбирается по её настройкам, по одному */
+  wave: boolean;
   /**
    * Что уже отыграло в ЭТОМ прослушивании (старые → новые), как временная история в ЯМ.
    * Включили другой плейлист/альбом/трек — начинается заново; общая история — в library.data.history.
@@ -34,7 +37,11 @@ interface PlayerState {
   gapUntil: number;
 
   currentId(): string | null;
-  playList(ids: string[], start?: number): Promise<void>;
+  playList(ids: string[], start?: number, wave?: boolean): Promise<void>;
+  /** Включить «Мою волну» с нового трека. */
+  startWave(): Promise<void>;
+  /** Настройки волны поменялись — выбрать следующий трек заново. */
+  retuneWave(): void;
   /** join — если трек уже играет, но из другого списка: музыка идёт дальше, а очередь становится этим списком. */
   playId(id: string, context?: string[], join?: boolean): Promise<void>;
   toggle(): void;
@@ -72,6 +79,7 @@ interface SavedSession {
   shuffle: boolean;
   unshuffled: string[] | null;
   played?: { id: string; at: number }[];
+  wave?: boolean;
 }
 
 const sessionKey = (kind: string | null = useLibrary.getState().kind) => `msc:session:${kind ?? "none"}`;
@@ -161,9 +169,13 @@ function sameContext(ids: string[], base: string[]): boolean {
 let startedHow: PlayHow = "pick";
 let startedFrom: string | undefined;
 
+/** Что в очередь поставила волна, а не пользователь */
+const wavePicks = new Set<string>();
+
 /** Трек сменился (обычной загрузкой или кроссфейдом): уходящий — во временную историю. */
 function trackChanged(id: string, startAt = 0): PlayerState["played"] {
   const t = useLibrary.getState().byId[id];
+  if (usePlayer.getState().wave) startedFrom = waveContext();
   if (t) playStarted(t, startedHow, startAt, startedFrom);
   startedHow = "pick";
   const prev = loadedId;
@@ -221,17 +233,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const from = targetIndex ?? s.index;
     if (upNext(s, from)) return;
     if (needsRound(s)) return set({ nextRound: { of: s.queue, ids: newRound(s.queue, s.queue[from]) } });
-    const rnd = randomFromLibrary();
-    if (rnd) set({ queue: [...s.queue, rnd] });
-  };
-
-  const randomFromLibrary = (): string | null => {
-    const all = useLibrary.getState().tracks.map((t) => t.id);
-    if (!all.length) return null;
-    const recent = new Set(get().queue.slice(-Math.min(all.length - 1, 30)));
-    const pool = all.filter((id) => !recent.has(id));
-    const src = pool.length ? pool : all;
-    return src[Math.floor(Math.random() * src.length)];
+    // список доиграл — дальше похожее на него; волна — по своим настройкам
+    const id = waveNext(s.queue.slice(0, from + 1), s.wave);
+    if (!id) return;
+    wavePicks.add(id);
+    set({ queue: [...s.queue, id] });
   };
 
   return {
@@ -239,6 +245,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     index: -1,
     unshuffled: null,
     nextRound: null,
+    wave: false,
     played: [],
     playing: false,
     buffering: false,
@@ -252,8 +259,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     currentId: () => get().queue[get().index] ?? null,
 
-    async playList(ids, start = 0) {
+    async playList(ids, start = 0, wave = false) {
       if (!ids.length) return;
+      set({ wave });
       const { unshuffled, queue: was } = get();
       if (!sameContext(ids, unshuffled ?? was)) freshContext = true;
       contextIds = ids;
@@ -271,6 +279,23 @@ export const usePlayer = create<PlayerState>((set, get) => {
       await loadIndex(index);
     },
 
+    async startWave() {
+      const s = get();
+      const id = waveNext(s.queue.slice(0, s.index + 1));
+      if (!id) return;
+      if (s.repeat !== "off") set({ repeat: "off" }); // иначе волна кружила бы по уже сыгранному
+      wavePicks.clear();
+      await get().playList([id], 0, true);
+    },
+    retuneWave() {
+      const { wave, queue, index } = get();
+      if (!wave || index < 0) return;
+      const at = targetIndex ?? index;
+      const kept = queue.filter((id, i) => i <= at || !wavePicks.has(id));
+      if (kept.length !== queue.length) set({ queue: kept });
+      get().ensureNext();
+    },
+
     async playId(id, context, join = false) {
       const cur = get().currentId();
       if (cur === id) {
@@ -280,6 +305,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
         // Трек уже доиграл или едем к другому — просто запускаем этот список с него.
         if (targetIndex != null || s.gapUntil > Date.now() || engine.el?.ended) return s.playList(context, at);
         contextIds = context;
+        startedFrom = location.pathname + location.search;
+        set({ wave: false });
         set(
           s.shuffle
             ? { queue: [id, ...shuffled(context.filter((_, i) => i !== at))], index: 0, unshuffled: context, played: [] }
@@ -300,8 +327,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
     play() {
       if (get().index < 0) {
-        const all = useLibrary.getState().tracks.map((t) => t.id);
-        if (all.length) get().playList(all, 0);
+        void get().startWave();
         return;
       }
       if (!engine.el?.src) {
@@ -338,6 +364,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         engine.play();
         return;
       }
+      if (get().index < 0 && targetIndex == null) return get().startWave();
       prepareNext();
       const s = get();
       const n = upNext(s, targetIndex ?? s.index);
@@ -500,7 +527,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       engine.stop();
       playEnded("stop");
       startedFrom = undefined;
-      set({ queue: [], index: -1, unshuffled: null, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
+      wavePicks.clear();
+      set({ queue: [], index: -1, unshuffled: null, wave: false, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
       if ("mediaSession" in navigator) {
         navigator.mediaSession.metadata = null;
         navigator.mediaSession.playbackState = "none";
@@ -533,7 +561,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
         shuffle: !!saved.shuffle,
         unshuffled: saved.unshuffled?.filter((id) => byId[id]) ?? null,
         played: (saved.played ?? []).filter((h) => byId[h.id]),
+        wave: !!saved.wave,
       });
+      if (saved.wave) queue.slice(index + 1).forEach((id) => wavePicks.add(id));
       loadedId = null;
       freshContext = false;
       const dur = byId[cur].duration ?? 0;
@@ -556,6 +586,7 @@ function saveSession() {
     shuffle: s.shuffle,
     unshuffled: s.unshuffled,
     played: s.played,
+    wave: s.wave,
   };
   try {
     localStorage.setItem(sessionKey(sessionKind), JSON.stringify(data));
@@ -761,6 +792,8 @@ export function wirePlayer() {
       P.getState().restore();
     }
   });
+  useWave.subscribe((s, prev) => s.settings !== prev.settings && P.getState().retuneWave());
+  P.subscribe((s, prev) => s.playing && !prev.playing && warmWave());
   applySettings();
   if (useLibrary.getState().status === "ready") P.getState().restore();
 }

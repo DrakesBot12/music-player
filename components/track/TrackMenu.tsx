@@ -7,6 +7,7 @@ import { useUI } from "@/store/ui";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
 import { RequestDeleteModal } from "./RequestDeleteModal";
+import { TagEditor } from "../wave/TagEditor";
 
 /** Меню «…» трека — как в ЯМ: нравится, следующим, в очередь, в плейлист и т. д. */
 export function TrackMenu({
@@ -24,6 +25,7 @@ export function TrackMenu({
   const playlists = useLibrary((s) => s.data.playlists);
   const [info, setInfo] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  const [tags, setTags] = useState(false);
   const cloudLib = useLibrary((s) => s.kind === "cloud");
   const canEdit = useLibrary((s) => s.kind !== "cloud" || s.isAdmin);
   const openingInfo = useRef(false);
@@ -92,6 +94,14 @@ export function TrackMenu({
         setInfo(true);
       },
     },
+    {
+      label: "Метки: настроение и жанр",
+      icon: "sparkle",
+      onClick: () => {
+        openingInfo.current = true;
+        setTags(true);
+      },
+    },
     canEdit
       ? {
           label: "Удалить из библиотеки",
@@ -114,6 +124,7 @@ export function TrackMenu({
   ];
 
   if (askDelete) return <RequestDeleteModal track={track} onClose={onClose} />;
+  if (tags) return <TagEditor track={track} onClose={onClose} />;
   if (info) return <TrackInfoModal track={track} onClose={onClose} />;
   return (
     <Menu

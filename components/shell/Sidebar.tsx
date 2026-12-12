@@ -15,7 +15,7 @@ import { statsHere } from "@/lib/stats";
 import { yearOnShow } from "@/lib/year";
 
 const NAV = [
-  { href: "/", icon: "home", label: "Поток" },
+  { href: "/", icon: "home", label: "Моя волна" },
   { href: "/search/", icon: "search", label: "Поиск" },
   { href: "/library/", icon: "library", label: "Треки" },
   { href: "/liked/", icon: "heart", label: "Мне нравится" },

@@ -45,6 +45,8 @@ export interface Period {
 export interface YearStats extends Period {
   year: number;
   months: Period[];
+  /** С чего начался год: первый трек, который слушали, а не пролистнули. at — «на стене», как у day */
+  first: { id: string; title: string; artist: string; at: number };
   /** Первый и последний месяцы, за которые есть данные (0–11): среднее — по ним и всем между ними */
   span: [number, number];
   avgSec: number;
@@ -157,6 +159,7 @@ export function summarize(events: StatEvent[], year: number): YearStats | null {
     streak = Math.max(streak, run);
   }
   const top = [...days].reduce((a, b) => (b[1] > a[1] ? b : a));
+  const opener = plays.filter(counts).reduce((a, b) => (b.at < a.at ? b : a));
   const ended = plays.filter((p) => p.end === "done" || p.end === "skip");
   const loop = [...loops.values()].reduce((a, b) => (b.plays > a.plays ? b : a));
   const total = period(plays, addedIn.reduce((a, b) => a + b, 0));
@@ -164,6 +167,7 @@ export function summarize(events: StatEvent[], year: number): YearStats | null {
     ...total,
     year,
     months,
+    first: { id: opener.track, title: opener.title, artist: opener.artist, at: +wall(opener) },
     span,
     avgSec: total.sec / len,
     avgPlays: total.plays / len,
@@ -195,6 +199,9 @@ export const formatTime = (sec: number) => {
 };
 export const nPlays = (n: number) => `${num(n)} ${plural(Math.round(n), "прослушивание", "прослушивания", "прослушиваний")}`;
 export const nTimes = (n: number) => `${num(n)} ${plural(Math.round(n), "раз", "раза", "раз")}`;
+/** «1 января в 00:04» */
+export const formatMoment = (at: number) =>
+  `${formatDay(at)} в ${new Date(at).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`;
 export const formatDay = (at: number) => new Date(at).toLocaleDateString("ru", { day: "numeric", month: "long", timeZone: "UTC" });
 
 // ── пример ────────────────────────────────────────────────────────

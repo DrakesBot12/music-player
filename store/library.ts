@@ -158,7 +158,7 @@ const CLOUD_LOCAL_KEY = "msc:cloud-local";
 /** Свои правки треков у гостя: скрыт ли текст, кэш цветов, а также оформление — видны только ему. */
 const CLOUD_OVERLAY_KEY = "msc:cloud-overlay";
 /** Мелочи, которые у каждого свои и о которых не надо предупреждать. */
-const OVERLAY_FIELDS = ["color", "palette", "lyricsAutoSearched", "lyricsHidden"] as const;
+const OVERLAY_FIELDS = ["color", "palette", "lyricsAutoSearched", "lyricsHidden", "tags"] as const;
 type Overlay = Record<string, Partial<TrackMeta>>;
 let overlay: Overlay = {};
 /** Гость поменял общие стили/плейлисты — его версия живёт только у него. */

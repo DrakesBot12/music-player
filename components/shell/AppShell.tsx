@@ -18,6 +18,9 @@ import { Hotkeys } from "./Hotkeys";
 import { LibraryGate } from "./LibraryGate";
 import { Intro } from "./Intro";
 import { YearInvite } from "../year/YearInvite";
+import { AskCard } from "../wave/AskCard";
+import { WaveTuner } from "../wave/WaveTuner";
+import { watchNewTracks } from "@/lib/wave/scan";
 import { LiquidGlass } from "./LiquidGlass";
 import s from "./shell.module.css";
 
@@ -60,6 +63,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("beforeinstallprompt", onInstall);
   }, []);
 
+  useEffect(() => watchNewTracks(), []);
+
   // Когда библиотека открыта: свои и выбранные Google-шрифты, файлы из «Открыть с помощью».
   useEffect(() => {
     if (status !== "ready") return;
@@ -97,6 +102,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Toasts />
       <Intro />
       <YearInvite />
+      <AskCard />
+      <WaveTuner />
       {refract && glass === "liquid" && <LiquidGlass />}
     </div>
   );
