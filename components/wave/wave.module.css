@@ -292,9 +292,17 @@
 .findsHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 8px 12px;
   margin: 32px 0 14px;
+}
+/* буквы кнопки стоят на одной строке с заголовком, а не просто по центру */
+.findsHead button {
+  align-items: baseline;
+  line-height: 32px;
+}
+.findsHead button svg {
+  align-self: center;
 }
 /* .page h2 задаёт свои отступы — без этого кнопка встаёт выше заголовка */
 .finds .findsHead h2 {

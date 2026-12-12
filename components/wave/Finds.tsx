@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { previewOf, type Find } from "@/lib/wave/discover";
+import { loudness } from "@/lib/audio/engine";
 import { useFinds } from "@/store/finds";
 import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
@@ -29,7 +30,8 @@ function usePreview() {
       if (!url) throw new Error("нет отрывка");
       const a = (audio.current ??= new Audio());
       a.src = url;
-      a.volume = usePlayer.getState().volume;
+      const { volume, muted } = usePlayer.getState();
+      a.volume = loudness(volume, muted);
       a.onended = stop;
       await a.play();
     } catch (e) {
@@ -39,8 +41,10 @@ function usePreview() {
     }
   };
   useEffect(() => {
-    // включили свою музыку — отрывок уступает
     const off = usePlayer.subscribe((p, was) => {
+      // ползунок громкости и «без звука» — общие
+      if (audio.current && (p.volume !== was.volume || p.muted !== was.muted)) audio.current.volume = loudness(p.volume, p.muted);
+      // включили свою музыку — отрывок уступает
       if (p.playing && !was.playing && want.current) {
         want.current = null;
         audio.current?.pause();

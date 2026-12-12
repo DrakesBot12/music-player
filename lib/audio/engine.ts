@@ -7,6 +7,9 @@ type EngineEvent = "ended" | "duration" | "error" | "status" | "blocked";
 
 const STATUS_EVENTS = ["play", "pause", "playing", "waiting", "stalled", "canplay", "canplaythrough", "loadstart", "loadeddata", "seeking", "seeked", "emptied", "ended", "error"];
 
+/** Положение ползунка → громкость звука. Квадрат — ближе к восприятию; так же должно звучать всё, что играет мимо движка. */
+export const loudness = (volume: number, muted: boolean) => (muted ? 0 : volume * volume);
+
 class AudioEngine {
   private els: HTMLAudioElement[] = [];
   private gains: GainNode[] = [];
@@ -332,7 +335,7 @@ class AudioEngine {
     this.applyVolume();
   }
   private targetVolume() {
-    return this.muted ? 0 : this.volume * this.volume; // квадрат — ближе к восприятию громкости
+    return loudness(this.volume, this.muted);
   }
   private applyVolume() {
     const v = this.targetVolume();
