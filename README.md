@@ -8,8 +8,6 @@
 Играет музыку из вашей папки, показывает синхронный текст по строкам и по словам и даёт оформить его как угодно.<br/>
 Весь интерфейс живёт в цветах обложки того, что сейчас играет.
 
-**[Открыть Лиру →](https://music-player-gamma-sooty.vercel.app)**
-
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
