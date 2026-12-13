@@ -8,6 +8,7 @@ import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { guardPanel, toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";
+import { PanelReset } from "./controls";
 import { PlayIcon } from "../player/PlayIcon";
 import s from "./panels.module.css";
 
@@ -330,10 +331,23 @@ export function SyncEditor({ track: current }: { track: Track }) {
     );
   }
 
+  const reset = () => {
+    if (unsaved && !confirm("Вернуть сохранённые тайминги? Правки пропадут.")) return;
+    setLines(initial);
+    setPast([]);
+    setFuture([]);
+    setDirty(!!lyr.draftPlain);
+    setBaked(false);
+    setOffset(0);
+    if (useLibrary.getState().byId[track.id]?.lyricsOffset) void useLibrary.getState().updateTrack(track.id, { lyricsOffset: 0 });
+    toast("Сдвиг и несохранённые правки сброшены");
+  };
+
   const timedCount = lines.filter((l) => l.time >= 0).length;
 
   return (
     <>
+      <PanelReset onClick={reset} off={!unsaved && offset === 0} title="Вернуть сохранённые тайминги и убрать сдвиг" />
       <div className={s.syncBar}>
         {away && (
           <div className={s.awayNote}>

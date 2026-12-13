@@ -2,6 +2,7 @@
 import type { BackgroundSpec, Track, TrackMeta } from "./types";
 import { META_TEXT_MAX, sanitizeMeta } from "./meta";
 import { STATS_DIR } from "./stats";
+import { sanitizeStickers, STICKERS_JSON, stickersFile } from "./stickers";
 import {
   AUDIO_EXT,
   IMAGE_EXT,
@@ -146,6 +147,7 @@ export async function scanTrackDir(dir: FileSystemDirectoryHandle): Promise<Trac
     audioFile: files.audio,
     coverFile,
     hasLyrics: !!files.lyrics,
+    stickers: names.includes(STICKERS_JSON) || undefined,
     backgroundFile: files.background,
   };
 }
@@ -185,6 +187,7 @@ export interface ImportGroup {
   lyrics?: File;
   background?: File;
   meta?: File;
+  stickers?: File;
 }
 
 /** Разложить набор файлов по трекам: компаньоны ищутся по имени файла или по папке. */
@@ -213,6 +216,7 @@ export function groupFiles(files: { file: File; path: string }[]): ImportGroup[]
         lyrics: pick(c.lyrics) ?? items.find((i) => extOf(i.file.name) === "txt")?.file,
         background: pick(c.background),
         meta: items.find((i) => i.file.name.toLowerCase() === TRACK_JSON)?.file,
+        stickers: items.find((i) => i.file.name.toLowerCase() === STICKERS_JSON)?.file,
       });
       continue;
     }
@@ -266,6 +270,15 @@ export async function importGroup(
   }
   if (g.background && [...IMAGE_EXT, ...VIDEO_EXT].includes(extOf(g.background.name)))
     await writeFile(dir, `background.${extOf(g.background.name)}`, g.background);
+
+  if (g.stickers) {
+    try {
+      const items = sanitizeStickers(JSON.parse(await g.stickers.text()));
+      if (items.cassette.length || items.vinyl.length) await writeFile(dir, STICKERS_JSON, stickersFile(items));
+    } catch {
+      // наклейки не прочитались — трек добавляем без них
+    }
+  }
 
   const finalMeta: TrackMeta = {
     lyricsMode: "line",

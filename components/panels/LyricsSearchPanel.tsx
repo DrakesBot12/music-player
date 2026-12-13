@@ -10,6 +10,7 @@ import { useUI, toast } from "@/store/ui";
 import { usePlayer } from "@/store/player";
 import { formatDur } from "../hooks";
 import { Icon } from "../ui/Icon";
+import { PanelReset } from "./controls";
 import s from "./panels.module.css";
 
 const HAS_TIME = /\[\d{1,3}:\d{1,2}([.:]\d{1,3})?\]/;
@@ -82,8 +83,15 @@ export function LyricsSearchPanel({ track: current }: { track: Track }) {
     else toSync(text);
   };
 
+  const remove = async () => {
+    if (!confirm("Удалить текст этого трека?")) return;
+    if (!(await save(track.id, null))) return;
+    await useLibrary.getState().updateTrack(track.id, { lyricsAutoSearched: true }).catch(() => {});
+  };
+
   return (
     <>
+      <PanelReset label="Удалить текст" onClick={() => void remove()} off={!hasLyrics} title="Убрать текст у этого трека" />
       {away && (
         <div className={s.awayNote} style={{ marginBottom: 12 }}>
           <span>Сейчас играет другой трек. Найденный текст сохранится в «{track.title}».</span>
@@ -173,20 +181,6 @@ export function LyricsSearchPanel({ track: current }: { track: Track }) {
 
       <Transcribe track={track} />
 
-      {hasLyrics && (
-        <div className={s.block}>
-          <button
-            className="btn small danger"
-            onClick={async () => {
-              if (!confirm("Удалить текст этого трека?")) return;
-              if (!(await save(track.id, null))) return;
-              await useLibrary.getState().updateTrack(track.id, { lyricsAutoSearched: true }).catch(() => {});
-            }}
-          >
-            <Icon name="trash" size={14} /> Удалить текст
-          </button>
-        </div>
-      )}
     </>
   );
 }

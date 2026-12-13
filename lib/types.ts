@@ -5,6 +5,8 @@ export type LyricsMode = "line" | "word";
 export type LineTransition = "scale" | "fade" | "slide";
 export type KaraokeStyle = "sweep" | "current";
 export type TextCase = "none" | "uppercase" | "lowercase" | "capitalize";
+/** Обработка звука: пространство или устройство, через которое будто играет музыка */
+export type SoundFx = "off" | "room" | "car" | "stadium" | "water" | "radio" | "phone" | "hall";
 export type TextAlign = "left" | "center" | "right";
 
 export type BratTheme =
@@ -65,6 +67,9 @@ export interface LyricStyle {
   speed?: number;
   /** При ускорении сохранять тон голоса (иначе — как speed up: выше и быстрее) */
   keepPitch?: boolean;
+  /** Обработка звука и её сила 0–1 */
+  fx?: SoundFx;
+  fxLevel?: number;
   background?: "cover" | "color";
   backgroundColor?: string;
   visualizer?: boolean;
@@ -121,6 +126,8 @@ export interface TrackMeta {
   overrides?: TrackStyleOverrides;
   /** Метки и измерения звука для «Моей волны» */
   tags?: TrackTags;
+  /** На кассете есть наклейки (сами они — в stickers.json рядом) */
+  stickers?: boolean;
 }
 
 /** Трек в памяти: track.json + найденные файлы папки. */

@@ -25,7 +25,7 @@ export function requestMeshFrame(id: string) {
   wantFrame.add(id);
   wakers.get(id)?.();
 }
-type Tone = "dark" | "bright";
+type Tone = "dark" | "bright" | "own";
 
 function hexToRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})/i.exec(hex);
@@ -97,6 +97,7 @@ interface MeshNode {
 /** Сетка 4×4: узлы — цвета обложки и немного тени, внутренние узлы чуть сдвинуты случайно. */
 function buildMesh(colors: string[], tone: Tone): MeshNode[] {
   const seed = seedOf(colors.join(","));
+  if (tone === "own") return meshOf(seed, ownShades(hexToLab(colors[0] ?? "#202024")), null, 0);
   const labs = (colors.length ? colors : ["#4d7cff"]).map(hexToLab);
   // совсем серые цвета обложки дают грязные пятна — берём цветные, если они есть;
   // если цветной всего один, добавляем следующий по насыщенности, чтобы фон не был одноцветным
@@ -111,7 +112,21 @@ function buildMesh(colors: string[], tone: Tone): MeshNode[] {
   );
   const p0 = pal[0];
   const dark: Lab = tone === "dark" ? [0.12, p0[1] * 0.4, p0[2] * 0.4] : [0.2, p0[1] * 0.5, p0[2] * 0.5];
-  const darkShare = tone === "dark" ? 0.45 : 0.3;
+  return meshOf(seed, pal, dark, tone === "dark" ? 0.45 : 0.3);
+}
+
+/** Свой цвет: он сам, светлее, темнее и чуть другие оттенки — фон живой, но остаётся этого цвета */
+function ownShades([L, a, b]: Lab): Lab[] {
+  const tint = (l: number, deg: number): Lab => {
+    const r = (deg * Math.PI) / 180;
+    return [Math.min(1, Math.max(0.05, L + l)), a * Math.cos(r) - b * Math.sin(r), a * Math.sin(r) + b * Math.cos(r)];
+  };
+  return [tint(0, 0), tint(0.09, 14), tint(-0.12, -8), tint(-0.06, -16), tint(0.03, 8)];
+}
+
+/** Раскрасить сетку 4×4; dark — тень, её доля — darkShare */
+function meshOf(seed: number, pal: Lab[], shadow: Lab | null, darkShare: number): MeshNode[] {
+  const dark = shadow ?? pal[0];
   const nodes: MeshNode[] = [];
   for (let k = 0; k < 16; k++) {
     const pick = (a: number, b: number) => (rnd(seed, a + k) < darkShare ? dark : pal[Math.floor(rnd(seed, b + k) * pal.length) % pal.length]);
@@ -585,7 +600,8 @@ function BlobCanvas({ colors, intensity, paused }: { colors: string[]; intensity
 
 /**
  * Живой фон из цветов обложки — меш-градиент. При смене трека сетка плавно перетекает в новую.
- * tone: "dark" — под текстом (тёмные узлы, белые строки читаются), "bright" — светлее, под матовым стеклом.
+ * tone: "dark" — под текстом (тёмные узлы, белые строки читаются), "bright" — светлее, под матовым стеклом,
+ * "own" — ровно свой цвет (первый в colors) и его оттенки.
  * Нет WebGL — старые мягкие пятна.
  */
 export function Visualizer({

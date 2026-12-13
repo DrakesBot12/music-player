@@ -28,19 +28,20 @@ const ENUMS: Record<string, string[]> = {
   transition: ["scale", "fade", "slide"],
   karaoke: ["sweep", "current"],
   background: ["cover", "color"],
+  fx: ["off", "room", "car", "stadium", "water", "radio", "phone", "hall"],
 };
 const COLORS = new Set(["color", "dimColor", "shadowColor", "strokeColor", "backgroundColor"]);
 const NUMBERS = new Set([
-  "fontWeight", "fontSize", "letterSpacing", "lineHeight", "dimOpacity", "activeScale", "inactiveBlur", "shadow", "strokeWidth", "transitionMs", "speed", "scale",
+  "fontWeight", "fontSize", "letterSpacing", "lineHeight", "dimOpacity", "activeScale", "inactiveBlur", "shadow", "strokeWidth", "transitionMs", "speed", "fxLevel", "scale",
 ]);
 const BOOLS = new Set(["italic", "beatPulse", "keepPitch", "visualizer"]);
 
 function brat(v: unknown): LyricStyle["brat"] {
   if (!isObj(v)) return undefined;
   const out: Record<string, unknown> = {
-    theme: typeof v.theme === "string" && Object.hasOwn(BRAT_THEMES, v.theme) ? v.theme : "green",
-    stretch: num(v.stretch) ?? 1,
-    blur: num(v.blur) ?? 0,
+    theme: typeof v.theme === "string" && Object.hasOwn(BRAT_THEMES, v.theme) ? v.theme : undefined,
+    stretch: num(v.stretch),
+    blur: num(v.blur),
     bg: color(v.bg),
     color: color(v.color),
     fontFamily: cssText(v.fontFamily),
@@ -66,6 +67,7 @@ export function sanitizeStyle(v: unknown): LyricStyle | undefined {
     else if (BOOLS.has(k)) y = bool(x);
     else y = typeof x === "string" ? cssText(x) : num(x) ?? bool(x);
     if (k === "speed" && typeof y === "number") y = Math.min(2, Math.max(0.5, y));
+    if (k === "fxLevel" && typeof y === "number") y = Math.min(1, Math.max(0, y));
     if (y !== undefined) out[k] = y;
   }
   return out as LyricStyle;
@@ -127,5 +129,6 @@ export function sanitizeMeta(raw: unknown, fallback: { title: string; artist?: s
   out.style = sanitizeStyle(src.style);
   out.overrides = sanitizeOverrides(src.overrides);
   out.tags = tags(src.tags);
+  out.stickers = bool(src.stickers);
   return out as unknown as TrackMeta;
 }

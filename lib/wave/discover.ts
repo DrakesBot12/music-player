@@ -4,7 +4,7 @@
 // потому что напрямую сайтам Deezer отвечать не разрешает.
 import type { Track } from "../types";
 import { artistKey, splitArtists } from "../artists";
-import { dupLooseKey } from "../dupes";
+import { norm } from "../match";
 
 const API = "/api/deezer";
 
@@ -65,12 +65,25 @@ const pickSome = <T>(xs: T[], n: number) =>
     .slice(0, n)
     .map((c) => c.x);
 
+/**
+ * Есть ли песня в библиотеке: совпало название и хотя бы один исполнитель
+ * (у нас записано «Big Baby Tape, Aarne», а в каталоге — только «Big Baby Tape»).
+ */
+export function ownedSongs(tracks: Track[]): (song: { title: string; artist: string }) => boolean {
+  const keys = (x: { title: string; artist: string }) => {
+    const title = norm(x.title) || x.title.trim().toLowerCase();
+    return splitArtists(x.artist).map((a) => `${title} | ${artistKey(a)}`);
+  };
+  const have = new Set(tracks.flatMap(keys));
+  return (song) => keys(song).some((k) => have.has(k));
+}
+
 /** hidden — что уже предлагали и отвергли, boosted — исполнители понравившихся находок */
 export async function discover(tracks: Track[], score: (t: Track) => number, hidden: Set<string>, boosted: string[]): Promise<Find[]> {
   const top = favourites(tracks, score);
   const seeds = [...pickSome(boosted, 2), ...pickSome(top.slice(0, 12), 6).map((a) => a.name)].slice(0, 7);
   const owned = new Set(top.map((a) => artistKey(a.name)));
-  const have = new Set(tracks.map((t) => dupLooseKey(t.title, t.artist)));
+  const have = ownedSongs(tracks);
 
   const found = new Map<number, { a: DzArtist; n: number; because: string }>();
   let alive = false;
@@ -94,7 +107,7 @@ export async function discover(tracks: Track[], score: (t: Track) => number, hid
   const picked = await Promise.all(
     artists.map(async ({ a, because }): Promise<Find | null> => {
       const songs = (await quiet(list<DzTrack>(`artist/${a.id}/top?limit=6`))).filter(
-        (t) => t.preview && !hidden.has(String(t.id)) && !have.has(dupLooseKey(t.title, t.artist.name)),
+        (t) => t.preview && !hidden.has(String(t.id)) && !have({ title: t.title, artist: t.artist.name }),
       );
       const t = pickSome(songs.slice(0, 4), 1)[0];
       return t ? { id: t.id, title: t.title, artist: t.artist.name, cover: t.album.cover_medium, because } : null;

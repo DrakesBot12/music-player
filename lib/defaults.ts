@@ -31,6 +31,8 @@ const BASE_STYLE: Required<Omit<LyricStyle, "brat" | "backgroundColor">> & {
   beatPulse: false,
   speed: 1,
   keepPitch: false,
+  fx: "off",
+  fxLevel: 0.6,
   background: "cover",
   backgroundColor: "#202024",
   visualizer: true,
@@ -38,6 +40,30 @@ const BASE_STYLE: Required<Omit<LyricStyle, "brat" | "backgroundColor">> & {
 };
 
 export type ResolvedStyle = typeof BASE_STYLE;
+
+const without = <T extends object>(o: T): T | undefined => {
+  const kept = Object.entries(o).filter(([, v]) => v !== undefined);
+  return kept.length ? (Object.fromEntries(kept) as T) : undefined;
+};
+
+/** Слой оформления — это и текст, и фон, и звук. Делим: text меняют готовые стили и «Сбросить», rest — вкладки «Фон» и «Звук» */
+export function splitStyle(style: LyricStyle): { text: LyricStyle; rest: LyricStyle } {
+  const { background, backgroundColor, visualizer, speed, keepPitch, fx, fxLevel, brat, ...own } = style;
+  const { bgMode, bg, live, ...look } = brat ?? {};
+  const bratLook = without(look) as BratOptions | undefined;
+  const bratBack = without({ bgMode, bg, live }) as BratOptions | undefined;
+  return {
+    text: without({ ...own, brat: bratLook }) ?? {},
+    rest: without({ background, backgroundColor, visualizer, speed, keepPitch, fx, fxLevel, brat: bratBack }) ?? {},
+  };
+}
+
+/** Новый текст поверх прежних фона и звука */
+export function withText(style: LyricStyle, text: LyricStyle): LyricStyle {
+  const { text: next } = splitStyle(text);
+  const { rest } = splitStyle(style);
+  return { ...rest, ...next, ...(next.brat || rest.brat ? { brat: { ...next.brat, ...rest.brat } as BratOptions } : {}) };
+}
 
 /** Цепочка: общий стиль → стиль исполнителя → стиль трека. */
 export function resolveStyle(

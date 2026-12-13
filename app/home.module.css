@@ -109,6 +109,9 @@
   min-width: 0;
 }
 .controls {
+  /* над наклейками кассеты */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -194,13 +197,34 @@
 }
 
 /* настройка волны: над именем исполнителя, пока играет волна — подсвечена */
+.heroTop {
+  position: relative;
+  z-index: 2;
+  grid-row: 1;
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+  max-width: calc(100% - 40px);
+}
+.pencil {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  color: #fff;
+  transition: box-shadow 0.15s;
+}
 .waveBtn {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  grid-row: 1;
-  margin-top: 24px;
-  max-width: calc(100% - 40px);
+  min-width: 0;
   min-height: 44px;
   padding: 0 18px;
   border-radius: 22px;
@@ -212,6 +236,7 @@
   font-weight: 600;
   transition: box-shadow 0.15s;
 }
+.pencil:hover,
 .waveBtn:hover {
   box-shadow: var(--glass-edge), inset 0 0 0 100px rgba(0, 0, 0, 0.22);
 }

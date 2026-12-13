@@ -1,7 +1,8 @@
 "use client";
 import { create } from "zustand";
 import { artistKey } from "@/lib/artists";
-import { discover, type Find } from "@/lib/wave/discover";
+import { discover, ownedSongs, type Find } from "@/lib/wave/discover";
+import type { Track } from "@/lib/types";
 import { useLibrary } from "./library";
 
 interface FindsState {
@@ -16,6 +17,8 @@ interface FindsState {
   load(force?: boolean): Promise<void>;
   keep(f: Find): void;
   hide(f: Find): void;
+  /** Эти треки добавили в библиотеку — убрать их из обоих списков насовсем */
+  added(tracks: Track[]): void;
 }
 
 const KEY = "lira:finds";
@@ -84,5 +87,22 @@ export const useFinds = create<FindsState>((set, get) => {
         hidden: [...get().hidden, String(f.id), artistKey(f.artist)].slice(-1000),
       });
     },
+    added(tracks) {
+      const { items, kept } = get();
+      if (!tracks.length || !(items.length + kept.length)) return;
+      const owned = ownedSongs(tracks);
+      const left = [items, kept].map((list) => list.filter((f) => !owned(f)));
+      if (left[0].length + left[1].length < items.length + kept.length) put({ items: left[0], kept: left[1] });
+    },
   };
 });
+
+// Смотрим только на новые треки: при открытии библиотеки — один раз на все, потом — на добавленные.
+if (typeof window !== "undefined") {
+  useFinds.getState().added(useLibrary.getState().tracks);
+  useLibrary.subscribe((l, was) => {
+    if (l.tracks === was.tracks || l.tracks.length <= was.tracks.length) return;
+    const old = new Set(was.tracks.map((t) => t.id));
+    useFinds.getState().added(l.tracks.filter((t) => !old.has(t.id)));
+  });
+}

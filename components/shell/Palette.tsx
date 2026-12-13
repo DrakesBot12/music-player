@@ -257,6 +257,7 @@ function useItems(): { base: Item[]; actions: Item[] } {
         ),
       now && act("Открыть текст на весь экран", "expand", () => useUI.getState().setFullscreen(true), "плеер полный экран"),
       now && act("Поменять фон трека", "image", panel("background"), "сменить изменить видео картинка обои"),
+      now && act("Обработка звука", "eq", panel("sound"), "эффект скорость ускорить замедлить slowed reverb nightcore эхо эквалайзер под водой радио телефон"),
       now && act("Оформление текста", "palette", panel("style"), "сменить изменить стиль шрифт цвет brat"),
       now && act("Найти текст песни", "lyrics-t", panel("lyrics-search"), "слова"),
       now && act("Синхронизация текста", "clock", panel("sync"), "тайминги правка"),

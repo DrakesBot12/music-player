@@ -187,7 +187,8 @@ export function FullscreenPlayer() {
     { label: "Найти текст", icon: "search", onClick: () => ui.setPanel("lyrics-search") },
     { label: "Синхронизация и правка", icon: "clock", onClick: () => ui.setPanel("sync") },
     { label: "Оформление текста", icon: "palette", onClick: () => ui.setPanel("style") },
-    { label: "Фон трека", icon: "image", onClick: () => ui.setPanel("background") },
+    { label: "Фон", icon: "image", onClick: () => ui.setPanel("background") },
+    { label: "Звук", icon: "eq", onClick: () => ui.setPanel("sound") },
     { divider: true, label: "" },
     {
       label: lyricsHidden ? "Показывать текст" : "Скрыть текст",
@@ -236,7 +237,8 @@ export function FullscreenPlayer() {
           <div className={s.bgBase} />
           {style.visualizer && !hasBg && !bratOn && (
             <div className={s.viz}>
-              <Visualizer colors={ambient} intensity={0.8} id="fs" />
+              {/* выбран свой цвет — живой фон из его оттенков, а не из обложки */}
+              <Visualizer colors={style.background === "color" ? [base] : ambient} tone={style.background === "color" ? "own" : "dark"} intensity={0.8} id="fs" />
             </div>
           )}
           {hasBg && (!bratOn || bratMedia) && <TrackBackground track={track} color={base} />}
@@ -255,9 +257,9 @@ export function FullscreenPlayer() {
 
           <div className={s.top} ref={setTopRoot}>
             {lyr.status === "searching" && <span className={s.searching}>Ищу текст…</span>}
-            <button data-lg-glass="" className={s.topBtn} onClick={textMenu.open} title="Текст и оформление">
-              <Icon name="lyrics-t" size={18} />
-              <span>Текст</span>
+            <button data-lg-glass="" className={s.topBtn} onClick={textMenu.open} title="Текст, оформление, фон и звук">
+              <Icon name="settings" size={18} />
+              <span>Настроить</span>
             </button>
             {wallpaper ? (
               <button data-lg-glass="" className={s.roundBtn} onClick={() => ui.setWallpaper(false)} title="Выйти из обоев (Esc)">

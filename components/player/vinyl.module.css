@@ -41,11 +41,11 @@
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 24px 70px rgba(0, 0, 0, 0.35);
 }
-.vinyl[data-color="cover"] .disc {
+[data-color="cover"] .disc {
   background: var(--vinyl);
   transition: background 0.4s;
 }
-.vinyl[data-color="clear"] .disc {
+[data-color="clear"] .disc {
   background: rgba(255, 255, 255, 0.03);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.32),
@@ -59,7 +59,7 @@
   filter: brightness(0.9) saturate(1.2);
 }
 /* прозрачный — одни тонкие дорожки, фон виден целиком */
-.vinyl[data-color="clear"] .grooves {
+[data-color="clear"] .grooves {
   opacity: 0.45;
 }
 /* дорожки: светлые и тёмные кольца поверх любого цвета */
@@ -108,6 +108,15 @@
   will-change: transform;
   background: #17171b;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+.deco {
+  will-change: transform;
+}
+.stickers {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
 }
 .art {
   animation: art 0.5s ease both;

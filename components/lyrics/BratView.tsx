@@ -144,6 +144,7 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
   // фон не из темы — цвет текста подбираем сам (чёрный/белый), если свой не задан
   const color = opts.color || (onMedia ? "#fff" : bgMode === "theme" ? fg : readableOn(background));
   const live = (opts.live ?? (!!theme.glow && style.visualizer)) && !!blobs?.length;
+  const own = bgMode === "color" && !!opts.bg;
   const darkBg = onMedia || luminance(background) < 0.2;
   const blur = opts.blur * ((layout?.size ?? 100) / 100);
 
@@ -159,8 +160,8 @@ export function BratView({ lyrics, style, offset, idleText, leftInset = 0, previ
   return (
     <div ref={box} className={`${s.stage} ${className ?? ""}`} style={stageStyle}>
       {live ? (
-        <div className={`${s.viz} ${darkBg ? "" : s.vizSoft}`}>
-          <Visualizer colors={blobs!} intensity={0.8} />
+        <div className={`${s.viz} ${darkBg || own ? "" : s.vizSoft}`}>
+          <Visualizer colors={own ? [background] : blobs!} tone={own ? "own" : "dark"} intensity={0.8} />
         </div>
       ) : null}
       <div className={s.block} style={blockStyle}>

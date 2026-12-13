@@ -15,7 +15,7 @@ import { useMenu } from "@/components/ui/Menu";
 import { TrackMenu } from "@/components/track/TrackMenu";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
-import { ScratchTime, useScratch, Vinyl, VINYL_DIM } from "@/components/player/Vinyl";
+import { ScratchTime, useScratch, Vinyl, VINYL_DIM, VinylPencil } from "@/components/player/Vinyl";
 import { Cassette, CASSETTE_DIM } from "@/components/player/Cassette";
 import { PlayIcon } from "@/components/player/PlayIcon";
 import { ImportButtons } from "@/components/track/ImportButtons";
@@ -50,6 +50,7 @@ export default function Home() {
   const vinyl = deck === "vinyl" && tracks.length > 0;
   const cassette = deck === "cassette" && tracks.length > 0;
   const disc = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const { scratch, handlers: scratchOn } = useScratch(disc, vinyl && !!track);
   // над мешем лежит тёмный слой (.frost, ~20 %) или пластинка — стекло видит фон таким же
   const vinylColor = usePrefs((p) => p.vinylColor);
@@ -99,18 +100,22 @@ export default function Home() {
       >
         <ScratchTime scratch={scratch} />
         {tracks.length > 0 && (
-          <button className={s.waveBtn} data-on={waveOn || undefined} onClick={() => useWave.getState().setOpen(true)} aria-haspopup="dialog">
-            <Icon name="settings" size={18} />
-            <span className="ellipsis">
-              {waveOn ? "Моя волна" : "Настроить волну"}
-              {isTuned(wave) && <small>{waveSummary(wave)}</small>}
-            </span>
-          </button>
+          <div className={s.heroTop}>
+            <button className={s.waveBtn} data-on={waveOn || undefined} onClick={() => useWave.getState().setOpen(true)} aria-haspopup="dialog">
+              <Icon name="settings" size={18} />
+              <span className="ellipsis">
+                {waveOn ? "Моя волна" : "Настроить волну"}
+                {isTuned(wave) && <small>{waveSummary(wave)}</small>}
+              </span>
+            </button>
+            {vinyl && track && <VinylPencil track={track} disc={disc} className={s.pencil} />}
+            {cassette && <span ref={setBar} style={{ display: "contents" }} />}
+          </div>
         )}
         <div className={s.heroInner}>
           {vinyl && <Vinyl track={track} box={disc} scratch={scratch} still={fsOpen || (!!track && !heroInView)} />}
           {cassette ? (
-            <Cassette track={track} still={fsOpen || (!!track && !heroInView)} />
+            <Cassette track={track} still={fsOpen || (!!track && !heroInView)} bar={bar} pencil={s.pencil} />
           ) : (
             <h1 className={s.big} key={track?.id ?? "none"}>
               {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}

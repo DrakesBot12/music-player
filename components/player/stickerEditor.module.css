@@ -1,0 +1,434 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+  outline: none;
+  animation: in 0.25s var(--ease-out);
+}
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 8px;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.round {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--text);
+  transition: background 0.15s, opacity 0.15s;
+}
+.round:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.round:disabled {
+  opacity: 0.3;
+}
+
+/* приближение: плашка в углу, места у кассеты не занимает */
+.zoom {
+  position: relative;
+  z-index: 1;
+  height: 0;
+}
+.zoom > div {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  border-radius: 24px;
+  background: var(--bg-2);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+.percent {
+  min-width: 48px;
+  height: 40px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* строка и столбец ровно по экрану: приближенное остаётся по центру, а не уезжает вправо вниз */
+  grid-template: 100% / 100%;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage[data-near]:not([data-draw]) {
+  cursor: grab;
+}
+.stage[data-draw] {
+  cursor: crosshair;
+}
+.shell {
+  position: relative;
+  flex: none;
+}
+.copy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.art svg {
+  display: block;
+}
+.stage:not([data-draw]) [data-item] {
+  cursor: move;
+}
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px rgba(0, 0, 0, 0.45);
+}
+.grip,
+.turn {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+/* ручка маленькая, а попасть в неё легко */
+.grip::after,
+.turn::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+.stage .grip {
+  cursor: nwse-resize;
+}
+.stage .grip[data-at="tr"],
+.stage .grip[data-at="bl"] {
+  cursor: nesw-resize;
+}
+.grip[data-at^="t"] {
+  top: -8px;
+}
+.grip[data-at^="b"] {
+  bottom: -8px;
+}
+.grip[data-at$="l"] {
+  left: -8px;
+}
+.grip[data-at$="r"] {
+  right: -8px;
+}
+/* поворот */
+.turn {
+  top: -46px;
+  left: calc(50% - 15px);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.stage .turn {
+  cursor: grab;
+}
+.turn::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  left: 14px;
+  width: 2px;
+  height: 14px;
+  background: #fff;
+}
+/* у края экрана ручка переходит на другую сторону */
+.turn[data-low] {
+  top: auto;
+  bottom: -46px;
+}
+.turn[data-low]::before {
+  top: -16px;
+}
+/* растянуть за сторону: вытянутые ручки, чтобы не путать с углами */
+.pull {
+  position: absolute;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.pull::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.pull[data-grip="left"],
+.pull[data-grip="right"] {
+  top: calc(50% - 9px);
+  width: 8px;
+  height: 18px;
+}
+.pull[data-grip="top"],
+.pull[data-grip="bottom"] {
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 8px;
+}
+.pull[data-grip="left"] {
+  left: -5px;
+}
+.pull[data-grip="right"] {
+  right: -5px;
+}
+.pull[data-grip="top"] {
+  top: -5px;
+}
+.pull[data-grip="bottom"] {
+  bottom: -5px;
+}
+.stage .pull[data-grip="left"],
+.stage .pull[data-grip="right"] {
+  cursor: ew-resize;
+}
+.stage .pull[data-grip="top"],
+.stage .pull[data-grip="bottom"] {
+  cursor: ns-resize;
+}
+/* место кнопки плеера */
+.ghost {
+  position: absolute;
+  border: 1.5px dashed rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+.ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tools {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+  background: var(--bg-1);
+  border-radius: 24px 24px 0 0;
+}
+/* что сделать с выбранной — над панелью, чтобы она не прыгала */
+.bar {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 28px;
+  background: var(--bg-2);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+.shapes,
+.write,
+.draw,
+.emojis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 96px;
+}
+.shape,
+.own {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: var(--bg-3);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.2s var(--ease-spring);
+}
+.shape:hover,
+.own:hover {
+  background: var(--bg-4);
+}
+.shape:active,
+.emoji:active {
+  transform: scale(0.92);
+}
+.shape svg {
+  width: 46px;
+  height: 48px;
+  overflow: visible;
+}
+.own {
+  align-content: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.own input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.own:focus-within {
+  outline: 2px solid var(--accent);
+}
+.emojis {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  max-width: 780px;
+  overflow-y: auto;
+}
+.emojis input {
+  width: 150px;
+  height: 44px;
+}
+.emoji {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 28px;
+  line-height: 1;
+  transition: background 0.15s, transform 0.2s var(--ease-spring);
+}
+.emoji:hover {
+  background: var(--bg-3);
+}
+.write {
+  max-width: 560px;
+}
+.write input {
+  flex: 1;
+  min-width: 0;
+}
+.write button {
+  flex: none;
+}
+.draw {
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.colors {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  transition: opacity 0.2s;
+}
+.colors[data-off] {
+  opacity: 0.3;
+}
+.swatch,
+.any {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent);
+}
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.any {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(#ff3b30, #ffcc00, #34c759, #0a84ff, #8e5cff, #ff3b30);
+  cursor: pointer;
+}
+.any input {
+  position: absolute;
+  inset: -10px;
+  width: 60px;
+  height: 60px;
+  opacity: 0;
+  cursor: pointer;
+}
+.any:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .shapes {
+    justify-content: flex-start;
+    width: calc(100% + 32px);
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .draw {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .draw > div:last-child {
+    width: 100%;
+  }
+  .colors {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .swatch,
+  .any {
+    width: 22px;
+    height: 22px;
+  }
+  .write {
+    flex-wrap: wrap;
+  }
+  .write input {
+    flex: 1 0 100%;
+  }
+  .write button {
+    flex: 1;
+  }
+}

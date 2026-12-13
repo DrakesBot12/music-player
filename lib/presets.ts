@@ -23,7 +23,7 @@ export const BUILTIN_PRESETS: { id: string; name: string; style: LyricStyle; pre
   {
     id: "neon",
     name: "Неон",
-    style: { color: "#b8ff2c", dimColor: "#e6ffd0", shadow: 1, shadowColor: "#7dff00", fontWeight: 700, background: "color", backgroundColor: "#0b0d08" },
+    style: { color: "#b8ff2c", dimColor: "#e6ffd0", shadow: 1, shadowColor: "#7dff00", fontWeight: 700 },
     preview: { bg: "#0b0d08", color: "#b8ff2c", weight: 700 },
   },
   {

@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
-import type { Track } from "@/lib/types";
+import type { BratOptions, Track } from "@/lib/types";
 import { parseYouTubeId } from "@/lib/online";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
-import { resolveStyle } from "@/lib/defaults";
+import { splitStyle } from "@/lib/defaults";
+import { BRAT_THEMES } from "@/lib/brat/themes";
+import { readableOn } from "@/lib/color";
 import { useTrackColor, shade } from "../hooks";
 import { Icon } from "../ui/Icon";
-import { Field, Color } from "./controls";
+import { ContrastWarn, Field, Color, PanelReset, Section, Seg, Switch } from "./controls";
+import { ScopeSeg, useStyleLayer } from "./useStyleLayer";
 import f from "../forms.module.css";
 import s from "./panels.module.css";
 
@@ -15,13 +18,47 @@ export function BackgroundPanel({ track }: { track: Track }) {
   const lib = useLibrary.getState();
   const bg = track.background;
   const color = useTrackColor(track);
-  const data = useLibrary((l) => l.data);
-  // в brat-виде весь экран занят цветной плашкой — фон трека там не рисуется
-  const brat = resolveStyle(track, data).display === "brat";
+  const { scope, setScope, eff, layer, writeLayer, patch, patchBrat } = useStyleLayer(track);
+  const brat = eff.display === "brat";
+  const o = eff.brat;
+  const th = BRAT_THEMES[o.theme] ?? BRAT_THEMES.green;
+  const bgMode = o.bgMode ?? (o.bg ? "color" : "theme");
+  const bratOptions: [NonNullable<BratOptions["bgMode"]>, string][] = [
+    ["theme", "Тема"],
+    ["cover", "Обложка"],
+    ["color", "Свой цвет"],
+  ];
+  if (bg) bratOptions.push(["media", "Картинка или видео"]);
+  // какой цвет сейчас под текстом (у мигающих тем и картинки — неизвестно)
+  const under = !brat
+    ? eff.background === "color" ? eff.backgroundColor : shade(color, 0.42)
+    : bgMode === "cover" ? color : bgMode === "color" ? (o.bg ?? th.bg) : bgMode === "theme" && !th.cycle ? th.bg : null;
+
+  /** В brat картинка видна, только если выбрана фоном: поставили — выбираем, убрали — возвращаем цвет */
+  const showMedia = (on: boolean) => {
+    if (!brat || (!on && bgMode !== "media")) return;
+    const was = useLibrary.getState().byId[track.id]?.style;
+    lib.setTrackStyle(track.id, { ...was, brat: { ...was?.brat, bgMode: on ? "media" : "theme" } as BratOptions });
+  };
   const [over, setOver] = useState(false);
   const [yt, setYt] = useState(bg?.kind === "youtube" ? `https://youtu.be/${bg.videoId}` : "");
   const [start, setStart] = useState(bg?.kind === "youtube" ? bg.start : 0);
   const [end, setEnd] = useState(bg?.kind === "youtube" ? bg.end : 7);
+
+  // фон в слое: цвет, живой фон и фон brat; текст и звук лежат рядом — их не трогаем
+  const { background: _1, backgroundColor: _2, visualizer: _3, brat: _4, ...sound } = splitStyle(layer).rest;
+  const colored = [_1, _2, _3, _4].some((x) => x !== undefined);
+  const whole = scope === "track" && (!!bg || !!track.pauseColor);
+  const reset = async () => {
+    if (scope === "track" && bg && !confirm("Сбросить фон? Картинка, видео или клип этого трека тоже уберутся.")) return;
+    const next = { ...splitStyle(layer).text, ...sound };
+    writeLayer(Object.keys(next).length ? next : undefined);
+    if (whole) {
+      if (bg) await lib.setBackground(track.id, null);
+      if (track.pauseColor) void lib.updateTrack(track.id, { pauseColor: undefined });
+    }
+    toast("Фон сброшен");
+  };
 
   const applyFile = async (file?: File) => {
     if (!file) return;
@@ -30,7 +67,10 @@ export function BackgroundPanel({ track }: { track: Track }) {
       return;
     }
     try {
-      if (await lib.setBackgroundFile(track.id, file)) toast(lib.kind === "cloud" ? "Фон сохранён" : "Фон сохранён в папку трека");
+      if (await lib.setBackgroundFile(track.id, file)) {
+        showMedia(true);
+        toast(lib.kind === "cloud" ? "Фон сохранён" : "Фон сохранён в папку трека");
+      }
     } catch (e) {
       toast(`Фон не сохранился: ${(e as Error).message}`);
     }
@@ -44,27 +84,63 @@ export function BackgroundPanel({ track }: { track: Track }) {
     }
     const e = end > start ? end : start + 7;
     await lib.setBackground(track.id, { kind: "youtube", videoId: id, start, end: e });
-    toast(brat ? "Клип сохранён, но в виде brat фон не виден — переключите вид на «Классический»" : "Клип будет играть на фоне, пока трек играет");
+    showMedia(true);
+    toast("Клип будет играть на фоне, пока трек играет");
   };
 
   return (
     <>
+      <PanelReset onClick={() => void reset()} off={!colored && !whole} title={scope === "track" ? "Вернуть цвет обложки и живой фон, убрать картинку, видео или клип" : "Вернуть цвет обложки и живой фон"} />
+      <div className={s.block}>
+        <ScopeSeg scope={scope} onChange={setScope} artist={track.artist} />
+        {brat ? (
+          <Field label="Фон экрана">
+            <Seg value={bgMode} onChange={(m) => patchBrat({ bgMode: m, bg: m === "color" ? (o.bg ?? th.bg) : layer.brat?.bg })} options={bratOptions} />
+          </Field>
+        ) : (
+          <Field label="Фон экрана">
+            <Seg
+              value={eff.background}
+              onChange={(background) => patch({ background })}
+              options={[
+                ["cover", "Цвет обложки"],
+                ["color", "Свой цвет"],
+              ]}
+            />
+          </Field>
+        )}
+        {(brat ? bgMode : eff.background) === "color" && (
+          <Field label="Цвет фона">
+            {brat ? (
+              <Color value={o.bg ?? th.bg} onChange={(c) => patchBrat({ bg: c })} />
+            ) : (
+              <Color value={eff.backgroundColor} onChange={(backgroundColor) => patch({ backgroundColor })} />
+            )}
+          </Field>
+        )}
+        {under && (!brat || o.color) && (brat || !bg) && <ContrastWarn fg={brat ? (o.color ?? readableOn(under)) : eff.color} bg={under} />}
+        <Field label="Живой фон" hint="Цветные пятна из цветов обложки, которые дышат под музыку">
+          {brat ? (
+            <Switch value={o.live ?? (!!th.glow && eff.visualizer)} onChange={(live) => patchBrat({ live })} />
+          ) : (
+            <Switch value={eff.visualizer} onChange={(visualizer) => patch({ visualizer })} />
+          )}
+        </Field>
+        {bg && !brat && <div className="muted" style={{ fontSize: 12 }}>У трека стоит своя картинка или видео, они закрывают цвет и живой фон.</div>}
+      </div>
+
+      <Section>Своя картинка или видео</Section>
       <div className={s.block}>
         <div className="muted" style={{ fontSize: 13, lineHeight: 1.5 }}>
-          Фон играет вместе с треком. На паузе он останавливается и плавно перекрашивается в цвет — замерший кадр не висит.
+          Только для этого трека. Фон играет вместе с музыкой, а на паузе плавно перекрашивается в цвет.
         </div>
-        {brat && (
-          <div className={s.tapHint}>
-            Сейчас у трека вид <b>brat</b> — он закрывает весь экран своим цветом, и фон трека не виден. Чтобы увидеть фон, в «Оформлении текста» выберите вид «Классический».
-          </div>
-        )}
         <div className="row">
           <span className="label" style={{ margin: 0 }}>Сейчас:</span>
           <b style={{ fontSize: 13 }}>
             {!bg ? "нет" : bg.kind === "youtube" ? `клип YouTube ${bg.start}–${bg.end} с` : bg.media === "video" ? `видео (${bg.file})` : `картинка (${bg.file})`}
           </b>
           {bg && (
-            <button className="btn small ghost danger" onClick={() => lib.setBackground(track.id, null)}>
+            <button className="btn small ghost danger" onClick={() => void Promise.resolve(lib.setBackground(track.id, null)).then(() => showMedia(false))}>
               Убрать
             </button>
           )}
@@ -72,7 +148,7 @@ export function BackgroundPanel({ track }: { track: Track }) {
       </div>
 
       <div className={s.block}>
-        <div className={s.blockTitle}>Видео или картинка</div>
+        <div className={s.blockTitle}>Файл</div>
         <label
           className={`${f.dropArea} ${over ? f.over : ""}`}
           onDragOver={(e) => {
@@ -116,8 +192,8 @@ export function BackgroundPanel({ track }: { track: Track }) {
         </div>
       </div>
 
+      <Section>Цвет на паузе</Section>
       <div className={s.block}>
-        <div className={s.blockTitle}>Цвет на паузе</div>
         <Field label="Цвет">
           <Color value={track.pauseColor || shade(color, 0.42)} onChange={(pauseColor) => lib.updateTrack(track.id, { pauseColor })} />
         </Field>

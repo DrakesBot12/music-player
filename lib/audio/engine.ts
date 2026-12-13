@@ -1,6 +1,8 @@
-// Аудиодвижок: два <audio> (для кроссфейда) → эквалайзер → громкость → анализатор.
+// Аудиодвижок: два <audio> (для кроссфейда) → эквалайзер → обработка → громкость → анализатор.
 // time() — плавные часы для текста: между обновлениями currentTime досчитываем по performance.now().
 import { EQ_FREQS } from "../defaults";
+import type { SoundFx } from "../types";
+import { buildFx, type FxChain } from "./fx";
 
 /** status — что-то поменялось в состоянии <audio> (играет / пауза / догружается) */
 type EngineEvent = "ended" | "duration" | "error" | "status" | "blocked";
@@ -28,6 +30,10 @@ class AudioEngine {
   private hushed = false;
   private eqGains = new Array(10).fill(0);
   private eqEnabled = false;
+  private fx: SoundFx = "off";
+  private fxLevel = 0;
+  private chain: FxChain | null = null;
+  private chainFx: SoundFx = "off";
   private fading = false;
   private fadeTimer: number | null = null;
   // плавные часы
@@ -81,7 +87,7 @@ class AudioEngine {
       this.analyser.fftSize = 2048;
       this.analyser.smoothingTimeConstant = 0.8;
       for (let i = 0; i < this.eq.length - 1; i++) this.eq[i].connect(this.eq[i + 1]);
-      this.eq[this.eq.length - 1].connect(this.master);
+      this.applyFx(0);
       this.master.connect(this.analyser);
       this.onsetAnalyser = ctx.createAnalyser();
       this.onsetAnalyser.fftSize = 1024;
@@ -358,6 +364,39 @@ class AudioEngine {
   private applyEq() {
     if (!this.ctx) return;
     this.eq.forEach((b, i) => b.gain.setTargetAtTime(this.eqEnabled ? this.eqGains[i] ?? 0 : 0, this.ctx!.currentTime, 0.03));
+  }
+
+  /** Обработка звука: сменили эффект — старый гаснет, новый проступает; сменили силу — едут ручки внутри */
+  setFx(fx: SoundFx, level: number) {
+    if (fx === this.fx && level === this.fxLevel) return;
+    this.fx = fx;
+    this.fxLevel = level;
+    if (this.ctx) this.applyFx(0.25);
+  }
+  private applyFx(fade: number) {
+    const ctx = this.ctx!;
+    if (this.chain && this.chainFx === this.fx) {
+      this.chain.set(this.fxLevel, 0.04);
+      return;
+    }
+    const was = this.chain;
+    const now = ctx.currentTime;
+    const next = buildFx(ctx, this.fx);
+    next.set(this.fxLevel, 0);
+    next.output.gain.setValueAtTime(fade ? 0 : 1, now);
+    if (fade) next.output.gain.linearRampToValueAtTime(1, now + fade);
+    this.eq[this.eq.length - 1].connect(next.input);
+    next.output.connect(this.master!);
+    this.chain = next;
+    this.chainFx = this.fx;
+    if (!was) return;
+    was.output.gain.cancelScheduledValues(now);
+    was.output.gain.setValueAtTime(was.output.gain.value, now);
+    was.output.gain.linearRampToValueAtTime(0, now + fade);
+    window.setTimeout(() => {
+      this.eq[this.eq.length - 1].disconnect(was.input);
+      was.stop();
+    }, fade * 1000 + 80);
   }
 
   /** Кроссфейд в следующий трек: новый играет на втором <audio>. */

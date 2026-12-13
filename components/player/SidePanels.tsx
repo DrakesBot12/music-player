@@ -4,17 +4,20 @@ import type { Track } from "@/lib/types";
 import { useUI, type FullscreenPanel } from "@/store/ui";
 import { Icon } from "../ui/Icon";
 import { useMediaQuery } from "../hooks";
+import { ResetSlot } from "../panels/controls";
 import { LyricsSearchPanel } from "../panels/LyricsSearchPanel";
 import { SyncEditor } from "../panels/SyncEditor";
 import { StyleEditor } from "../panels/StyleEditor";
 import { BackgroundPanel } from "../panels/BackgroundPanel";
+import { SoundPanel } from "../panels/SoundPanel";
 import s from "../panels/panels.module.css";
 
 const TITLES: Record<Exclude<FullscreenPanel, null>, string> = {
   "lyrics-search": "Текст песни",
   sync: "Синхронизация",
   style: "Оформление текста",
-  background: "Фон трека",
+  background: "Фон",
+  sound: "Звук",
   "track-info": "О треке",
 };
 
@@ -24,6 +27,7 @@ export function SidePanels({ track, panel }: { track: Track; panel: FullscreenPa
   const wide = panel === "sync";
   const isMobile = useMediaQuery("(max-width: 860px)");
   const box = useRef<HTMLElement>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   /** Где верх шторки на телефоне (px от верха экрана); null — как по умолчанию */
   const [top, setTop] = useState<number | null>(null);
   const drag = useRef<{ y: number; top: number; t: number; last: number } | null>(null);
@@ -77,16 +81,20 @@ export function SidePanels({ track, panel }: { track: Track; panel: FullscreenPa
             <span className="muted ellipsis" style={{ fontSize: 12, flex: 1 }}>
               {track.title}
             </span>
+            <span ref={setSlot} className={s.resetSlot} />
             <button className="icon-btn" onClick={close} aria-label="Закрыть">
               <Icon name="close" />
             </button>
           </div>
-          <div className={s.drawerBody} data-scroll>
-            {panel === "lyrics-search" && <LyricsSearchPanel track={track} />}
-            {panel === "sync" && <SyncEditor track={track} />}
-            {panel === "style" && <StyleEditor track={track} />}
-            {panel === "background" && <BackgroundPanel track={track} />}
-          </div>
+          <ResetSlot.Provider value={slot}>
+            <div className={s.drawerBody} data-scroll>
+              {panel === "lyrics-search" && <LyricsSearchPanel track={track} />}
+              {panel === "sync" && <SyncEditor track={track} />}
+              {panel === "style" && <StyleEditor track={track} />}
+              {panel === "background" && <BackgroundPanel key={track.id} track={track} />}
+              {panel === "sound" && <SoundPanel key={track.id} track={track} />}
+            </div>
+          </ResetSlot.Provider>
         </>
       )}
     </aside>

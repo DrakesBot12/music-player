@@ -60,11 +60,31 @@
   color: var(--text-2);
   font-size: 12px;
 }
+/* раздел панели: черта во всю ширину и крупный заголовок */
 .section {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-2);
-  margin: 24px 0 8px;
+  margin: 26px -22px 12px;
+  padding: 22px 22px 0;
+  border-top: 1px solid var(--line-2);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+/* три варианта помещаются в строку */
+.fieldControl :global(.seg) button {
+  padding-inline: 9px;
+}
+@media (max-width: 860px) {
+  .section {
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+  /* на телефоне переключатель — под подписью, иначе варианты переносятся */
+  .field:has(:global(.seg)) {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding-block: 4px;
+  }
 }
 .dropArea {
   border: 2px dashed var(--line-2);

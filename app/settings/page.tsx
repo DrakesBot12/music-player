@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLibrary } from "@/store/library";
-import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
+import { eqPreset, Equalizer } from "@/components/settings/Equalizer";
 import { pingTranscriber } from "@/lib/transcribe";
 import { listEntries } from "@/lib/storage/fs";
 import { toast, useUI } from "@/store/ui";
@@ -153,7 +153,7 @@ export default function SettingsPage() {
     }
   };
 
-  const eqName = Object.entries(EQ_PRESETS).find(([, g]) => JSON.stringify(g) === JSON.stringify(st.eq))?.[0];
+  const eqName = eqPreset(st.eq);
   // выбрали «Ничего» — настройки складываются с прежними подписями
   const [lastDeck, setLastDeck] = useState(deck);
   if (deck !== "none" && deck !== lastDeck) setLastDeck(deck);
@@ -314,40 +314,7 @@ export default function SettingsPage() {
             </Row>
             <Sub open={st.eqEnabled}>
               <Block>
-                <div className={u.buttons} style={{ marginBottom: 14 }}>
-                  {Object.entries(EQ_PRESETS).map(([name, gains]) => (
-                    <button
-                      key={name}
-                      className={`btn small ${name === eqName ? "primary" : ""}`}
-                      aria-pressed={name === eqName}
-                      onClick={() => set((x) => (x.eq = [...gains]))}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                <div className={s.eq}>
-                  {EQ_FREQS.map((f, i) => (
-                    <div key={f} className={s.band}>
-                      <span className={s.db}>
-                        {st.eq[i] > 0 ? "+" : ""}
-                        {st.eq[i]}
-                      </span>
-                      <input
-                        type="range"
-                        min={-12}
-                        max={12}
-                        step={1}
-                        value={st.eq[i]}
-                        className={s.vslider}
-                        aria-label={f >= 1000 ? `${f / 1000} кГц` : `${f} Гц`}
-                        aria-valuetext={`${st.eq[i]} дБ`}
-                        onChange={(e) => set((x) => (x.eq = x.eq.map((g, j) => (j === i ? Number(e.target.value) : g))))}
-                      />
-                      <span className={s.freq}>{f >= 1000 ? `${f / 1000}k` : f}</span>
-                    </div>
-                  ))}
-                </div>
+                <Equalizer />
               </Block>
             </Sub>
           </Group>

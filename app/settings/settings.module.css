@@ -1,33 +1,3 @@
-.eq {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-.band {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-}
-.vslider {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  height: 150px;
-  width: 22px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.db {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-  min-height: 14px;
-}
-.freq {
-  font-size: 11px;
-  color: var(--text-2);
-}
 /* боковая панель и клавиши — только на компьютере */
 @media (max-width: 860px) {
   .pcOnly {

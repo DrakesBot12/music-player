@@ -10,6 +10,10 @@ import { Cover } from "../ui/Cover";
 import { useMediaQuery, useTrackColor, useTrackPalette } from "../hooks";
 import { fmt } from "./seek";
 import { useFlip } from "./useFlip";
+import { StickerLayer } from "./Stickers";
+import { StickerEditor, type EditorBox } from "./StickerEditor";
+import { loadStickers, useStickers } from "@/store/stickers";
+import { Icon } from "../ui/Icon";
 import s from "./vinyl.module.css";
 
 /** Секунд музыки на один оборот, когда крутят рукой */
@@ -119,6 +123,51 @@ function Splatter({ seed, colors }: { seed: string; colors: string[] }) {
   );
 }
 
+/** Сама пластинка без иглы; крутятся края с переливами, этикетка и наклейки */
+function Plate({ track, sheen, label, children }: { track: Track | null; sheen?: React.Ref<HTMLDivElement>; label?: React.Ref<HTMLDivElement>; children?: React.ReactNode }) {
+  const drops = usePrefs((p) => p.vinylDrops);
+  const palette = useTrackPalette(track);
+  return (
+    <>
+      <div className={s.disc} />
+      <div ref={sheen} className={s.sheen}>{drops && track && <Splatter seed={track.id} colors={palette} />}</div>
+      <div className={s.grooves} />
+      <div className={s.shine} />
+      <div ref={label} className={s.label}>
+        {track && <Cover key={track.id} track={track} full size="100%" radius={999} className={s.art} />}
+        <i className={s.hole} />
+      </div>
+      {children}
+    </>
+  );
+}
+
+/** Карандаш рядом с «Настроить волну»: наклейки и рисунки на пластинке */
+export function VinylPencil({ track, disc, className }: { track: Track; disc: React.RefObject<HTMLDivElement | null>; className: string }) {
+  const [edit, setEdit] = useState<{ track: Track; box: EditorBox; label: string } | null>(null);
+  const color = usePrefs((p) => p.vinylColor);
+  const palette = useTrackPalette(edit?.track);
+  const accent = useTrackColor(edit?.track);
+  const open = () => {
+    const el = disc.current;
+    if (el) setEdit({ track, label: el.style.getPropertyValue("--label"), box: { w: el.offsetWidth, h: el.offsetWidth, round: "50%", buttons: [] } });
+  };
+  return (
+    <>
+      <button className={className} onClick={open} title="Наклейки и рисунки на пластинке" aria-haspopup="dialog">
+        <Icon name="edit" size={18} />
+      </button>
+      {edit && (
+        <StickerEditor track={edit.track} deck="vinyl" box={edit.box} onClose={() => setEdit(null)}>
+          <div className={s.plate} data-color={color} style={{ "--vinyl": vinylOf([accent, ...palette]), "--label": edit.label } as React.CSSProperties}>
+            <Plate track={edit.track} />
+          </div>
+        </StickerEditor>
+      )}
+    </>
+  );
+}
+
 /**
  * Большая пластинка на главной: свисает с верхнего края, остальное лежит на ней.
  * На паузе плавно тормозит, при запуске разгоняется; игла идёт внутрь вместе с треком.
@@ -130,9 +179,9 @@ export function Vinyl({ track, box, scratch, still }: { track: Track | null; box
   const sheen = useRef<HTMLDivElement>(null);
   const arm = useRef<SVGGElement>(null);
   const plate = useRef<HTMLDivElement>(null);
+  const deco = useRef<HTMLDivElement>(null);
   const lifted = useRef(false);
   const color = usePrefs((p) => p.vinylColor);
-  const drops = usePrefs((p) => p.vinylDrops);
   const rpm = usePrefs((p) => p.rpm);
   const face = useFlip(track, plate, lifted, calm || still);
   const palette = useTrackPalette(face);
@@ -140,7 +189,13 @@ export function Vinyl({ track, box, scratch, still }: { track: Track | null; box
   const st = useRef({ angle: 0, speed: 0, arm: REST, held: null as number | null });
   const turn = scratch?.turn ?? null;
   const at = scratch?.at ?? null;
+  const stickers = useStickers((x) => (face ? x.byId[face.id]?.vinyl : undefined));
   useFit(box);
+
+  // наклейки нового трека нужны к моменту, когда пластинка перевернётся
+  useEffect(() => {
+    if (track) void loadStickers(track.id);
+  }, [track]);
 
   // вернулись на главную, а музыка играет — игла уже на месте, а не опускается заново
   useLayoutEffect(() => {
@@ -171,6 +226,7 @@ export function Vinyl({ track, box, scratch, still }: { track: Track | null; box
       const r = `rotate(${v.angle.toFixed(3)}deg)`;
       if (label.current) label.current.style.transform = r;
       if (sheen.current) sheen.current.style.transform = r;
+      if (deco.current) deco.current.style.transform = r;
       arm.current?.setAttribute("transform", `translate(${AXIS.x} ${AXIS.y}) rotate(${v.arm.toFixed(3)})`);
       return on || v.speed > 0.2 || Math.abs(to - v.arm) > 0.02;
     };
@@ -189,14 +245,12 @@ export function Vinyl({ track, box, scratch, still }: { track: Track | null; box
   return (
     <div ref={box} className={s.vinyl} data-color={color} style={{ "--vinyl": vinylOf([accent, ...palette]) } as React.CSSProperties} aria-hidden>
       <div ref={plate} className={s.plate}>
-        <div className={s.disc} />
-        <div ref={sheen} className={s.sheen}>{drops && face && <Splatter seed={face.id} colors={palette} />}</div>
-        <div className={s.grooves} />
-        <div className={s.shine} />
-        <div ref={label} className={s.label}>
-          {face && <Cover key={face.id} track={face} full size="100%" radius={999} className={s.art} />}
-          <i className={s.hole} />
-        </div>
+        <Plate track={face} sheen={sheen} label={label}>
+          {/* слой есть всегда, чтобы крутиться вместе со всем с самого начала */}
+          <div ref={deco} className={s.deco}>
+            <StickerLayer items={stickers} className={s.stickers} />
+          </div>
+        </Plate>
       </div>
       <svg className={s.arm} viewBox="0 0 100 100">
         <circle cx={AXIS.x} cy={AXIS.y} r="2.1" fill="#1b1b1f" stroke="rgba(255,255,255,.18)" strokeWidth=".14" />

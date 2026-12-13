@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { BratOptions, BratTheme, LyricStyle, PartStyle, StylePreset, Track } from "@/lib/types";
-import { primaryArtist, resolveStyle } from "@/lib/defaults";
+import { resolveStyle, splitStyle, withText } from "@/lib/defaults";
 import { BUILTIN_PRESETS, PRESET_GOOGLE_FONTS } from "@/lib/presets";
 import { BRAT_ORDER, BRAT_THEMES } from "@/lib/brat/themes";
 import { splitWords } from "@/lib/lyrics/lrc";
@@ -12,51 +12,33 @@ import { useLyrics } from "@/store/lyrics";
 import { toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
-import { Field, Slider, Color, Switch, Seg, Section } from "./controls";
+import { ContrastWarn, Field, PanelReset, Slider, Color, Switch, Seg, Section } from "./controls";
+import { ScopeSeg, useStyleLayer, type Scope } from "./useStyleLayer";
 import { FontPicker } from "./FontPicker";
 import { useTrackColor, shade } from "../hooks";
-import { contrast, readableOn, POOR_CONTRAST } from "@/lib/color";
+import { readableOn } from "@/lib/color";
 import s from "./panels.module.css";
-
-type Scope = "track" | "artist" | "all";
 
 export function StyleEditor({ track }: { track: Track }) {
   const data = useLibrary((l) => l.data);
-  const [scope, setScope] = useState<Scope>("track");
   const [mode, setMode] = useState<"basic" | "advanced">("basic");
-  const eff = resolveStyle(track, data);
-  const artistKey = primaryArtist(track.artist);
+  const { scope, setScope, eff, layer, writeLayer, patch, patchBrat } = useStyleLayer(track);
   const lib = useLibrary.getState();
 
   useEffect(() => {
     PRESET_GOOGLE_FONTS.forEach(loadGoogleFont);
   }, []);
 
-  const layer: LyricStyle =
-    (scope === "track" ? track.style : scope === "artist" ? data.artistStyles[artistKey] : data.settings.defaultStyle) ?? {};
-
-  const writeLayer = (next: LyricStyle | undefined) => {
-    if (scope === "track") lib.setTrackStyle(track.id, next);
-    else
-      lib.updateData((d) => {
-        if (scope === "artist") {
-          if (next) d.artistStyles[artistKey] = next;
-          else delete d.artistStyles[artistKey];
-        } else d.settings.defaultStyle = next ?? {};
-      });
-  };
-  const patch = (p: Partial<LyricStyle>) => writeLayer({ ...layer, ...p });
-  const patchBrat = (p: Partial<BratOptions>) => patch({ brat: { ...eff.brat, ...layer.brat, ...p } });
-
   const applyPreset = (st: LyricStyle) => {
-    writeLayer({ ...st });
+    // готовый стиль меняет только текст; вид (классический или brat) — тот, что на экране
+    writeLayer({ ...withText(layer, st), ...(layer.display ? { display: layer.display } : {}) });
     toast("Стиль применён");
   };
 
   const savePreset = () => {
     const name = prompt("Название стиля", `Мой стиль ${data.presets.length + 1}`);
     if (!name) return;
-    const p: StylePreset = { id: crypto.randomUUID(), name, style: { ...layer } };
+    const p: StylePreset = { id: crypto.randomUUID(), name, style: splitStyle(layer).text };
     lib.updateData((d) => {
       d.presets.push(p);
     });
@@ -64,7 +46,7 @@ export function StyleEditor({ track }: { track: Track }) {
   };
 
   const exportStyle = () => {
-    const blob = new Blob([JSON.stringify({ msc: "style", style: layer, overrides: scope === "track" ? track.overrides : undefined }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ msc: "style", style: splitStyle(layer).text, overrides: scope === "track" ? track.overrides : undefined }, null, 2)], {
       type: "application/json",
     });
     const a = document.createElement("a");
@@ -81,7 +63,7 @@ export function StyleEditor({ track }: { track: Track }) {
       const json = JSON.parse(await file.text());
       const style = sanitizeStyle(json?.style);
       if (!style) throw new Error();
-      writeLayer(style);
+      writeLayer(withText(layer, style));
       const overrides = sanitizeOverrides(json.overrides);
       if (scope === "track" && overrides) void lib.updateTrack(track.id, { overrides });
       toast("Стиль загружен");
@@ -90,26 +72,26 @@ export function StyleEditor({ track }: { track: Track }) {
     }
   };
 
-  const scopeHint =
-    scope === "track"
-      ? "Только этот трек."
-      : scope === "artist"
-        ? `Все треки «${track.artist.split(",")[0]}», у которых нет своего стиля.`
-        : "Все треки, у которых нет своего стиля и стиля исполнителя.";
+  const styled = Object.values({ ...track.overrides?.lines, ...track.overrides?.words }).length > 0;
+  const reset = () => {
+    const kept = splitStyle(layer).rest;
+    const rest = Object.keys(kept).length ? kept : undefined;
+    if (scope === "track")
+      // стили строк и слов и режим подсветки хранятся в треке отдельно от стиля
+      void lib.updateTrack(track.id, { style: rest, overrides: undefined, lyricsMode: track.lyricsMode === "word" ? "line" : track.lyricsMode });
+    else writeLayer(rest);
+    toast("Оформление текста сброшено");
+  };
 
   return (
     <>
+      <PanelReset
+        onClick={reset}
+        off={!Object.keys(splitStyle(layer).text).length && !(scope === "track" && (styled || track.lyricsMode === "word"))}
+        title="Вернуть шрифт, цвета и стили отдельных строк и слов. Фон и звук останутся"
+      />
       <div className={s.block}>
-        <Seg<Scope>
-          value={scope}
-          onChange={setScope}
-          options={[
-            ["track", "Этот трек"],
-            ["artist", "Исполнитель"],
-            ["all", "Для всех"],
-          ]}
-        />
-        <div className="muted" style={{ fontSize: 12 }}>{scopeHint}</div>
+        <ScopeSeg scope={scope} onChange={setScope} artist={track.artist} />
         <Seg
           value={mode}
           onChange={setMode}
@@ -139,17 +121,6 @@ export function StyleEditor({ track }: { track: Track }) {
               void importStyle(f);
             }} />
         </label>
-        <button
-          className="btn small ghost danger"
-          onClick={() => {
-            writeLayer(undefined);
-            // режим подсветки хранится в треке, а не в стиле — сбрасываем его отдельно (по умолчанию по строкам)
-            if (track.lyricsMode === "word") useLibrary.getState().updateTrack(track.id, { lyricsMode: "line" });
-            toast("Стиль сброшен");
-          }}
-        >
-          Сбросить
-        </button>
       </div>
     </>
   );
@@ -177,7 +148,12 @@ function Basic({
   const presets = useLibrary((l) => l.data.presets);
   const lib = useLibrary.getState();
   const [toDelete, setToDelete] = useState<StylePreset | null>(null);
-  const isPreset = (st: LyricStyle) => JSON.stringify(st) === JSON.stringify(layer);
+  const key = (st: LyricStyle) => {
+    const text = splitStyle(st).text;
+    return JSON.stringify(Object.entries(text).filter(([k]) => k !== "display").sort(([a], [b]) => (a < b ? -1 : 1)));
+  };
+  const now = key(layer);
+  const isPreset = (st: LyricStyle) => key(st) === now;
   const brat = eff.display === "brat";
   const wordMode = track.lyricsMode === "word";
   const coverColor = useTrackColor(track);
@@ -239,7 +215,7 @@ function Basic({
                   fontWeight: th.weight,
                   textTransform: th.upper ? "uppercase" : undefined,
                 }}
-                onClick={() => patch({ display: "brat", brat: { ...eff.brat, theme: t as BratTheme } })}
+                onClick={() => patch({ display: "brat", brat: { ...layer.brat, theme: t as BratTheme } as BratOptions })}
                 title={th.name}
               >
                 <span
@@ -410,76 +386,11 @@ function Basic({
           />
         </Field>
       )}
-      <SpeedFields eff={eff} patch={patch} />
       <Field label="Пульс в бит" hint="Экспериментально: текущая строка чуть подпрыгивает на долях — ловит и бас, и мелодию">
         <Switch value={eff.beatPulse} onChange={(beatPulse) => patch({ beatPulse })} />
         <span className="muted" style={{ fontSize: 11 }}>эксперимент</span>
       </Field>
-
-      <Section>Фон</Section>
-      <Field label="Фон экрана">
-        <Seg
-          value={eff.background}
-          onChange={(background) => patch({ background })}
-          options={[
-            ["cover", "Цвет обложки"],
-            ["color", "Свой цвет"],
-          ]}
-        />
-      </Field>
-      {eff.background === "color" && (
-        <Field label="Цвет фона">
-          <Color value={eff.backgroundColor} onChange={(backgroundColor) => patch({ backgroundColor })} />
-        </Field>
-      )}
-      {eff.background === "color" && <ContrastWarn fg={eff.color} bg={eff.backgroundColor} />}
-      <Field label="Живой фон" hint="Цветные пятна из цветов обложки, которые дышат под музыку (когда нет своего фона)">
-        <Switch value={eff.visualizer} onChange={(visualizer) => patch({ visualizer })} />
-      </Field>
         </>
-      )}
-    </>
-  );
-}
-
-// ── предупреждение о плохом контрасте ─────────────────────────────
-
-/** Свой цвет текста почти сливается с фоном — подсказываем. Крестик прячет до смены цветов. */
-function ContrastWarn({ fg, bg }: { fg: string; bg: string }) {
-  const key = `${fg}|${bg}`.toLowerCase();
-  const [hidden, setHidden] = useState<string | null>(null);
-  if (hidden === key || contrast(fg, bg) >= POOR_CONTRAST) return null;
-  return (
-    <div className={s.warn} role="status">
-      <span>На этом фоне текст будет плохо читаться — попробуйте {readableOn(bg) === "#000000" ? "тёмный" : "светлый"} цвет текста или другой фон.</span>
-      <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => setHidden(key)} title="Скрыть">
-        <Icon name="close" size={12} />
-      </button>
-    </div>
-  );
-}
-
-// ── скорость воспроизведения ──────────────────────────────────────
-
-const SPEEDS = ["0.75", "1", "1.25", "1.5", "2"] as const;
-
-function SpeedFields({ eff, patch }: { eff: ReturnType<typeof resolveStyle>; patch: (p: Partial<LyricStyle>) => void }) {
-  return (
-    <>
-      <Field label="Скорость" hint="Ускоряет или замедляет музыку — текст идёт по времени трека и остаётся в синхроне">
-        <Seg
-          value={String(eff.speed)}
-          onChange={(v) => patch({ speed: Number(v) })}
-          options={SPEEDS.map((v) => [v, `×${v.replace(".", ",")}`] as [string, string])}
-        />
-      </Field>
-      <Field label="Точно">
-        <Slider value={eff.speed} min={0.5} max={2} step={0.05} onChange={(speed) => patch({ speed })} format={(v) => `×${v.toFixed(2).replace(".", ",")}`} />
-      </Field>
-      {eff.speed !== 1 && (
-        <Field label="Сохранять тон" hint="Выкл — как speed up: голос выше. Вкл — тот же тон, только быстрее или медленнее">
-          <Switch value={eff.keepPitch} onChange={(keepPitch) => patch({ keepPitch })} />
-        </Field>
       )}
     </>
   );
@@ -501,12 +412,6 @@ function BratSettings({
   const o = eff.brat;
   const th = BRAT_THEMES[o.theme] ?? BRAT_THEMES.green;
   const bgMode = o.bgMode ?? (o.bg ? "color" : "theme");
-  const bgOptions: [NonNullable<BratOptions["bgMode"]>, string][] = [
-    ["theme", "Тема"],
-    ["cover", "Обложка"],
-    ["color", "Свой цвет"],
-  ];
-  if (track.background) bgOptions.push(["media", "Фон трека"]);
   const coverColor = useTrackColor(track);
   // какой фон сейчас под текстом (у мигающих тем и фона-картинки — неизвестно)
   const bgNow = bgMode === "cover" ? coverColor : bgMode === "color" ? (o.bg ?? th.bg) : bgMode === "theme" && !th.cycle ? th.bg : null;
@@ -551,26 +456,8 @@ function BratSettings({
       {o.color && bgNow && <ContrastWarn fg={o.color} bg={bgNow} />}
 
       <Section>Движение</Section>
-      <SpeedFields eff={eff} patch={patch} />
       <Field label="Пульс в бит" hint="Текст чуть подпрыгивает на долях">
         <Switch value={eff.beatPulse} onChange={(beatPulse) => patch({ beatPulse })} />
-      </Field>
-
-      <Section>Фон</Section>
-      <Field label="Фон экрана">
-        <Seg value={bgMode} onChange={(m) => patchBrat({ bgMode: m, bg: m === "color" ? (o.bg ?? th.bg) : o.bg })} options={bgOptions} />
-      </Field>
-      {bgMode === "color" && (
-        <Field label="Цвет фона">
-          <Color value={o.bg ?? th.bg} onChange={(bg) => patchBrat({ bg })} />
-        </Field>
-      )}
-      {o.color && bgNow && bgMode !== "theme" && <ContrastWarn fg={o.color} bg={bgNow} />}
-      {bgMode === "media" && !track.background && (
-        <div className="muted" style={{ fontSize: 12 }}>У трека нет своего фона — добавьте его в «Текст → Фон трека».</div>
-      )}
-      <Field label="Живой фон" hint="Цветные пятна из цветов обложки, которые дышат под музыку">
-        <Switch value={o.live ?? (!!th.glow && eff.visualizer)} onChange={(live) => patchBrat({ live })} />
       </Field>
     </>
   );

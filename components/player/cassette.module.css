@@ -1,10 +1,18 @@
 /* прозрачный корпус лежит под всем: наклейкой, окошком и кнопками */
-.shell {
+.shell,
+.stickers {
   position: absolute;
-  z-index: -1;
   /* шире кнопок, но не шире экрана */
   inset: 6px max(-28px, (100% - 100cqw) / 2 + 8px) 14px;
   border-radius: 26px;
+}
+/* наклейки лежат поверх бумаги и окошка, но под кнопками, и щелчки пропускают */
+.stickers {
+  overflow: hidden;
+  pointer-events: none;
+}
+.shell {
+  z-index: -1;
   background: linear-gradient(170deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.06) 40%, rgba(255, 255, 255, 0.1));
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 255, 255, 0.28),
@@ -136,6 +144,8 @@
 }
 .side {
   position: absolute;
+  /* карандаш доступен, даже если на него что-то наклеили */
+  z-index: 1;
   top: 14px;
   right: 18px;
   width: 30px;
@@ -143,9 +153,14 @@
   display: grid;
   place-items: center;
   border: 2px solid currentColor;
-  border-radius: 6px;
-  font-size: 17px;
-  font-weight: 800;
+  border-radius: 8px;
+  color: inherit;
+  opacity: 0.8;
+  transition: background 0.15s, opacity 0.15s;
+}
+.side:hover {
+  opacity: 1;
+  background: rgba(28, 35, 64, 0.14);
 }
 
 /* окошко с катушками: их крутят рукой */
@@ -179,8 +194,22 @@
   stroke-width: 2;
 }
 
+/* копия в редакторе наклеек: как .hero и .heroInner на главной */
+.copy {
+  container-type: inline-size;
+}
+.copyInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 auto;
+}
+
 @media (max-width: 860px) {
-  .shell {
+  .shell,
+  .stickers {
     inset: 10px 6px 14px;
     border-radius: 18px;
   }
@@ -209,7 +238,14 @@
     font-size: 23px;
   }
   .side {
-    display: none;
+    top: 10px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+  }
+  /* место под карандаш */
+  .hand h1 {
+    padding-right: 34px;
   }
   .deck {
     width: calc(100% - 60px);

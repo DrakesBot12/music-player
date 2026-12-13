@@ -1,6 +1,27 @@
 "use client";
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { contrast, POOR_CONTRAST, readableOn } from "@/lib/color";
+import { Icon } from "../ui/Icon";
 import f from "../forms.module.css";
+import s from "./panels.module.css";
+
+/** Место в шапке панели, куда вкладка кладёт свою кнопку сброса */
+export const ResetSlot = createContext<HTMLElement | null>(null);
+
+/** «Сбросить» в шапке: у каждой вкладки на одном и том же месте. off — сбрасывать нечего */
+export function PanelReset({ onClick, title, off, label = "Сбросить" }: { onClick: () => void; title: string; off?: boolean; label?: string }) {
+  const slot = useContext(ResetSlot);
+  return (
+    slot &&
+    createPortal(
+      <button className="btn small" onClick={onClick} title={title} disabled={off}>
+        {label}
+      </button>,
+      slot,
+    )
+  );
+}
 
 /** Подпись поля — имя для ползунков и кнопок внутри него */
 export const FieldLabel = createContext<string | undefined>(undefined);
@@ -104,6 +125,21 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
           {l}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Цвет текста почти сливается с фоном — подсказываем. Крестик прячет до смены цветов. */
+export function ContrastWarn({ fg, bg }: { fg: string; bg: string }) {
+  const key = `${fg}|${bg}`.toLowerCase();
+  const [hidden, setHidden] = useState<string | null>(null);
+  if (hidden === key || contrast(fg, bg) >= POOR_CONTRAST) return null;
+  return (
+    <div className={s.warn} role="status">
+      <span>На этом фоне текст будет плохо читаться — попробуйте {readableOn(bg) === "#000000" ? "тёмный" : "светлый"} цвет текста или другой фон.</span>
+      <button className="icon-btn" style={{ width: 22, height: 22 }} onClick={() => setHidden(key)} title="Скрыть">
+        <Icon name="close" size={12} />
+      </button>
     </div>
   );
 }

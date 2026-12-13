@@ -6,7 +6,7 @@ export interface Toast {
   icon?: string;
 }
 
-export type FullscreenPanel = null | "sync" | "style" | "lyrics-search" | "background" | "track-info";
+export type FullscreenPanel = null | "sync" | "style" | "lyrics-search" | "background" | "sound" | "track-info";
 
 interface UIState {
   fullscreen: boolean;

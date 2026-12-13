@@ -761,17 +761,18 @@ export function wirePlayer() {
     eqWas = key;
     engine.setEq(st.eq, st.eqEnabled);
   };
-  // Скорость — часть стиля (трек → исполнитель → общий), поэтому следим и за треком, и за данными библиотеки.
+  // Скорость и обработка звука — часть стиля (трек → исполнитель → общий), поэтому следим и за треком, и за данными библиотеки.
   let rateWas = "";
   const applyRate = () => {
     const { queue, index } = P.getState();
     const lib = useLibrary.getState();
     const t = lib.byId[queue[index]];
     const st = resolveStyle(t ?? null, lib.data);
-    const key = `${st.speed}|${st.keepPitch}`;
+    const key = `${st.speed}|${st.keepPitch}|${st.fx}|${st.fxLevel}`;
     if (key === rateWas) return;
     rateWas = key;
     engine.setRate(st.speed, st.keepPitch);
+    engine.setFx(st.fx, st.fxLevel);
   };
   P.subscribe((s, prev) => {
     if (s.queue !== prev.queue || s.index !== prev.index) applyRate();

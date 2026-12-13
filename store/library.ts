@@ -43,6 +43,7 @@ import { toast } from "./ui";
 import { dupKey, dupLooseKey } from "@/lib/dupes";
 import { logDataDiff, logTracks, openStats, settleStats } from "@/lib/stats";
 import { mergeShared, same } from "@/lib/mergeShared";
+import { sanitizeStickers, STICKERS_JSON, stickersFile, NO_STICKERS, type Stickers } from "@/lib/stickers";
 
 export type LibStatus = "init" | "need-root" | "need-permission" | "loading" | "ready" | "unsupported";
 
@@ -98,6 +99,9 @@ interface LibState {
   /** quiet — не ругаться, если менять нельзя (автопоиск текста у гостя). */
   writeLyrics(id: string, text: string | null, opts?: { quiet?: boolean }): Promise<void>;
   /** false — менять нельзя (гость), об этом уже сказано */
+  /** Наклейки на кассете и пластинке трека */
+  readStickers(id: string): Promise<Stickers>;
+  writeStickers(id: string, items: Stickers): Promise<void>;
   setCover(id: string, blob: Blob): Promise<boolean>;
   setBackgroundFile(id: string, file: File): Promise<boolean>;
   setBackground(id: string, spec: BackgroundSpec | null): Promise<void>;
@@ -178,6 +182,10 @@ function denied() {
   deniedAt = Date.now();
   toast("Менять общую библиотеку может только владелец — вход в Настройках");
 }
+
+/** В облаке разрешён только текст, поэтому .txt */
+const CLOUD_STICKERS = "stickers.txt";
+const stickersKey = (id: string) => `stickers:${id}`;
 
 const TOLD_KEY = "lira:local-edits-told";
 /** Один раз: гостю объясняем, что его правки — только у него. */
@@ -708,7 +716,7 @@ export const useLibrary = create<LibState>((set, get) => {
       if (opts?.sources && root) {
         const dirs = new Set<FileSystemDirectoryHandle>();
         for (const g of moved) {
-          for (const f of [g.audio, g.cover, g.lyrics, g.background, g.meta]) {
+          for (const f of [g.audio, g.cover, g.lyrics, g.background, g.meta, g.stickers]) {
             const src = f && opts.sources.get(f);
             if (!src) continue;
             await removeEntry(src.dir, src.name).catch((e) => console.warn("Не удалил оригинал", src.path, e));
@@ -721,7 +729,7 @@ export const useLibrary = create<LibState>((set, get) => {
         const files: LooseFile[] = [];
         const names: string[] = [];
         for (const g of dupGroups) {
-          const own = [g.audio, g.cover, g.lyrics, g.background, g.meta].map((f) => f && srcMap.get(f)).filter((x): x is LooseFile => !!x);
+          const own = [g.audio, g.cover, g.lyrics, g.background, g.meta, g.stickers].map((f) => f && srcMap.get(f)).filter((x): x is LooseFile => !!x);
           if (!own.length) continue;
           files.push(...own);
           names.push(srcMap.get(g.audio)?.path ?? g.audio.name);
@@ -934,6 +942,50 @@ export const useLibrary = create<LibState>((set, get) => {
       set({ version: get().version + 1 });
     },
 
+    async readStickers(id) {
+      const t = get().byId[id];
+      if (!t) return NO_STICKERS;
+      try {
+        if (isCloud()) {
+          const own = await idbGet<string>(stickersKey(id));
+          const raw = own ?? (t.stickers ? await fetchText(cloud.trackFileUrl(t, CLOUD_STICKERS)) : null);
+          return raw ? sanitizeStickers(JSON.parse(raw)) : NO_STICKERS;
+        }
+        if (!t.stickers) return NO_STICKERS;
+        const raw = await readText(await trackDir(id), STICKERS_JSON);
+        return raw ? sanitizeStickers(JSON.parse(raw)) : NO_STICKERS;
+      } catch (e) {
+        console.warn("Наклейки не прочитались", id, e);
+        return NO_STICKERS;
+      }
+    },
+
+    async writeStickers(id, items) {
+      const t = get().byId[id];
+      if (!t) return;
+      const file = stickersFile(items);
+      const stickers = items.cassette.length || items.vinyl.length ? true : undefined;
+      if (guest()) {
+        // общая библиотека чужая: наклейки гостя живут только у него
+        await idbSet(stickersKey(id), file);
+        toldLocal();
+        return;
+      }
+      if (isCloud()) {
+        if (stickers) await cloud.uploadObject(`${id}/${CLOUD_STICKERS}`, file, true);
+        const fresh: Track = { ...(get().byId[id] ?? t), stickers, rev: Date.now() };
+        await cloud.patchTrackRow(id, { rev: fresh.rev, meta: stripRuntime(fresh) });
+        if (!stickers) cloud.removeObjects([`${id}/${CLOUD_STICKERS}`]).catch((e) => console.warn(e));
+        await idbDel(stickersKey(id)).catch(() => {});
+        replaceTrack(fresh);
+        return;
+      }
+      const dir = await trackDir(id);
+      if (stickers) await writeFile(dir, STICKERS_JSON, file);
+      else await removeEntry(dir, STICKERS_JSON);
+      await get().updateTrack(id, { stickers });
+    },
+
     async setCover(id, blob) {
       if (guest()) {
         denied();
@@ -1067,13 +1119,17 @@ async function importToCloud(
     .files()
     .filter((f) => f.name !== TRACK_JSON && f.blob.size <= cloud.MAX_FILE_BYTES)
     .map((f) => ({ name: f.name, blob: f.blob }))
-    .filter((f) => !small || f.name !== t.audioFile);
+    .filter((f) => !small || f.name !== t.audioFile)
+    // наклейки в общую библиотеку кладёт только владелец
+    .filter((f) => f.name !== STICKERS_JSON || useLibrary.getState().isAdmin)
+    .map((f) => (f.name === STICKERS_JSON ? { name: CLOUD_STICKERS, blob: new Blob([f.blob], { type: "text/plain" }) } : f));
   if (small) files.push({ name: audioFile, blob: small });
   const has = (n?: string) => !!n && files.some((f) => f.name === n);
   const ready: Track = {
     ...t,
     audioFile,
     coverFile: has(t.coverFile) ? t.coverFile : undefined,
+    stickers: has(CLOUD_STICKERS) || undefined,
     backgroundFile: has(t.backgroundFile) ? t.backgroundFile : undefined,
     background: t.background?.kind === "file" && !has(t.backgroundFile) ? null : t.background,
   };
