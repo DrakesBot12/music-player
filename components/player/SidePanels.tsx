@@ -6,7 +6,7 @@ import { Icon } from "../ui/Icon";
 import { useMediaQuery } from "../hooks";
 import { ResetSlot } from "../panels/controls";
 import { LyricsSearchPanel } from "../panels/LyricsSearchPanel";
-import { SyncEditor } from "../panels/SyncEditor";
+import { SyncEditor } from "../panels/sync/SyncEditor";
 import { StyleEditor } from "../panels/style/StyleEditor";
 import { BackgroundPanel } from "../panels/BackgroundPanel";
 import { SoundPanel } from "../panels/SoundPanel";
