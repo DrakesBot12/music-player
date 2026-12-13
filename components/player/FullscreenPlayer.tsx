@@ -1,7 +1,7 @@
 "use client";
 import { ArtistLinks } from "../track/ArtistLinks";
 import { TrackTitle } from "../track/TrackTitle";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useUI, toast } from "@/store/ui";
 import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
@@ -25,7 +25,11 @@ import { ProgressBar } from "./ProgressBar";
 import { Visualizer } from "../visualizer/Visualizer";
 import { TrackBackground } from "./TrackBackground";
 import { SidePanels } from "./SidePanels";
-import { VolumePop } from "./VolumePop";
+import { CoverControls } from "./CoverControls";
+import { MobileControls } from "./MobileControls";
+import { useAutoHide } from "./useAutoHide";
+import { useCoverTouch } from "./useCoverTouch";
+import { useReturnFocus } from "./useReturnFocus";
 import { HistoryView } from "./HistoryView";
 import { useSwipeTrack } from "./useSwipeTrack";
 import { LyricPeek } from "./LyricPeek";
@@ -48,11 +52,8 @@ export function FullscreenPlayer() {
   const palette = useTrackPalette(track);
   const ambient = useAmbient(track).colors;
   const playLabel = usePlayLabel();
-  const repeat = usePlayer((p) => p.repeat);
-  const shuffle = usePlayer((p) => p.shuffle);
   const index = usePlayer((p) => p.index);
   const data = useLibrary((l) => l.data);
-  const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const lyr = useLyrics();
   const isMobile = useMediaQuery("(max-width: 860px)");
   // жидкое стекло кнопок на обложке — шейдер библиотеки liquidglass поверх самой обложки
@@ -63,44 +64,9 @@ export function FullscreenPlayer() {
   const [topRoot, setTopRoot] = useState<HTMLDivElement | null>(null);
   // под кнопками обложка притемнена слоем rgba(0,0,0,.28) — стекло видит её такой же
   useShaderGlass(glassRoot, { type: "image", url: coverUrl, dim: 0.28 }, glassMode === "liquid" && open && !isMobile && !wallpaper, liquidKind);
-  // сенсорный экран: наведения нет — кнопки на обложке показывает касание, прячет касание мимо них или пауза 4 с
-  const [ccTouch, setCcTouch] = useState(false);
-  const ccTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // касание, которое показало кнопки, ничего не нажимает (браузер шлёт click уже по проявившейся кнопке)
-  const ccSwallow = useRef(false);
-  const ccSwallowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onCoverTouch = (e: React.PointerEvent) => {
-    ccSwallow.current = false;
-    if (ccSwallowTimer.current) clearTimeout(ccSwallowTimer.current);
-    if (e.pointerType === "mouse") return;
-    if (ccTimer.current) clearTimeout(ccTimer.current);
-    const onButton = !!(e.target as Element).closest("button, [data-lg-glass]");
-    if (ccTouch && !onButton) {
-      setCcTouch(false);
-      return;
-    }
-    if (!ccTouch) {
-      ccSwallow.current = true;
-      // свайп или долгое касание клика не дают — не съесть потом чужой
-      ccSwallowTimer.current = setTimeout(() => (ccSwallow.current = false), 1000);
-    }
-    setCcTouch(true);
-    ccTimer.current = setTimeout(() => setCcTouch(false), 4000);
-  };
-  const onCoverClick = (e: React.MouseEvent) => {
-    if (!ccSwallow.current || e.detail === 0) return; // detail 0 — нажали с клавиатуры
-    ccSwallow.current = false;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  useEffect(() => () => {
-    if (ccTimer.current) clearTimeout(ccTimer.current);
-    if (ccSwallowTimer.current) clearTimeout(ccSwallowTimer.current);
-  }, []);
+  const coverTouch = useCoverTouch();
   const swipe = useSwipeTrack(undefined, isMobile && !wallpaper);
   const [mobileLyrics, setMobileLyrics] = useState(false);
-  const [chrome, setChrome] = useState(true);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textMenu = useMenu({ align: "end" });
   const trackMenu = useMenu({ place: "above" });
   const P = usePlayer.getState();
@@ -116,18 +82,7 @@ export function FullscreenPlayer() {
     useLyrics.getState().load(track?.id ?? null);
   }, [track?.id]);
 
-  // Открылся — фокус сюда (страница под ним отключена), закрылся — туда, откуда открыли.
-  const fsRoot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const el = fsRoot.current;
-    const opener = document.activeElement as HTMLElement | null;
-    el?.focus({ preventScroll: true });
-    return () => {
-      const now = document.activeElement;
-      if (opener?.isConnected && opener !== document.body && (!now || now === document.body || el?.contains(now))) opener.focus({ preventScroll: true });
-    };
-  }, [open]);
+  const fsRoot = useReturnFocus(open);
 
   // Нечего показывать — не держим пустой экран открытым.
   useEffect(() => {
@@ -166,22 +121,7 @@ export function FullscreenPlayer() {
   // Пока открыто меню или панель — не прячем.
   const menuOpen = !!textMenu.anchor || !!trackMenu.anchor;
   const autoHide = wallpaper || (open && showLyrics && !historyOn && !panel && !menuOpen);
-  useEffect(() => {
-    if (!autoHide) return;
-    const show = () => {
-      setChrome(true);
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      hideTimer.current = setTimeout(() => setChrome(false), wallpaper ? 2500 : 3000);
-    };
-    show();
-    const evs = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
-    evs.forEach((e) => window.addEventListener(e, show, { passive: true }));
-    return () => {
-      evs.forEach((e) => window.removeEventListener(e, show));
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-      setChrome(true);
-    };
-  }, [autoHide, wallpaper]);
+  const chrome = useAutoHide(autoHide, wallpaper);
 
   const textItems: MenuItem[] = [
     { label: "Найти текст", icon: "search", onClick: () => ui.setPanel("lyrics-search") },
@@ -289,53 +229,18 @@ export function FullscreenPlayer() {
             )}
             {(!isMobile || !mobileLyrics || !showLyrics) && !wallpaper && (
               <div className={s.side} ref={sideRef}>
-                <div className={s.coverWrap} data-cc={ccTouch ? "" : undefined} onPointerDown={onCoverTouch} onClickCapture={onCoverClick}>
+                <div className={s.coverWrap} data-cc={coverTouch.shown ? "" : undefined} {...coverTouch.on}>
                   <Swap id={track.id} dir={dir} variant="slide" className={s.coverSwap}>
                     <Cover track={track} full size="100%" radius={0} className={s.cover} />
                   </Swap>
-                  <div className={s.coverControls} ref={setGlassRoot}>
-                    <VolumePop className={s.ccVol} glass />
-                    <button
-                      data-lg-glass=""
-                      className={`${s.cc} ${s.ccQueue} ${historyOn ? s.ccOn : ""}`}
-                      onClick={() => ui.setRightView(historyOn ? "lyrics" : "history")}
-                      title={historyOn ? "Вернуться к тексту" : "История прослушанного"}
-                    >
-                      <Icon name="queue" />
-                    </button>
-                    <div className={s.ccCenter}>
-                      <button data-lg-glass="" className={`${s.cc} ${s.ccSm} ${shuffle ? s.ccOn : ""}`} onClick={P.toggleShuffle} title="Перемешать">
-                        <Icon name="shuffle" size={17} />
-                      </button>
-                      <button data-lg-glass="" className={`${s.cc} ${s.ccNav}`} onClick={() => P.prev()} title="Предыдущий">
-                        <Icon name="prev" size={22} />
-                      </button>
-                      <button className={`play-btn ${s.bigPlay}`} onClick={P.toggle} title={playLabel}>
-                        <PlayIcon size={30} />
-                      </button>
-                      <button data-lg-glass="" className={`${s.cc} ${s.ccNav}`} onClick={() => P.next()} title="Следующий">
-                        <Icon name="next" size={22} />
-                      </button>
-                      <button data-lg-glass="" className={`${s.cc} ${s.ccSm} ${repeat !== "off" ? s.ccOn : ""}`} onClick={P.cycleRepeat} title="Повтор">
-                        <Icon name={repeat === "one" ? "repeat-one" : "repeat"} size={17} />
-                      </button>
-                    </div>
-                    <button data-lg-glass="" className={`${s.cc} ${s.ccMore}`} onClick={trackMenu.open} title="Ещё">
-                      <Icon name="more" />
-                    </button>
-                    <button data-lg-glass="" className={`${s.cc} ${s.ccLyrics} ${showLyrics && !historyOn ? s.ccOn : ""}`} onClick={onLyricsBtn} title="Текст">
-                      <Icon name="lyrics-t" />
-                    </button>
-                    <button
-                      data-lg-glass=""
-                      className={`${s.cc} ${s.ccLike} ${liked ? s.ccOn : ""}`}
-                      onClick={() => useLibrary.getState().toggleLike(track.id)}
-                      aria-pressed={liked}
-                      title="Нравится"
-                    >
-                      <Icon name={liked ? "heart-fill" : "heart"} />
-                    </button>
-                  </div>
+                  <CoverControls
+                    track={track}
+                    glass={setGlassRoot}
+                    historyOn={historyOn}
+                    lyricsOn={showLyrics && !historyOn}
+                    onMore={trackMenu.open}
+                    onLyrics={onLyricsBtn}
+                  />
                 </div>
                 {/* название и полоска — под обложкой, по центру экрана весь блок */}
                 <div className={s.below}>
@@ -348,39 +253,8 @@ export function FullscreenPlayer() {
                   <div className={s.progressWrap}>
                     <ProgressBar timesOnHover={splitLayout && !isMobile} collapse={bratOn && splitLayout && !isMobile} />
                   </div>
-                  </div>
-                {isMobile && (
-                  <>
-                    <div className={s.mobileControls}>
-                      <button className={`icon-btn ${shuffle ? "on" : ""}`} onClick={P.toggleShuffle} aria-label="Перемешать">
-                        <Icon name="shuffle" />
-                      </button>
-                      <button className="icon-btn big" onClick={() => P.prev()} aria-label="Предыдущий">
-                        <Icon name="prev" size={28} />
-                      </button>
-                      <button className={`play-btn ${s.bigPlay} ${lightBg ? "on-light" : ""}`} onClick={P.toggle} aria-label={playLabel}>
-                        <PlayIcon size={30} />
-                      </button>
-                      <button className="icon-btn big" onClick={() => P.next()} aria-label="Следующий">
-                        <Icon name="next" size={28} />
-                      </button>
-                      <button className={`icon-btn ${repeat !== "off" ? "on" : ""}`} onClick={P.cycleRepeat} aria-label="Повтор">
-                        <Icon name={repeat === "one" ? "repeat-one" : "repeat"} />
-                      </button>
-                    </div>
-                    <div className={s.mobileExtra}>
-                      <button className="icon-btn" onClick={trackMenu.open} aria-label="Ещё">
-                        <Icon name="more" />
-                      </button>
-                      <button className={`btn small ${showLyrics ? "" : "ghost"}`} onClick={onLyricsBtn}>
-                        <Icon name="lyrics-t" size={16} /> Текст
-                      </button>
-                      <button className={`icon-btn ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится" aria-pressed={liked}>
-                        <Icon name={liked ? "heart-fill" : "heart"} />
-                      </button>
-                    </div>
-                  </>
-                )}
+                </div>
+                {isMobile && <MobileControls track={track} lightBg={lightBg} lyricsOn={showLyrics} onMore={trackMenu.open} onLyrics={onLyricsBtn} />}
               </div>
             )}
 
