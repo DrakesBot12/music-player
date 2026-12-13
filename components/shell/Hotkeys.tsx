@@ -5,7 +5,7 @@ import { usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
 import { useUI } from "@/store/ui";
 
-/** Пробел — пауза, ←/→ — перемотка 5 с, Shift+←/→ — трек, ↑/↓ — громкость, M — звук, L — лайк, F — полный экран. */
+/** Пробел — пауза, ←/→ — перемотка 5 с, Shift+←/→ — трек, ↑/↓ — громкость, M — звук, L — лайк, F — полный экран, Ctrl+K — быстрая команда. */
 export function Hotkeys() {
   useEffect(() => {
     // Чем пользовались последним — мышью (касанием) или Tab. :focus-visible не годится:
@@ -19,6 +19,14 @@ export function Hotkeys() {
     };
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      // и из поля ввода тоже; поверх другого окна не открываем
+      if (e.code === "KeyK" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        const ui = useUI.getState();
+        if (ui.palette) ui.setPalette(false);
+        else if (!document.querySelector('[aria-modal="true"]')) ui.setPalette(true);
+        return;
+      }
       if (t.closest("input, textarea, select, [contenteditable='true']")) return;
       if (e.defaultPrevented) return; // клавишу уже обработал сам элемент (ссылка-название, полоса)
       // в открытом меню стрелки, пробел и Esc — его собственные

@@ -32,6 +32,7 @@ export default function SettingsPage() {
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
   const ask = useWave((w) => w.ask);
   const themeMode = usePrefs((p) => p.themeMode);
+  const homeVinyl = usePrefs((p) => p.homeVinyl);
   const themeColor = usePrefs((p) => p.themeColor);
   // поле HEX — своё состояние, чтобы можно было стереть и набрать цвет заново
   const [hex, setHex] = useState(themeColor);
@@ -197,6 +198,9 @@ export default function SettingsPage() {
           />
         </Field>
       )}
+      <Field label="Пластинка на главной" hint="Крутится, пока играет музыка. Её можно вертеть мышью или пальцем — это перемотка">
+        <Switch value={homeVinyl} onChange={(v) => usePrefs.getState().setHomeVinyl(v)} />
+      </Field>
       <Field label="Узкая панель" hint="Только значки; подписи — при наведении">
         <Switch value={collapsed} onChange={(v) => usePrefs.getState().setSidebarCollapsed(v)} />
       </Field>

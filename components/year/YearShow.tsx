@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { formatDay, formatMoment, formatTime, MONTHS, MONTHS_IN, nPlays, nTimes, partOfDay, WEEKDAYS_ON, type YearStats } from "@/lib/year";
-import { plural } from "@/lib/plural";
+import { nTracks, plural } from "@/lib/plural";
+import type { TopWord } from "@/lib/words";
 import { useMediaQuery, useTrackPalette } from "../hooks";
 import { useThemeMesh } from "../theme";
 import { Visualizer } from "../player/Visualizer";
@@ -15,7 +16,7 @@ import { saveYearImage, yearImage } from "./useYear";
 import s from "./show.module.css";
 
 /** Год слайдами на весь экран: листается сам, стрелками и щелчком по краям. */
-export function YearShow({ y, demo, onClose }: { y: YearStats; demo: boolean; onClose: () => void }) {
+export function YearShow({ y, words, demo, onClose }: { y: YearStats; words: TopWord[]; demo: boolean; onClose: () => void }) {
   const byId = useLibrary((l) => l.byId);
   const [i, setI] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -111,6 +112,15 @@ export function YearShow({ y, demo, onClose }: { y: YearStats; demo: boolean; on
         {y.streak > 2 && `. А ${y.streak} ${plural(y.streak, "день", "дня", "дней")} подряд не обходились без музыки`}
       </p>
     </div>,
+    words.length > 5 && (
+      <div key="words" className={s.slide}>
+        <p className={s.lead}>Слово года</p>
+        <h2 className={s.huge}>{words[0].word}</h2>
+        <p className={s.sub}>
+          Прозвучало {nTimes(words[0].n)}, {nTracks(words[0].songs.length)}. Следом: {words.slice(1, 6).map((w) => w.word).join(", ")}
+        </p>
+      </div>
+    ),
     <Final key="end" y={y} demo={demo} />,
   ].filter(Boolean);
 

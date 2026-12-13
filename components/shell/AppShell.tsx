@@ -15,6 +15,7 @@ import { Toasts } from "./Toasts";
 import { DropZone } from "./DropZone";
 import { LeftoversPrompt, LoosePrompt } from "./LoosePrompt";
 import { Hotkeys } from "./Hotkeys";
+import { Palette } from "./Palette";
 import { LibraryGate } from "./LibraryGate";
 import { Intro } from "./Intro";
 import { YearInvite } from "../year/YearInvite";
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <LoosePrompt />
       <LeftoversPrompt />
       <Hotkeys />
+      <Palette />
       <Toasts />
       <Intro />
       <YearInvite />

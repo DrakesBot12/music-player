@@ -15,6 +15,7 @@ import { useMenu } from "@/components/ui/Menu";
 import { TrackMenu } from "@/components/track/TrackMenu";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
+import { ScratchTime, useScratch, Vinyl } from "@/components/player/Vinyl";
 import { PlayIcon } from "@/components/player/PlayIcon";
 import { ImportButtons } from "@/components/track/ImportButtons";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -22,6 +23,7 @@ import { TrackCards } from "@/components/track/TrackCards";
 import { startFlow } from "@/components/player/seek";
 import { waveSummary } from "@/components/wave/WaveTuner";
 import { Finds } from "@/components/wave/Finds";
+import { OnThisDay } from "@/components/history/OnThisDay";
 import { useWave } from "@/store/wave";
 import { isTuned } from "@/lib/wave/pick";
 import s from "./home.module.css";
@@ -40,15 +42,20 @@ export default function Home() {
     setControls(el);
   }, []);
   const fsOpen = useUI((u) => u.fullscreen);
-  // над мешем лежит тёмный слой (.frost, ~20 %) — стекло видит фон таким же
-  useShaderGlass(controls, { type: "mesh", id: "home", dim: 0.2 }, glassMode === "liquid" && !!track && !fsOpen, liquidKind);
+  const heroInView = useUI((u) => u.heroInView);
+  const tracks = useLibrary((l) => l.tracks);
+  const vinyl = usePrefs((p) => p.homeVinyl) && tracks.length > 0;
+  const disc = useRef<HTMLDivElement>(null);
+  const { scratch, handlers: scratchOn } = useScratch(disc, vinyl && !!track);
+  // над мешем лежит тёмный слой (.frost, ~20 %) или пластинка — стекло видит фон таким же
+  const dim = vinyl ? 0.78 : 0.2;
+  useShaderGlass(controls, { type: "mesh", id: "home", dim }, glassMode === "liquid" && !!track && !fsOpen, liquidKind);
   // «назад / играть / вперёд» под таблеткой — такие же линзы
   const [transport, setTransport] = useState<HTMLDivElement | null>(null);
-  useShaderGlass(transport, { type: "mesh", id: "home", dim: 0.2 }, glassMode === "liquid" && !fsOpen, liquidKind);
+  useShaderGlass(transport, { type: "mesh", id: "home", dim }, glassMode === "liquid" && !fsOpen, liquidKind);
   const wave = useWave((w) => w.settings);
   const waveOn = usePlayer((p) => p.wave);
   const menu = useMenu({ place: "above", align: "end" });
-  const tracks = useLibrary((l) => l.tracks);
   const history = useLibrary((l) => l.data.history);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const P = usePlayer.getState();
@@ -78,7 +85,13 @@ export default function Home() {
         </div>
         <div className={s.frost} />
       </div>
-      <section className={s.hero} style={{ "--c": color } as React.CSSProperties}>
+      <section
+        className={s.hero}
+        data-vinyl={vinyl ? (scratch ? "turn" : "") : undefined}
+        style={{ "--c": color } as React.CSSProperties}
+        {...scratchOn}
+      >
+        <ScratchTime scratch={scratch} />
         {tracks.length > 0 && (
           <button className={s.waveBtn} data-on={waveOn || undefined} onClick={() => useWave.getState().setOpen(true)} aria-haspopup="dialog">
             <Icon name="settings" size={18} />
@@ -89,6 +102,7 @@ export default function Home() {
           </button>
         )}
         <div className={s.heroInner}>
+          {vinyl && <Vinyl track={track} box={disc} scratch={scratch} still={fsOpen || (!!track && !heroInView)} />}
           <h1 className={s.big} key={track?.id ?? "none"}>
             {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
           </h1>
@@ -150,6 +164,7 @@ export default function Home() {
                 <TrackCards ids={listened} />
               </>
             )}
+            <OnThisDay />
             <Finds />
             <h2>Недавно добавленные</h2>
             <TrackCards ids={recent} />

@@ -1,4 +1,6 @@
 .home {
+  /* пластинка на телефоне шире экрана */
+  overflow-x: clip;
   position: relative;
   isolation: isolate;
   min-height: 100%;
@@ -34,12 +36,26 @@
     linear-gradient(to bottom, rgba(10, 10, 14, 0.12), rgba(10, 10, 14, 0.28));
 }
 .hero {
+  container-type: inline-size;
   position: relative;
   min-height: min(78vh, 760px);
   display: grid;
   /* сверху кнопка волны, остальное — по центру оставшегося места */
   grid-template-rows: auto 1fr;
   place-items: center;
+}
+/* пластинку крутят рукой; вверх-вниз пальцем — по-прежнему прокрутка */
+.hero[data-vinyl] {
+  touch-action: pan-y;
+  user-select: none;
+}
+.hero[data-vinyl="turn"],
+.hero[data-vinyl="turn"] * {
+  cursor: grabbing;
+}
+/* кнопка волны лежит на этикетке пластинки */
+.hero[data-vinyl] .waveBtn {
+  z-index: 2;
 }
 .heroInner {
   position: relative;

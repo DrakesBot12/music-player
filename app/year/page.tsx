@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
@@ -23,7 +23,9 @@ import {
 } from "@/lib/year";
 import { plural } from "@/lib/plural";
 import { saveYearImage, useYear } from "@/components/year/useYear";
+import { useWords } from "@/components/year/useWords";
 import { YearShow } from "@/components/year/YearShow";
+import { WordCloud } from "@/components/history/Words";
 import { Cover } from "@/components/ui/Cover";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -43,6 +45,8 @@ function YearInner() {
   // пример — всегда за тот год, который покажем следующим
   const [year] = useState(() => yearOnShow() ?? (demo ? nextYearShow() : new Date().getFullYear()));
   const y = useYear(year, demo);
+  const songs = useMemo(() => y && y.tracks.map((t) => ({ id: t.id, times: t.plays })), [y]);
+  const words = useWords(songs);
   const [show, setShow] = useState(params.has("show"));
   return (
     <div className="page fade-in">
@@ -64,7 +68,13 @@ function YearInner() {
         <EmptyState icon="music" title="Итогов пока нет" text="Лира ещё не насчитала ни одного прослушивания за этот год. Считается всё, что играло от 30 секунд." />
       )}
       {y && <Year y={y} />}
-      {y && show && <YearShow y={y} demo={demo} onClose={() => setShow(false)} />}
+      {!!words?.length && (
+        <>
+          <h2>Слова года</h2>
+          <WordCloud words={words} />
+        </>
+      )}
+      {y && words && show && <YearShow y={y} words={words} demo={demo} onClose={() => setShow(false)} />}
     </div>
   );
 }

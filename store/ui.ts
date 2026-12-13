@@ -17,6 +17,8 @@ interface UIState {
   /** Что справа в полноэкранном плеере: текст песни или история прослушанного */
   rightView: "lyrics" | "history";
   panel: FullscreenPanel;
+  /** Открыта быстрая команда (Ctrl+K) */
+  palette: boolean;
   toasts: Toast[];
   dragging: boolean;
   /** Событие beforeinstallprompt — Chrome присылает его один раз при загрузке */
@@ -27,6 +29,7 @@ interface UIState {
   setHeroInView(v: boolean): void;
   setRightView(v: "lyrics" | "history"): void;
   setPanel(p: FullscreenPanel): void;
+  setPalette(v: boolean): void;
   /** ms — сколько держать (длинные объяснения — дольше) */
   toast(text: string, icon?: string, ms?: number): void;
   dismiss(id: number): void;
@@ -51,6 +54,7 @@ export const useUI = create<UIState>((set, get) => ({
   heroInView: false,
   rightView: "lyrics",
   panel: null,
+  palette: false,
   toasts: [],
   dragging: false,
   installPrompt: null,
@@ -66,6 +70,7 @@ export const useUI = create<UIState>((set, get) => ({
     if (p !== get().panel && !mayClose()) return;
     set({ panel: p });
   },
+  setPalette: (v) => set({ palette: v }),
   toast: (text, icon, ms) => {
     const id = toastId++;
     set({ toasts: [...get().toasts.slice(-2), { id, text, icon }] });

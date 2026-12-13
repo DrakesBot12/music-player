@@ -81,6 +81,11 @@ function SidebarInner() {
           >
             <Icon name={n.icon} size={20} />
             <span className={s.navLabel}>{n.label}</span>
+            {n.href === "/search/" && !collapsed && (
+              <kbd className={s.navKey} title="Быстрая команда: найти или сделать что угодно из любого места">
+                Ctrl K
+              </kbd>
+            )}
           </Link>
         );
       })}
