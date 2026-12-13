@@ -7,7 +7,7 @@ import { useMediaQuery } from "../hooks";
 import { ResetSlot } from "../panels/controls";
 import { LyricsSearchPanel } from "../panels/LyricsSearchPanel";
 import { SyncEditor } from "../panels/SyncEditor";
-import { StyleEditor } from "../panels/StyleEditor";
+import { StyleEditor } from "../panels/style/StyleEditor";
 import { BackgroundPanel } from "../panels/BackgroundPanel";
 import { SoundPanel } from "../panels/SoundPanel";
 import s from "../panels/panels.module.css";

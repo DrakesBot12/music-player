@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
 import { nTracks } from "@/lib/plural";
-import { reorderVisible } from "@/lib/mergeShared";
+import { reorderVisible } from "@/lib/library/mergeShared";
 
 export default function LikedPage() {
   const liked = useLibrary((l) => l.data.liked);

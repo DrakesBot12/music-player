@@ -11,7 +11,7 @@ import {
   signIn,
   signOut,
   type DeleteRequest,
-} from "@/lib/cloud";
+} from "@/lib/storage/cloud";
 import { Icon } from "@/components/ui/Icon";
 
 /** Панель владельца: вход и запросы на удаление треков из общей библиотеки. */

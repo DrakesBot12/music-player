@@ -1,11 +1,11 @@
 "use client";
 import { useMemo } from "react";
 import Link from "next/link";
-import { DAY_MS, dayKey } from "@/lib/days";
-import { pathOf } from "@/lib/path";
+import { DAY_MS, dayKey } from "@/lib/stats/days";
+import { pathOf } from "@/lib/stats/path";
 import { plural } from "@/lib/plural";
 import type { Track } from "@/lib/types";
-import { formatTime } from "@/lib/year";
+import { formatTime } from "@/lib/stats/year";
 import { useUI } from "@/store/ui";
 import { Cover } from "../ui/Cover";
 import { Modal } from "../ui/Modal";

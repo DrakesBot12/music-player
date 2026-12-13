@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { albumHref } from "@/lib/albums";
+import { albumHref } from "@/lib/library/albums";
 import { splitArtists } from "@/lib/artists";
 import { ArtistLinks } from "./ArtistLinks";
 import { memo, useCallback, useEffect, useRef, useState } from "react";

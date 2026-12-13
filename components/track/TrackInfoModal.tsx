@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Track } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
-import { fetchImage, searchItunes, searchMusicBrainz, type OnlineMeta } from "@/lib/online";
+import { fetchImage, searchItunes, searchMusicBrainz, type OnlineMeta } from "@/lib/online/search";
 import { Modal } from "../ui/Modal";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";

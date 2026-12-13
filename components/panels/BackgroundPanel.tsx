@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
 import type { BratOptions, Track } from "@/lib/types";
-import { parseYouTubeId } from "@/lib/online";
+import { parseYouTubeId } from "@/lib/online/search";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { splitStyle } from "@/lib/defaults";
 import { BRAT_THEMES } from "@/lib/brat/themes";
-import { readableOn } from "@/lib/color";
-import { useTrackColor, shade } from "../hooks";
+import { readableOn, shade } from "@/lib/theme/color";
+import { useTrackColor } from "../hooks";
 import { Icon } from "../ui/Icon";
 import { ContrastWarn, Field, Color, PanelReset, Section, Seg, Switch } from "./controls";
 import { ScopeSeg, useStyleLayer } from "./useStyleLayer";

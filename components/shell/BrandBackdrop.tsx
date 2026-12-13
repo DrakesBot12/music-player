@@ -1,5 +1,5 @@
 "use client";
-import { Visualizer } from "../player/Visualizer";
+import { Visualizer } from "../visualizer/Visualizer";
 import { useThemeMesh } from "../theme";
 import s from "./shell.module.css";
 

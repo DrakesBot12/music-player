@@ -11,7 +11,6 @@ export const FX: { id: SoundFx; name: string; hint: string }[] = [
   { id: "phone", name: "Телефон", hint: "Как в трубке" },
   { id: "hall", name: "Реверберация", hint: "Мягкое эхо зала" },
 ];
-export const FX_LEVEL = 0.6;
 
 export interface FxChain {
   input: AudioNode;

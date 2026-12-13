@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useState } from "react";
-import { LIRA_MARK } from "@/lib/brand";
+import { LIRA_MARK } from "@/lib/theme/brand";
 import { useTheme } from "../theme";
 import s from "./ui.module.css";
 

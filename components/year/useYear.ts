@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { readStats } from "@/lib/stats";
-import { demoEvents, summarize, type YearStats } from "@/lib/year";
-import { drawYear } from "@/lib/yearImage";
+import { readStats } from "@/lib/stats/log";
+import { demoEvents, summarize, type YearStats } from "@/lib/stats/year";
+import { drawYear } from "@/lib/stats/yearImage";
 import { getCoverUrl, getTrackPalette, useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 

@@ -1,7 +1,7 @@
 // Новые треки: в фоне, по одному, измеряем звук и узнаём жанр — по ним угадываются метки.
 // Общую библиотеку не трогаем: качать её целиком ради меток незачем.
 import { getAudioFile, useLibrary } from "@/store/library";
-import { lookupGenre } from "../online";
+import { lookupGenre } from "../online/search";
 import { analyzeAudio } from "./analyze";
 import { needsLookup } from "./learn";
 import { idsOf, tagsFromText } from "./tags";
@@ -12,7 +12,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const GENRES = new Set(idsOf("genre"));
 
 let running = false;
-export async function scanNewTracks() {
+async function scanNewTracks() {
   if (running) return;
   running = true;
   const skip = new Set<string>();

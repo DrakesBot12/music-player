@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { artistHref, artistKey, splitArtists, tracksOfArtist } from "@/lib/artists";
-import { useTrackColor, shade } from "@/components/hooks";
+import { useTrackColor } from "@/components/hooks";
 import { ownPlayStyle, useOwnPlayStyle } from "@/components/theme";
 import { TrackList } from "@/components/track/TrackList";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
@@ -14,6 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import s from "./artist.module.css";
 import { plural } from "@/lib/plural";
+import { shade } from "@/lib/theme/color";
 
 export default function ArtistPage() {
   return (

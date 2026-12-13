@@ -8,8 +8,6 @@ const HOP = 512;
 /** Разбираем не весь трек, а минуту из середины: вступления и концовки сбивают */
 const SECONDS = 60;
 
-export const FEATURES = 6;
-
 /** БПФ на месте: re и im длиной N (степень двойки). */
 function fft(re: Float32Array, im: Float32Array) {
   const n = re.length;
@@ -58,7 +56,7 @@ function corr(a: number[], b: number[]) {
 }
 
 /** Измерения как есть: [громкость дБ, удары, темп, яркость Гц, перепады дБ, лад]. */
-export function measure(x: Float32Array, rate = RATE): number[] {
+function measure(x: Float32Array, rate = RATE): number[] {
   const win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
   const frames = Math.max(1, Math.floor((x.length - N) / HOP));
   const re = new Float32Array(N);

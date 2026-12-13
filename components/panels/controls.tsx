@@ -1,7 +1,7 @@
 "use client";
 import { createPortal } from "react-dom";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
-import { contrast, POOR_CONTRAST, readableOn } from "@/lib/color";
+import { contrast, POOR_CONTRAST, readableOn } from "@/lib/theme/color";
 import { Icon } from "../ui/Icon";
 import f from "../forms.module.css";
 import s from "./panels.module.css";

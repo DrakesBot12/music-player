@@ -1,13 +1,13 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { albumHref, albumsOf } from "@/lib/albums";
-import { norm } from "@/lib/match";
+import { albumHref, albumsOf } from "@/lib/library/albums";
+import { norm } from "@/lib/library/match";
 import { nTracks } from "@/lib/plural";
 import type { Playlist, Track } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
-import { vinylOf } from "../player/Vinyl";
+import { vinylOf } from "../deck/paint";
 import { ownPlayStyle } from "../theme";
 import { Icon } from "../ui/Icon";
 import { PlaylistCover } from "./PlaylistCover";

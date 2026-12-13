@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { songWords, topWords, type SongWords, type TopWord } from "@/lib/words";
+import { songWords, topWords, type SongWords, type TopWord } from "@/lib/stats/words";
 import type { Track } from "@/lib/types";
 import { parseLRC } from "@/lib/lyrics/lrc";
 import { useLibrary } from "@/store/library";

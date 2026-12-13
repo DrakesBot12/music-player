@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
-import { cloudConfigured } from "@/lib/cloud";
+import { cloudConfigured } from "@/lib/storage/cloud";
 import { Icon } from "../ui/Icon";
 import { LiraLogo } from "../ui/LiraLogo";
 import { BrandBackdrop } from "./BrandBackdrop";

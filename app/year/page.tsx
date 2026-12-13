@@ -20,7 +20,7 @@ import {
   yearOnShow,
   type Period,
   type YearStats,
-} from "@/lib/year";
+} from "@/lib/stats/year";
 import { plural } from "@/lib/plural";
 import { saveYearImage, useYear } from "@/components/year/useYear";
 import { useWords } from "@/components/year/useWords";

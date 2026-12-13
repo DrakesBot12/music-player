@@ -15,7 +15,7 @@
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-edge), 0 24px 70px rgba(0, 0, 0, 0.55);
-  transform: translateX(calc(100% + 24px));
+  transform: translateX(calc(100% + 84px)); /* вместе с тенью, чтобы она не выглядывала у края */
   transition: transform 0.38s var(--ease-out), width 0.3s var(--ease-out);
 }
 .drawerWide {
@@ -341,11 +341,6 @@
   border-radius: 14px;
   overflow: hidden;
   background: #222;
-}
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 14px;
 }
 .partList {
   display: flex;

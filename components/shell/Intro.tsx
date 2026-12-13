@@ -6,10 +6,10 @@ import { usePlayer } from "@/store/player";
 import { APP_VERSION } from "@/lib/changelog";
 import { useCurrentTrack } from "../hooks";
 import { useAmbient } from "../theme";
-import { Visualizer } from "../player/Visualizer";
+import { Visualizer } from "../visualizer/Visualizer";
 import { Icon } from "../ui/Icon";
 import { useFocusTrap } from "../ui/focusTrap";
-import { LIRA_MARK } from "@/lib/brand";
+import { LIRA_MARK } from "@/lib/theme/brand";
 import s from "./intro.module.css";
 
 /** Номер большого выпуска: экран показывается один раз на каждый такой выпуск */

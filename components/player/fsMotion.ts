@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 /** Мягкая пружина почти без отскока (затухание 0,82) — та же, что --spring в CSS. */
 const SPRING_LINEAR =
   "linear(0, 0.0312, 0.1077, 0.2088, 0.3198, 0.4308, 0.5354, 0.6296, 0.7118, 0.7814, 0.8389, 0.8853, 0.9218, 0.9498, 0.9708, 0.9859, 0.9965, 1.0035, 1.0078, 1.0101, 1.011, 1.011, 1.0103, 1.0093, 1.008, 1.0068, 1.0056, 1.0045, 1.0035, 1.0027, 1.002, 1.0015, 1)";
-export const spring = () =>
+const spring = () =>
   typeof CSS !== "undefined" && CSS.supports("transition-timing-function", SPRING_LINEAR) ? SPRING_LINEAR : "cubic-bezier(0.2, 0.9, 0.25, 1)";
 
 interface Box {
@@ -81,6 +81,7 @@ export function useSplitMotion(split: boolean, enabled: boolean) {
       const ghost = prev.colEl;
       Object.assign(ghost.style, {
         position: "absolute",
+        margin: "0", // место уже посчитано вместе с отступом
         left: `${prev.col.x}px`,
         top: `${prev.col.y}px`,
         width: `${prev.col.w}px`,

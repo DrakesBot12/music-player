@@ -65,7 +65,7 @@ export const TAGS = {
 } as const;
 
 export type TagId = keyof typeof TAGS;
-export const TAG_IDS = Object.keys(TAGS) as TagId[];
+const TAG_IDS = Object.keys(TAGS) as TagId[];
 export const GROUPS: [TagGroup, string][] = [
   ["mood", "Настроение"],
   ["when", "Занятие"],

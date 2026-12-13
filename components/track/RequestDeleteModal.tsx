@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Track } from "@/lib/types";
-import { requestDeletion } from "@/lib/cloud";
+import { requestDeletion } from "@/lib/storage/cloud";
 import { toast } from "@/store/ui";
 import { Modal } from "../ui/Modal";
 

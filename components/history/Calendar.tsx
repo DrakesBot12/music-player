@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import { DAY_MS, dayNumber, daysOf, today, type Day } from "@/lib/days";
-import { cap, formatTime, MONTHS } from "@/lib/year";
+import { DAY_MS, dayNumber, daysOf, today, type Day } from "@/lib/stats/days";
+import { cap, formatTime, MONTHS } from "@/lib/stats/year";
 import { nTracks, plural } from "@/lib/plural";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
-import { MOOD_IDS, MOODS, moodsOf, type DayMood } from "@/lib/mood";
+import { MOOD_IDS, MOODS, moodsOf, type DayMood } from "@/lib/stats/mood";
 import { tagsOf } from "@/lib/wave/learn";
 import { Seg } from "../panels/controls";
 import { TrackList } from "../track/TrackList";

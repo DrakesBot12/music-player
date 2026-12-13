@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BUILTIN_FONTS, GOOGLE_FONTS, fontCss, listSystemFonts, loadGoogleFont } from "@/lib/fonts";
+import { BUILTIN_FONTS, GOOGLE_FONTS, fontCss, listSystemFonts, loadGoogleFont } from "@/lib/fonts/google";
 import { addLibraryFont, listLibraryFonts, removeLibraryFont, useLibrary, type LibraryFont } from "@/store/library";
 import { toast } from "@/store/ui";
 import { Icon } from "../ui/Icon";

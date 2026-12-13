@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { expandZips, fromFileList } from "@/lib/library";
-import { matchTrack } from "@/lib/match";
+import { expandZips, fromFileList } from "@/lib/library/drop";
+import { matchTrack } from "@/lib/library/match";
 import type { Playlist } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";

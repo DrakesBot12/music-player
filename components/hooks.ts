@@ -81,23 +81,6 @@ export function useMediaQuery(q: string) {
   );
 }
 
-/** Затемнить/смешать цвет для фона полноэкранного режима. */
-export function shade(hex: string, factor: number): string {
-  const m = /^#?([0-9a-f]{6})/i.exec(hex);
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  let r = (n >> 16) & 255;
-  let g = (n >> 8) & 255;
-  let b = n & 255;
-  // приглушаем насыщенность, чтобы фон был спокойным, как в ЯМ
-  const avg = (r + g + b) / 3;
-  r = (r * 0.6 + avg * 0.4) * factor;
-  g = (g * 0.6 + avg * 0.4) * factor;
-  b = (b * 0.6 + avg * 0.4) * factor;
-  const h = (x: number) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0");
-  return `#${h(r)}${h(g)}${h(b)}`;
-}
-
 export function formatDur(t: number | undefined) {
   if (!t || !Number.isFinite(t)) return "0:00";
   const m = Math.floor(t / 60);

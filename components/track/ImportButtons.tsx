@@ -1,5 +1,5 @@
 "use client";
-import { expandZips, fromFileList } from "@/lib/library";
+import { expandZips, fromFileList } from "@/lib/library/drop";
 import { useLibrary } from "@/store/library";
 import { Icon } from "../ui/Icon";
 import { importFrom } from "./importFrom";

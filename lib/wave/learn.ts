@@ -25,7 +25,7 @@ export const soundOf = (t: Track) => scaled(t.tags?.f ?? seedOf(t)?.[1]);
 export const soundGap = (a: number[] | null, b: number[] | null) => (a && b ? Math.hypot(...a.map((v, i) => v - b[i])) : null);
 
 /** Ключ готовой записи: отпечаток названия и исполнителя — сами названия в код не попадают. */
-export function seedKey(title: string, artist: string) {
+function seedKey(title: string, artist: string) {
   const s = `${artist}|${title}`.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
@@ -48,13 +48,13 @@ const GENRES = new Set<string>(idsOf("genre"));
 const genresIn = (ids: TagId[]) => ids.filter((x) => GENRES.has(x));
 
 /** Язык — по буквам в названии и тексте. */
-export function languageOf(text: string): TagId | null {
+function languageOf(text: string): TagId | null {
   const ru = (text.match(/[а-яё]/gi) ?? []).length;
   const other = (text.match(/[a-z\u00c0-\u024f\u3040-\u30ff\uac00-\ud7af\u4e00-\u9fff]/gi) ?? []).length;
   return ru + other < 2 ? null : ru > other * 0.4 ? "ru" : "en";
 }
 
-export function samplesOf(tracks: Track[]): Sample[] {
+function samplesOf(tracks: Track[]): Sample[] {
   return tracks.flatMap((t): Sample[] => {
     const own = t.tags?.t;
     const tags = own ?? seedTags(t);
@@ -63,7 +63,7 @@ export function samplesOf(tracks: Track[]): Sample[] {
 }
 
 /** Угадать метки по соседям. */
-export function predict(t: Track, samples: Sample[]): TagId[] {
+function predict(t: Track, samples: Sample[]): TagId[] {
   const f = soundOf(t);
   const artists = artistsOf(t);
   const genres = t.tags?.g ?? [];

@@ -1,6 +1,6 @@
 // «Моя волна»: какой трек сыграть следующим. Чистые функции — без интерфейса и хранилищ.
 import type { Track } from "../types";
-import type { StatEvent } from "../stats";
+import type { StatEvent } from "../stats/log";
 import { artistKey, splitArtists } from "../artists";
 import { soundGap, soundOf, tagsOf } from "./learn";
 import { TAGS, type TagGroup, type TagId } from "./tags";

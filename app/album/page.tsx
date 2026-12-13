@@ -3,8 +3,8 @@ import { Suspense, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
-import { tracksOfAlbum } from "@/lib/albums";
-import { useTrackColor, shade } from "@/components/hooks";
+import { tracksOfAlbum } from "@/lib/library/albums";
+import { useTrackColor } from "@/components/hooks";
 import { useOwnPlayStyle } from "@/components/theme";
 import { TrackList } from "@/components/track/TrackList";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import Link from "next/link";
 import { plural } from "@/lib/plural";
 import s from "../artist/artist.module.css";
+import { shade } from "@/lib/theme/color";
 
 export default function AlbumPage() {
   return (

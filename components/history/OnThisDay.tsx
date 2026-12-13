@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { DAY_MS, dayKey, daysOf, memoryDays, type Day } from "@/lib/days";
-import { statsHere } from "@/lib/stats";
-import { formatTime } from "@/lib/year";
+import { DAY_MS, dayKey, daysOf, memoryDays, type Day } from "@/lib/stats/days";
+import { statsHere } from "@/lib/stats/log";
+import { formatTime } from "@/lib/stats/year";
 import { nTracks } from "@/lib/plural";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";

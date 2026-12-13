@@ -4,7 +4,7 @@
 // потому что напрямую сайтам Deezer отвечать не разрешает.
 import type { Track } from "../types";
 import { artistKey, splitArtists } from "../artists";
-import { norm } from "../match";
+import { norm } from "../library/match";
 
 const API = "/api/deezer";
 

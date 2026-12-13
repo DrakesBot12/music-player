@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
-import { buildTheme, faviconSvg, pickBase, type Theme } from "@/lib/theme";
-import { fitContrast } from "@/lib/color";
-import { BRAND, LIRA_MARK } from "@/lib/brand";
+import { buildTheme, faviconSvg, pickBase, type Theme } from "@/lib/theme/theme";
+import { fitContrast } from "@/lib/theme/color";
+import { BRAND, LIRA_MARK } from "@/lib/theme/brand";
 import { getThumbUrl, getTrackColor, getTrackPalette, useLibrary } from "@/store/library";
 import { usePrefs } from "@/store/prefs";
 import { useCurrentTrack, useTrackColor, useTrackPalette } from "./hooks";
@@ -19,11 +19,6 @@ export const useTheme = create<ThemeState>(() => ({ theme: buildTheme(BRAND.pink
 
 /** Меш темы: фирменный, свой цвет или из обложки — для фона без трека, экрана входа и «Лира 2.0». */
 export const useThemeMesh = () => useTheme((s) => s.theme.mesh);
-
-/** Цвет обложки текущего трека (для кнопки «Играть»): null — серая, undefined — без обложки. */
-export function useCoverBase(trackId: string | undefined): string | null | undefined {
-  return useTheme((s) => (trackId && s.cover?.id === trackId ? s.cover.base : undefined));
-}
 
 function apply(theme: Theme) {
   const root = document.documentElement;

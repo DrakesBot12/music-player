@@ -5,7 +5,7 @@ import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { tagsOf } from "@/lib/wave/learn";
 import { GROUPS, idsOf, TAGS, tagsFromText, type TagId } from "@/lib/wave/tags";
-import { META_TEXT_MAX } from "@/lib/meta";
+import { META_TEXT_MAX } from "@/lib/library/meta";
 import { Modal } from "../ui/Modal";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";

@@ -8,8 +8,8 @@ import { layoutBrat } from "@/lib/brat/fit";
 import { findLineIndex } from "@/lib/lyrics/lrc";
 import { engine } from "@/lib/audio/engine";
 import { BeatDetector } from "@/lib/audio/beat";
-import { Visualizer } from "../player/Visualizer";
-import { luminance, readableOn } from "@/lib/color";
+import { Visualizer } from "../visualizer/Visualizer";
+import { luminance, readableOn } from "@/lib/theme/color";
 import { BeatBars, Outro } from "./LyricsExtras";
 import s from "./brat.module.css";
 

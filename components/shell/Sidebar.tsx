@@ -11,8 +11,8 @@ import { useUI } from "@/store/ui";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
-import { statsHere } from "@/lib/stats";
-import { yearOnShow } from "@/lib/year";
+import { statsHere } from "@/lib/stats/log";
+import { yearOnShow } from "@/lib/stats/year";
 
 const NAV = [
   { href: "/", icon: "home", label: "Моя волна" },

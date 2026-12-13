@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import type { Track } from "@/lib/types";
-import { placesOf } from "@/lib/albums";
+import { placesOf } from "@/lib/library/albums";
 import { useLibrary } from "@/store/library";
 import { useUI } from "@/store/ui";
 import { Menu, useMenu } from "../ui/Menu";

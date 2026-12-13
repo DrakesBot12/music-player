@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { readStats, type StatEvent } from "@/lib/stats";
+import { readStats, type StatEvent } from "@/lib/stats/log";
 
 /** Весь журнал открытой библиотеки; пока читается — undefined. */
 export function useEvents(from = 0): StatEvent[] | undefined {

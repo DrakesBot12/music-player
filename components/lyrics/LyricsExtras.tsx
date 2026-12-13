@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { engine } from "@/lib/audio/engine";
 import { upNext, usePlayer } from "@/store/player";
 import { useLibrary } from "@/store/library";
-import { useCurrentTrack, useTrackPalette } from "../hooks";
+import { useCurrentTrack, useTrackPalette, formatDur } from "../hooks";
 import { Cover } from "../ui/Cover";
 import s from "./lyrics.module.css";
 
@@ -55,8 +55,6 @@ export function BeatBars() {
   );
 }
 
-const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-
 // Конфетти: одинаковые от раза к разу «случайные» числа — без Math.random в рендере.
 const rnd = (i: number, k: number) => {
   const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
@@ -89,7 +87,7 @@ function Countdown() {
   // полный круг — сколько оставалось, когда финал появился
   const [total] = useState(() => Math.max(1, left));
   return (
-    <span className={s.ring} title={`через ${fmt(left)}`}>
+    <span className={s.ring} title={`через ${formatDur(left)}`}>
       <svg viewBox="0 0 36 36">
         <circle cx="18" cy="18" r="15" className={s.ringBg} />
         <circle cx="18" cy="18" r="15" className={s.ringFg} style={{ strokeDashoffset: 94.25 * (1 - Math.min(1, left / total)) }} />

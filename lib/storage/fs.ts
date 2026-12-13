@@ -74,19 +74,9 @@ export async function readText(dir: FileSystemDirectoryHandle, name: string): Pr
   return f ? await f.text() : null;
 }
 
-export async function readJSON<T>(dir: FileSystemDirectoryHandle, name: string): Promise<T | null> {
-  const t = await readText(dir, name);
-  if (t == null) return null;
-  try {
-    return JSON.parse(t) as T;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Как readJSON, но различает «файла нет» и «файл есть, но не прочитался или битый»
- * (аудит A-06): во втором случае его нельзя молча перезаписывать пустым.
+ * Прочитать JSON и различить «файла нет» и «файл есть, но не прочитался или битый»
+ * (аудит A-06): такой файл нельзя молча перезаписывать пустым.
  */
 export async function readJSONChecked<T>(
   dir: FileSystemDirectoryHandle,

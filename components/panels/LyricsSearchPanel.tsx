@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { searchLrclib, rankResults, type LrclibResult } from "@/lib/lyrics/lrclib";
-import { pingTranscriber, transcribe } from "@/lib/transcribe";
-import { decodeText } from "@/lib/library";
+import { pingTranscriber, transcribe } from "@/lib/lyrics/transcribe";
+import { decodeText } from "@/lib/library/import";
 import { useLyrics } from "@/store/lyrics";
 import { getAudioFile, useLibrary } from "@/store/library";
 import { useUI, toast } from "@/store/ui";

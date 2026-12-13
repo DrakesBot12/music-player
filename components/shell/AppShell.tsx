@@ -7,7 +7,7 @@ import { wireVinylSound } from "../player/vinylSound";
 import { useUI } from "@/store/ui";
 import { usePrefs } from "@/store/prefs";
 import { useThemeSync } from "../theme";
-import { loadGoogleFont } from "@/lib/fonts";
+import { loadGoogleFont } from "@/lib/fonts/google";
 import { Sidebar } from "./Sidebar";
 import { MiniPlayer } from "../player/MiniPlayer";
 import { FullscreenPlayer } from "../player/FullscreenPlayer";
@@ -23,7 +23,7 @@ import { YearInvite } from "../year/YearInvite";
 import { AskCard } from "../wave/AskCard";
 import { WaveTuner } from "../wave/WaveTuner";
 import { watchNewTracks } from "@/lib/wave/scan";
-import { LiquidGlass } from "./LiquidGlass";
+import { LiquidGlass } from "../glass/LiquidGlass";
 import s from "./shell.module.css";
 
 interface LaunchParams {
