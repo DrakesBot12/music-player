@@ -207,7 +207,8 @@ button.day:focus-visible {
 .memory:hover {
   background: rgba(255, 255, 255, 0.08);
 }
-.memory a {
+.memory > :first-child {
+  text-align: left;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -218,7 +219,7 @@ button.day:focus-visible {
   text-decoration: none;
   border-radius: inherit;
 }
-.memory a > span {
+.memory > :first-child > span {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -234,9 +235,139 @@ button.day:focus-visible {
   font-weight: 700;
   color: var(--text);
 }
-.memory > button {
+.memory > :global(.play-btn) {
   position: absolute;
   right: 18px;
   width: 44px;
   height: 44px;
+}
+
+/* ── настроение дня ── */
+.mode {
+  margin-bottom: 20px;
+}
+button.day[data-mood] {
+  background: var(--mood, var(--bg-1));
+  color: var(--ink, var(--text));
+  transition: filter 0.15s;
+}
+button.day[data-mood]::before {
+  content: none;
+}
+button.day[data-mood]:hover {
+  filter: brightness(1.12);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.mix {
+  margin-bottom: 16px;
+}
+.mix div {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+}
+.mix i {
+  flex: 0 1 0;
+  border-radius: 3px;
+}
+.mix p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+/* в узкой клетке слову нет места: его заменяет легенда */
+@media (max-width: 720px) {
+  .day[data-mood] small {
+    display: none;
+  }
+}
+
+/* ── путь трека ── */
+.pathHead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pathHead > div:last-child {
+  min-width: 0;
+}
+.pathHead b {
+  display: block;
+  font-size: 18px;
+}
+.pathSums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 20px 0;
+}
+.pathSums div {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.pathSums b {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.path {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.path li {
+  position: relative;
+  padding: 0 0 18px 28px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.path li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* линия дороги между остановками */
+.path li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 19px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--line-2);
+}
+.path b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.path a {
+  color: inherit;
 }

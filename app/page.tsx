@@ -15,7 +15,8 @@ import { useMenu } from "@/components/ui/Menu";
 import { TrackMenu } from "@/components/track/TrackMenu";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
-import { ScratchTime, useScratch, Vinyl } from "@/components/player/Vinyl";
+import { ScratchTime, useScratch, Vinyl, VINYL_DIM } from "@/components/player/Vinyl";
+import { Cassette, CASSETTE_DIM } from "@/components/player/Cassette";
 import { PlayIcon } from "@/components/player/PlayIcon";
 import { ImportButtons } from "@/components/track/ImportButtons";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -24,6 +25,7 @@ import { startFlow } from "@/components/player/seek";
 import { waveSummary } from "@/components/wave/WaveTuner";
 import { Finds } from "@/components/wave/Finds";
 import { OnThisDay } from "@/components/history/OnThisDay";
+import { Forgotten } from "@/components/history/Forgotten";
 import { useWave } from "@/store/wave";
 import { isTuned } from "@/lib/wave/pick";
 import s from "./home.module.css";
@@ -44,11 +46,15 @@ export default function Home() {
   const fsOpen = useUI((u) => u.fullscreen);
   const heroInView = useUI((u) => u.heroInView);
   const tracks = useLibrary((l) => l.tracks);
-  const vinyl = usePrefs((p) => p.homeVinyl) && tracks.length > 0;
+  const deck = usePrefs((p) => p.deck);
+  const vinyl = deck === "vinyl" && tracks.length > 0;
+  const cassette = deck === "cassette" && tracks.length > 0;
   const disc = useRef<HTMLDivElement>(null);
   const { scratch, handlers: scratchOn } = useScratch(disc, vinyl && !!track);
   // над мешем лежит тёмный слой (.frost, ~20 %) или пластинка — стекло видит фон таким же
-  const dim = vinyl ? 0.78 : 0.2;
+  const vinylColor = usePrefs((p) => p.vinylColor);
+  const cassetteColor = usePrefs((p) => p.cassetteColor);
+  const dim = vinyl ? VINYL_DIM[vinylColor] : cassette ? CASSETTE_DIM[cassetteColor] : 0.2;
   useShaderGlass(controls, { type: "mesh", id: "home", dim }, glassMode === "liquid" && !!track && !fsOpen, liquidKind);
   // «назад / играть / вперёд» под таблеткой — такие же линзы
   const [transport, setTransport] = useState<HTMLDivElement | null>(null);
@@ -103,10 +109,14 @@ export default function Home() {
         )}
         <div className={s.heroInner}>
           {vinyl && <Vinyl track={track} box={disc} scratch={scratch} still={fsOpen || (!!track && !heroInView)} />}
-          <h1 className={s.big} key={track?.id ?? "none"}>
-            {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
-          </h1>
-          {track && (
+          {cassette ? (
+            <Cassette track={track} still={fsOpen || (!!track && !heroInView)} />
+          ) : (
+            <h1 className={s.big} key={track?.id ?? "none"}>
+              {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
+            </h1>
+          )}
+          {track && !cassette && (
             <button className={s.heroCover} onClick={() => useUI.getState().setFullscreen(true)} title="Открыть текст и полный экран (F)">
               <Cover track={track} size={96} radius={10} />
             </button>
@@ -165,6 +175,7 @@ export default function Home() {
               </>
             )}
             <OnThisDay />
+            <Forgotten />
             <Finds />
             <h2>Недавно добавленные</h2>
             <TrackCards ids={recent} />

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { eraseStats, readStats, statsCsv, statsHere } from "@/lib/stats";
 import { nextYearShow } from "@/lib/year";
 import { toast } from "@/store/ui";
-import { Section } from "../panels/controls";
+import { Block, Group } from "../settings/ui";
+import u from "../settings/settings.module.css";
 import { Icon } from "../ui/Icon";
 
 const firstEvent = () =>
@@ -42,20 +43,21 @@ export function StatsSection() {
   };
 
   return (
-    <>
-      <Section>Статистика</Section>
-      <p className="muted" style={{ lineHeight: 1.6, marginTop: 0 }}>
-        Лира запоминает, что, когда и сколько вы слушали, и в декабре {year} покажет итоги года. Всё хранится только на этом компьютере
-        {since ? ` и копится с ${new Date(since).toLocaleDateString("ru", { day: "numeric", month: "long", year: "numeric" }).replace(/\s?г\.$/, "")}` : ""}.
-      </p>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <button className="btn" onClick={save}>
-          <Icon name="download" size={16} /> Скачать статистику
-        </button>
-        <button className="btn ghost" onClick={erase}>
-          <Icon name="trash" size={16} /> Стереть
-        </button>
-      </div>
-    </>
+    <Group id="stats" title="Статистика" where="Только на этом компьютере">
+      <Block>
+        <p>
+          Лира запоминает, что, когда и сколько вы слушали, и в декабре {year} покажет итоги года. Наружу ничего не отправляется.
+          {since ? ` Копится с ${new Date(since).toLocaleDateString("ru", { day: "numeric", month: "long", year: "numeric" }).replace(/\s?г\.$/, "")}.` : ""}
+        </p>
+        <div className={u.buttons}>
+          <button className="btn" onClick={save}>
+            <Icon name="download" size={16} /> Скачать статистику
+          </button>
+          <button className="btn ghost" onClick={erase}>
+            <Icon name="trash" size={16} /> Стереть
+          </button>
+        </div>
+      </Block>
+    </Group>
   );
 }

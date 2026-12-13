@@ -1,0 +1,121 @@
+.shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+/* доска под пластинками */
+.row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: calc(var(--open) + 26px);
+  padding: 0 12px 14px;
+}
+.row::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(#5b4636, #3a2b21);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 14px 26px rgba(0, 0, 0, 0.45);
+}
+.record {
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: calc(var(--open) - 6px);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--spine);
+  transition:
+    width 0.38s var(--ease-out),
+    height 0.38s var(--ease-out);
+}
+.record[data-open] {
+  width: var(--open);
+  height: var(--open);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.record a {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  text-decoration: none;
+}
+.record a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w);
+  display: grid;
+  place-items: center;
+  /* потёртый картон: светлое ребро слева, тень справа */
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), transparent 14% 84%, rgba(0, 0, 0, 0.3));
+  transition: opacity 0.2s;
+}
+.spine b {
+  writing-mode: vertical-rl;
+  max-height: calc(var(--open) - 34px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+}
+.face {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.record[data-open] .face {
+  opacity: 1;
+}
+.record[data-open] .spine {
+  opacity: 0;
+}
+.name {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--open);
+  padding: 44px 76px 14px 14px;
+  background: linear-gradient(transparent, rgba(6, 6, 10, 0.86) 70%);
+}
+.name b {
+  font-size: 16px;
+}
+.name small {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.play {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 46px;
+  height: 46px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.record[data-open] .play {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .record,
+  .face,
+  .spine {
+    transition: none;
+  }
+}

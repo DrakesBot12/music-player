@@ -1,9 +1,9 @@
 "use client";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import f from "../forms.module.css";
 
 /** Подпись поля — имя для ползунков и кнопок внутри него */
-const FieldLabel = createContext<string | undefined>(undefined);
+export const FieldLabel = createContext<string | undefined>(undefined);
 const useFieldLabel = () => useContext(FieldLabel);
 
 /** Не <label>: нажатие на подпись «нажимало» первую кнопку внутри (переключало вид, выключало пульс). */
@@ -71,8 +71,34 @@ export function Switch({ value, onChange }: { value: boolean; onChange: (v: bool
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLElement>(null);
+  // плашка переезжает к выбранному варианту; первый раз и при смене размеров — сразу на месте
+  useLayoutEffect(() => {
+    const el = box.current;
+    const t = thumb.current;
+    if (!el || !t) return;
+    const put = (slide: boolean) => {
+      const on = el.querySelector<HTMLElement>("button.on");
+      t.style.transition = slide ? "" : "none";
+      t.style.opacity = on ? "1" : "0";
+      if (!on) return;
+      t.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+      t.style.width = `${on.offsetWidth}px`;
+      t.style.height = `${on.offsetHeight}px`;
+    };
+    put(t.style.width !== "" && t.style.width !== "0px");
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (!first) put(false);
+      first = false;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value]);
   return (
-    <div className="seg">
+    <div ref={box} className="seg" data-thumb="">
+      <i ref={thumb} aria-hidden />
       {options.map(([v, l]) => (
         <button type="button" key={v} className={value === v ? "on" : ""} aria-pressed={value === v} onClick={() => onChange(v)}>
           {l}

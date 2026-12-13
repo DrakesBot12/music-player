@@ -6,8 +6,10 @@ import { EQ_FREQS, EQ_PRESETS } from "@/lib/defaults";
 import { pingTranscriber } from "@/lib/transcribe";
 import { listEntries } from "@/lib/storage/fs";
 import { toast, useUI } from "@/store/ui";
-import { Color, Field, Seg, Slider, Switch, Section } from "@/components/panels/controls";
-import { usePrefs, type Glass, type LiquidKind, type ThemeMode } from "@/store/prefs";
+import { Color, Seg, Slider, Switch } from "@/components/panels/controls";
+import { Block, Contents, Group, Row, Sub } from "@/components/settings/ui";
+import u from "@/components/settings/settings.module.css";
+import { RPM, usePrefs, type Deck, type VinylColor, type Glass, type LiquidKind, type ThemeMode } from "@/store/prefs";
 import { BRAND } from "@/lib/brand";
 import { Icon } from "@/components/ui/Icon";
 import { DuplicatesButton } from "@/components/track/DuplicatesButton";
@@ -15,7 +17,11 @@ import { VersionLine } from "@/components/shell/WhatsNew";
 import s from "./settings.module.css";
 import { nTracks } from "@/lib/plural";
 import { useWave } from "@/store/wave";
+import { statsHere } from "@/lib/stats";
 import { StatsSection } from "@/components/year/StatsSection";
+
+const pref = usePrefs.getState;
+const HERE = "Только на этом устройстве";
 
 export default function SettingsPage() {
   const st = useLibrary((l) => l.data.settings);
@@ -24,7 +30,7 @@ export default function SettingsPage() {
   const count = useLibrary((l) => l.tracks.length);
   const isAdmin = useLibrary((l) => l.isAdmin);
   const lib = useLibrary.getState();
-  const [helper, setHelper] = useState<string>("проверяю…");
+  const [helper, setHelper] = useState<string>("проверяется…");
   const [zipping, setZipping] = useState(false);
   const installEvt = useUI((u) => u.installPrompt);
   const glass = usePrefs((p) => p.glass);
@@ -32,7 +38,15 @@ export default function SettingsPage() {
   const collapsed = usePrefs((p) => p.sidebarCollapsed);
   const ask = useWave((w) => w.ask);
   const themeMode = usePrefs((p) => p.themeMode);
-  const homeVinyl = usePrefs((p) => p.homeVinyl);
+  const deck = usePrefs((p) => p.deck);
+  const rpm = usePrefs((p) => p.rpm);
+  const vinylColor = usePrefs((p) => p.vinylColor);
+  const cassetteColor = usePrefs((p) => p.cassetteColor);
+  const vinylDrops = usePrefs((p) => p.vinylDrops);
+  const cassetteDrops = usePrefs((p) => p.cassetteDrops);
+  const crackle = usePrefs((p) => p.crackle);
+  const crackleLevel = usePrefs((p) => p.crackleLevel);
+  const scratchSound = usePrefs((p) => p.scratchSound);
   const themeColor = usePrefs((p) => p.themeColor);
   // поле HEX — своё состояние, чтобы можно было стереть и набрать цвет заново
   const [hex, setHex] = useState(themeColor);
@@ -61,7 +75,6 @@ export default function SettingsPage() {
       clearTimeout(timer);
     };
   }, [st.transcriberUrl]);
-
 
   /**
    * Вся библиотека в zip — чтобы перенести на телефон. Архив собирается потоком
@@ -140,191 +153,318 @@ export default function SettingsPage() {
     }
   };
 
+  const eqName = Object.entries(EQ_PRESETS).find(([, g]) => JSON.stringify(g) === JSON.stringify(st.eq))?.[0];
+  // выбрали «Ничего» — настройки складываются с прежними подписями
+  const [lastDeck, setLastDeck] = useState(deck);
+  if (deck !== "none" && deck !== lastDeck) setLastDeck(deck);
+  const tape = lastDeck === "cassette";
+
   return (
-    <div className="page fade-in" style={{ maxWidth: 820 }}>
+    <div className="page fade-in">
       <h1>Настройки</h1>
+      <div className={u.layout}>
+        <div>
+          <Group id="look" title="Внешний вид" where={HERE}>
+            <Row label="Цвет сайта" hint="«Из обложки»: сайт красится под играющий трек.">
+              <Seg<ThemeMode>
+                value={themeMode}
+                options={[
+                  ["brand", "Фирменный"],
+                  ["cover", "Из обложки"],
+                  ["custom", "Свой"],
+                ]}
+                onChange={(v) => pref().setThemeMode(v)}
+              />
+            </Row>
+            <Sub open={themeMode === "custom"}>
+              <Row label="Свой цвет">
+                <Color
+                  value={hex}
+                  onChange={(v) => {
+                    setHex(v);
+                    // пока ведут по палитре — перекрашиваем сайт не на каждый шаг (аудит D-02)
+                    if (colorTimer.current) clearTimeout(colorTimer.current);
+                    colorTimer.current = setTimeout(() => pref().setThemeColor(v), 120);
+                  }}
+                />
+                {themeColor !== BRAND.pink && (
+                  <button className="btn small ghost" onClick={() => pref().setThemeColor(BRAND.pink)}>
+                    Сбросить
+                  </button>
+                )}
+              </Row>
+            </Sub>
+            <Row label="Стекло" hint="Из чего сделаны плеер, меню и окна. «Без стекла» легче для слабых устройств.">
+              <Seg<Glass>
+                value={glass}
+                options={[
+                  ["frosted", "Матовое"],
+                  ["liquid", "Жидкое"],
+                  ["off", "Без стекла"],
+                ]}
+                onChange={(v) => pref().setGlass(v)}
+              />
+            </Row>
+            <Sub open={glass === "liquid"}>
+              <Row label="Вид жидкого стекла">
+                <Seg<LiquidKind>
+                  value={liquidKind}
+                  options={[
+                    ["frosted", "Матовое"],
+                    ["clear", "Прозрачное"],
+                    ["dark", "Тёмное"],
+                  ]}
+                  onChange={(v) => pref().setLiquidKind(v)}
+                />
+              </Row>
+            </Sub>
+            <div className={s.pcOnly}>
+              <Row label="Узкая боковая панель" hint="Только значки, подписи видны при наведении.">
+                <Switch value={collapsed} onChange={(v) => pref().setSidebarCollapsed(v)} />
+              </Row>
+            </div>
+          </Group>
 
-      <Section>Вид</Section>
-      <Field label="Цвет сайта" hint="Акцент, фон, зарево, логотип и иконка вкладки. «Из обложки» — цвет играющего трека, без трека — фирменный">
-        <Seg<ThemeMode>
-          value={themeMode}
-          options={[
-            ["brand", "Фирменный"],
-            ["cover", "Из обложки"],
-            ["custom", "Свой цвет"],
-          ]}
-          onChange={(v) => usePrefs.getState().setThemeMode(v)}
-        />
-      </Field>
-      {themeMode === "custom" && (
-        <Field label="Свой цвет" hint="Серый цвет делает сайт серо-белым">
-          <Color
-            value={hex}
-            onChange={(v) => {
-              setHex(v);
-              // пока ведут по палитре — перекрашиваем сайт не на каждый шаг (аудит D-02)
-              if (colorTimer.current) clearTimeout(colorTimer.current);
-              colorTimer.current = setTimeout(() => usePrefs.getState().setThemeColor(v), 120);
-            }}
-          />
-          {themeColor !== BRAND.pink && (
-            <button className="btn small ghost" onClick={() => usePrefs.getState().setThemeColor(BRAND.pink)}>
-              Сбросить
-            </button>
-          )}
-        </Field>
-      )}
-      <Field label="Стекло" hint="Плеер, меню, панели и окна. «Жидкое» — как толстое стекло: края преломляют то, что под ними, с бликами и радужной кромкой (преломление — в Chrome и Edge). «Без стекла» — легче для слабых устройств">
-        <Seg<Glass>
-          value={glass}
-          options={[
-            ["frosted", "Матовое"],
-            ["liquid", "Жидкое"],
-            ["off", "Без стекла"],
-          ]}
-          onChange={(v) => usePrefs.getState().setGlass(v)}
-        />
-      </Field>
-      {glass === "liquid" && (
-        <Field label="Жидкое стекло" hint="Матовое — размывает то, что под ним; прозрачное — почти чистое стекло; тёмное — приглушает фон">
-          <Seg<LiquidKind>
-            value={liquidKind}
-            options={[
-              ["frosted", "Матовое"],
-              ["clear", "Прозрачное"],
-              ["dark", "Тёмное"],
-            ]}
-            onChange={(v) => usePrefs.getState().setLiquidKind(v)}
-          />
-        </Field>
-      )}
-      <Field label="Пластинка на главной" hint="Крутится, пока играет музыка. Её можно вертеть мышью или пальцем — это перемотка">
-        <Switch value={homeVinyl} onChange={(v) => usePrefs.getState().setHomeVinyl(v)} />
-      </Field>
-      <Field label="Узкая панель" hint="Только значки; подписи — при наведении">
-        <Switch value={collapsed} onChange={(v) => usePrefs.getState().setSidebarCollapsed(v)} />
-      </Field>
-      <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Настройки вида — для этого устройства.</p>
-
-      <Section>Воспроизведение</Section>
-      <Field label="Пауза между треками">
-        <Slider value={st.gapSeconds} min={0} max={3} step={0.1} onChange={(v) => set((x) => (x.gapSeconds = v))} format={(v) => `${v.toFixed(1)} с`} />
-      </Field>
-      <Field label="Кроссфейд" hint="Плавный переход: конец трека затихает, следующий нарастает">
-        <Slider value={st.crossfadeSeconds} min={0} max={12} step={0.5} onChange={(v) => set((x) => (x.crossfadeSeconds = v))} format={(v) => (v ? `${v} с` : "выкл")} />
-      </Field>
-      {st.crossfadeSeconds > 0 && <div className="muted" style={{ fontSize: 12 }}>При кроссфейде пауза между треками не используется.</div>}
-
-      <Section>Моя волна</Section>
-      <Field label="Спрашивать о метках" hint="В конце трека — маленькая карточка: верны ли его настроение, занятие и жанр. О каждом треке один раз">
-        <Switch value={ask} onChange={(v) => useWave.getState().setAsk(v)} />
-      </Field>
-
-      <Section>Эквалайзер</Section>
-      <Field label="Включён">
-        <Switch value={st.eqEnabled} onChange={(v) => set((x) => (x.eqEnabled = v))} />
-      </Field>
-      <div className="row" style={{ flexWrap: "wrap", margin: "6px 0 12px" }}>
-        {Object.entries(EQ_PRESETS).map(([name, gains]) => (
-          <button
-            key={name}
-            className={`btn small ${JSON.stringify(gains) === JSON.stringify(st.eq) ? "primary" : ""}`}
-            onClick={() =>
-              set((x) => {
-                x.eq = [...gains];
-                x.eqEnabled = true;
-              })
-            }
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <div className={`${s.eq} ${st.eqEnabled ? "" : s.off}`}>
-        {EQ_FREQS.map((f, i) => (
-          <div key={f} className={s.band}>
-            <span className={s.db}>{st.eq[i] > 0 ? "+" : ""}{st.eq[i]}</span>
-            <input
-              type="range"
-              min={-12}
-              max={12}
-              step={1}
-              value={st.eq[i]}
-              className={s.vslider}
-              aria-label={f >= 1000 ? `${f / 1000} кГц` : `${f} Гц`}
-              aria-valuetext={`${st.eq[i]} дБ`}
-              onChange={(e) =>
-                set((x) => {
-                  x.eq = x.eq.map((g, j) => (j === i ? Number(e.target.value) : g));
-                  x.eqEnabled = true;
-                })
+          <Group id="deck" title="Пластинка и кассета" where={HERE}>
+            <Row
+              label="Что крутится на главной"
+              hint={
+                deck === "none"
+                  ? "Только название и кнопки."
+                  : tape
+                    ? "Катушки можно крутить рукой, это перемотка."
+                    : "Пластинку можно крутить рукой, это перемотка."
               }
-            />
-            <span className={s.freq}>{f >= 1000 ? `${f / 1000}k` : f}</span>
-          </div>
-        ))}
+            >
+              <Seg<Deck>
+                value={deck}
+                options={[
+                  ["vinyl", "Пластинка"],
+                  ["cassette", "Кассета"],
+                  ["none", "Ничего"],
+                ]}
+                onChange={(v) => pref().setVinyl({ deck: v })}
+              />
+            </Row>
+            <Sub open={deck !== "none"}>
+              <Row label={tape ? "Цвет кассеты" : "Цвет пластинки"}>
+                <Seg<VinylColor>
+                  value={tape ? cassetteColor : vinylColor}
+                  options={[
+                    ["black", "Чёрная"],
+                    ["cover", "Из обложки"],
+                    ["clear", "Прозрачная"],
+                  ]}
+                  onChange={(v) => pref().setVinyl(tape ? { cassetteColor: v } : { vinylColor: v })}
+                />
+              </Row>
+              <Row label="Брызги краски" hint="Поверх любого цвета, в цветах обложки. У каждого трека свои.">
+                <Switch value={tape ? cassetteDrops : vinylDrops} onChange={(v) => pref().setVinyl(tape ? { cassetteDrops: v } : { vinylDrops: v })} />
+              </Row>
+              <Row label="Скорость вращения" hint="На музыку не влияет." wide>
+                <Slider value={rpm} min={RPM.min} max={RPM.max} onChange={(v) => pref().setVinyl({ rpm: v })} format={(v) => `${v} об/мин`} />
+              </Row>
+              <Row label="Звук под рукой" hint="Пока крутите, слышно, как музыка тянется за рукой.">
+                <Switch value={scratchSound} onChange={(v) => pref().setVinyl({ scratchSound: v })} />
+              </Row>
+              <Row
+                label={tape ? "Шипение плёнки" : "Треск пластинки"}
+                hint={tape ? "Тихий шум поверх музыки и щелчок кнопки в начале трека." : "Тихий шорох поверх музыки и стук иглы в начале трека."}
+              >
+                <Switch value={crackle} onChange={(v) => pref().setVinyl({ crackle: v })} />
+              </Row>
+              <Sub open={crackle}>
+                <Row label={tape ? "Громкость шипения" : "Громкость треска"} wide>
+                  <Slider
+                    value={crackleLevel}
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    onChange={(v) => pref().setVinyl({ crackleLevel: v })}
+                    format={(v) => `${Math.round(v * 100)} %`}
+                  />
+                </Row>
+              </Sub>
+            </Sub>
+          </Group>
+
+          <Group id="sound" title="Звук" where="Для всей библиотеки">
+            <Row label="Кроссфейд" hint="Конец трека затихает, а следующий уже нарастает." wide>
+              <Slider
+                value={st.crossfadeSeconds}
+                min={0}
+                max={12}
+                step={0.5}
+                onChange={(v) => set((x) => (x.crossfadeSeconds = v))}
+                format={(v) => (v ? `${v} с` : "выкл")}
+              />
+            </Row>
+            <Row label="Пауза между треками" hint={st.crossfadeSeconds > 0 ? "Сейчас не действует: включён кроссфейд." : undefined} wide>
+              <Slider
+                value={st.gapSeconds}
+                min={0}
+                max={3}
+                step={0.1}
+                onChange={(v) => set((x) => (x.gapSeconds = v))}
+                format={(v) => `${v.toFixed(1)} с`}
+              />
+            </Row>
+            <Row label="Эквалайзер" hint={st.eqEnabled ? `Сейчас: ${eqName ?? "свой"}.` : "Больше баса, вокала или верхов."}>
+              <Switch value={st.eqEnabled} onChange={(v) => set((x) => (x.eqEnabled = v))} />
+            </Row>
+            <Sub open={st.eqEnabled}>
+              <Block>
+                <div className={u.buttons} style={{ marginBottom: 14 }}>
+                  {Object.entries(EQ_PRESETS).map(([name, gains]) => (
+                    <button
+                      key={name}
+                      className={`btn small ${name === eqName ? "primary" : ""}`}
+                      aria-pressed={name === eqName}
+                      onClick={() => set((x) => (x.eq = [...gains]))}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <div className={s.eq}>
+                  {EQ_FREQS.map((f, i) => (
+                    <div key={f} className={s.band}>
+                      <span className={s.db}>
+                        {st.eq[i] > 0 ? "+" : ""}
+                        {st.eq[i]}
+                      </span>
+                      <input
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={1}
+                        value={st.eq[i]}
+                        className={s.vslider}
+                        aria-label={f >= 1000 ? `${f / 1000} кГц` : `${f} Гц`}
+                        aria-valuetext={`${st.eq[i]} дБ`}
+                        onChange={(e) => set((x) => (x.eq = x.eq.map((g, j) => (j === i ? Number(e.target.value) : g))))}
+                      />
+                      <span className={s.freq}>{f >= 1000 ? `${f / 1000}k` : f}</span>
+                    </div>
+                  ))}
+                </div>
+              </Block>
+            </Sub>
+          </Group>
+
+          <Group id="wave" title="Моя волна">
+            <Row
+              label="Спрашивать о метках"
+              hint="В конце трека появится карточка: верны ли его настроение, занятие и жанр. О каждом треке один раз."
+            >
+              <Switch value={ask} onChange={(v) => useWave.getState().setAsk(v)} />
+            </Row>
+          </Group>
+
+          <Group id="library" title="Библиотека" where={nTracks(count)}>
+            <Block>
+              <p>
+                {kind === "cloud"
+                  ? `Общая библиотека сайта, её видят все. ${isAdmin ? "Вы вошли как владелец." : "Лайки, история и эквалайзер только ваши."}`
+                  : kind === "disk"
+                    ? `Папка «${root?.name}» на компьютере.`
+                    : "Хранится внутри браузера."}
+              </p>
+              <div className={u.buttons}>
+                <button className="btn" onClick={() => lib.rescan()}>
+                  <Icon name="undo" size={16} /> {kind === "cloud" ? "Обновить" : "Перечитать"}
+                </button>
+                {kind === "cloud" ? (
+                  <Link className="btn" href="/admin/">
+                    <Icon name="settings" size={16} /> {isAdmin ? "Запросы на удаление" : "Вход для владельца"}
+                  </Link>
+                ) : (
+                  <button className="btn" onClick={exportZip} disabled={zipping}>
+                    <Icon name="download" size={16} /> {zipping ? "Собираю zip…" : "Скачать всё в zip"}
+                  </button>
+                )}
+                <button
+                  className="btn"
+                  onClick={() => {
+                    if (confirm("Открыть другую библиотеку? Текущая останется на месте.")) lib.switchLibrary();
+                  }}
+                >
+                  <Icon name="folder" size={16} /> Другая библиотека
+                </button>
+                <DuplicatesButton />
+              </div>
+              {kind !== "cloud" && (
+                <p>Чтобы перенести музыку на телефон, скачайте zip и выберите его на телефоне: «Треки», затем «Добавить треки».</p>
+              )}
+            </Block>
+          </Group>
+
+          <StatsSection />
+
+          <Group id="helper" title="Авторасшифровка текста" where={`Помощник ${helper}`}>
+            <Row label="Адрес помощника" hint="Запуск: transcriber/start.bat, подробности в transcriber/README.md." wide>
+              <input
+                className="input"
+                aria-label="Адрес помощника"
+                value={st.transcriberUrl}
+                onChange={(e) => set((x) => (x.transcriberUrl = e.target.value))}
+              />
+            </Row>
+          </Group>
+
+          <Group id="app" title="Приложение">
+            <Block>
+              {installEvt ? (
+                <button className="btn primary" onClick={() => installEvt.prompt()}>
+                  <Icon name="download" size={16} /> Установить как приложение
+                </button>
+              ) : (
+                <p>
+                  Установить: значок в адресной строке Chrome или Edge, на телефоне меню браузера, «Добавить на главный экран». Если значка нет, Лира
+                  уже установлена.
+                </p>
+              )}
+            </Block>
+            <div className={`${u.block} ${s.pcOnly}`}>
+              <dl className={u.keys}>
+                {KEYS.map(([what, key]) => (
+                  <div key={what}>
+                    <dt>{what}</dt>
+                    <dd>
+                      <kbd>{key}</kbd>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </Group>
+          <VersionLine />
+        </div>
+        <Contents items={SECTIONS.filter(([id]) => id !== "stats" || statsHere())} />
       </div>
-
-      <Section>Библиотека</Section>
-      <p className="muted" style={{ lineHeight: 1.6, marginTop: 0 }}>
-        {nTracks(count)} ·{" "}
-        {kind === "cloud"
-          ? `общая библиотека сайта — её видят все. ${isAdmin ? "Вы вошли как владелец." : "Лайки, история и эквалайзер — только ваши."}`
-          : kind === "disk"
-            ? `папка «${root?.name}» на компьютере`
-            : "хранится внутри браузера"}
-      </p>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <button className="btn" onClick={() => lib.rescan()}>
-          <Icon name="undo" size={16} /> {kind === "cloud" ? "Обновить" : "Перечитать"}
-        </button>
-        {kind === "cloud" ? (
-          <Link className="btn" href="/admin/">
-            <Icon name="settings" size={16} /> {isAdmin ? "Запросы на удаление" : "Вход для владельца"}
-          </Link>
-        ) : (
-          <button className="btn" onClick={exportZip} disabled={zipping}>
-            <Icon name="download" size={16} /> {zipping ? "Собираю zip…" : "Скачать всё в zip"}
-          </button>
-        )}
-        <button
-          className="btn ghost"
-          onClick={() => {
-            if (confirm("Открыть другую библиотеку? Текущая останется на месте.")) lib.switchLibrary();
-          }}
-        >
-          <Icon name="folder" size={16} /> Другая библиотека
-        </button>
-        <DuplicatesButton />
-      </div>
-      <p className="muted" style={{ fontSize: 12, lineHeight: 1.6, display: kind === "cloud" ? "none" : undefined }}>
-        Чтобы перенести музыку на телефон: скачайте zip здесь, откройте приложение на телефоне и перетащите/выберите этот zip в «Треки → Добавить
-        треки».
-      </p>
-
-      <StatsSection />
-
-      <Section>Авторасшифровка</Section>
-      <Field label="Адрес помощника">
-        <input className="input" aria-label="Адрес помощника" value={st.transcriberUrl} onChange={(e) => set((x) => (x.transcriberUrl = e.target.value))} />
-      </Field>
-      <p className="muted" style={{ fontSize: 13 }}>Помощник: {helper}. Запуск — transcriber/start.bat, подробности в transcriber/README.md.</p>
-
-      <Section>Приложение</Section>
-      {installEvt ? (
-        <button className="btn primary" onClick={() => installEvt.prompt()}>
-          <Icon name="download" size={16} /> Установить как приложение
-        </button>
-      ) : (
-        <p className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>
-          Установить: значок «Установить» в адресной строке Chrome/Edge, на телефоне — меню браузера → «Добавить на главный экран». Если кнопки нет —
-          приложение уже установлено или сайт открыт не по https.
-        </p>
-      )}
-      <p className="muted" style={{ fontSize: 12, lineHeight: 1.7 }}>
-        Клавиши: пробел — пауза · ←/→ — 5 с · Shift+←/→ — трек · ↑/↓ — громкость · M — звук · L — нравится · F — полный экран · Esc — назад
-      </p>
-      <VersionLine />
     </div>
   );
 }
+
+const SECTIONS: [string, string][] = [
+  ["look", "Внешний вид"],
+  ["deck", "Пластинка и кассета"],
+  ["sound", "Звук"],
+  ["wave", "Моя волна"],
+  ["library", "Библиотека"],
+  ["stats", "Статистика"],
+  ["helper", "Авторасшифровка"],
+  ["app", "Приложение"],
+];
+
+const KEYS = [
+  ["Быстрая команда", "Ctrl K"],
+  ["Играть, пауза", "Пробел"],
+  ["На 5 секунд", "← →"],
+  ["Другой трек", "Shift ← →"],
+  ["Громкость", "↑ ↓"],
+  ["Без звука", "M"],
+  ["Нравится", "L"],
+  ["Полный экран", "F"],
+  ["Назад", "Esc"],
+];

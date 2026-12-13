@@ -18,6 +18,7 @@ FAMILIES = [
     ("Manrope:wght@200..800", "manrope", {"latin", "latin-ext", "cyrillic", "cyrillic-ext"}),
     ("PT+Sans+Narrow:wght@400;700", "pt-sans-narrow", {"latin", "latin-ext", "cyrillic", "cyrillic-ext"}),
     ("Oswald:wght@200..700", "oswald", {"latin", "latin-ext", "cyrillic", "cyrillic-ext"}),
+    ("Caveat:wght@600", "caveat", {"latin", "latin-ext", "cyrillic", "cyrillic-ext"}),
     ("Noto+Sans+KR:wght@100..900", "noto-sans-kr", None),
     ("Noto+Sans+SC:wght@100..900", "noto-sans-sc", None),
 ]

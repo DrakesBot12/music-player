@@ -156,7 +156,8 @@ function useItems(): { base: Item[]; actions: Item[] } {
   const shuffle = usePlayer((p) => p.shuffle);
   const muted = usePlayer((p) => p.muted);
   const now = usePlayer((p) => p.queue[p.index]) as string | undefined;
-  const vinyl = usePrefs((p) => p.homeVinyl);
+  const deck = usePrefs((p) => p.deck);
+  const crackle = usePrefs((p) => p.crackle);
   const router = useRouter();
 
   const base = useMemo(() => {
@@ -259,11 +260,22 @@ function useItems(): { base: Item[]; actions: Item[] } {
       now && act("Оформление текста", "palette", panel("style"), "сменить изменить стиль шрифт цвет brat"),
       now && act("Найти текст песни", "lyrics-t", panel("lyrics-search"), "слова"),
       now && act("Синхронизация текста", "clock", panel("sync"), "тайминги правка"),
-      act(vinyl ? "Убрать пластинку с главной" : "Пластинка на главной", "music", () => {
-        usePrefs.getState().setHomeVinyl(!vinyl);
-        useUI.getState().setFullscreen(false);
-        router.push("/");
-      }, "винил показать"),
+      ...(
+        [
+          ["vinyl", "Пластинка на главной", "винил показать"],
+          ["cassette", "Кассета на главной", "плёнка катушки показать"],
+          ["none", deck === "cassette" ? "Убрать кассету с главной" : "Убрать пластинку с главной", "винил ничего скрыть"],
+        ] as const
+      ).map(
+        ([to, label, also]) =>
+          to !== deck &&
+          act(label, "music", () => {
+            usePrefs.getState().setVinyl({ deck: to });
+            useUI.getState().setFullscreen(false);
+            router.push("/");
+          }, also),
+      ),
+      deck !== "none" && act(`${crackle ? "Выключить" : "Включить"} ${deck === "cassette" ? "шипение плёнки" : "треск пластинки"}`, "volume-low", () => usePrefs.getState().setVinyl({ crackle: !crackle }), "винил шорох звук"),
       now && act(muted ? "Включить звук" : "Выключить звук", muted ? "volume" : "mute", () => P().toggleMute(), "тишина mute"),
       act("Новый плейлист", "plus", () => {
         const lib = useLibrary.getState();
@@ -272,7 +284,7 @@ function useItems(): { base: Item[]; actions: Item[] } {
         router.push(`/playlist/?id=${p.id}`);
       }, "создать"),
     ].filter((x): x is Item => !!x);
-  }, [tracks, now, liked, playing, shuffle, muted, vinyl, router]);
+  }, [tracks, now, liked, playing, shuffle, muted, deck, crackle, router]);
 
   return { base, actions };
 }

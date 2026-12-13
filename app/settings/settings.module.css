@@ -2,14 +2,6 @@
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  padding: 16px 12px;
-  border-radius: 16px;
-  background: var(--bg-1);
-  border: 1px solid var(--line);
-  transition: opacity 0.2s;
-}
-.off {
-  opacity: 0.5;
 }
 .band {
   display: flex;
@@ -34,5 +26,11 @@
 }
 .freq {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--text-2);
+}
+/* боковая панель и клавиши — только на компьютере */
+@media (max-width: 860px) {
+  .pcOnly {
+    display: none;
+  }
 }

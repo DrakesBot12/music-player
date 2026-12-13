@@ -24,6 +24,8 @@ class AudioEngine {
   private listeners = new Map<EngineEvent, Set<() => void>>();
   private volume = 0.8;
   private muted = false;
+  /** Пластинку держат рукой: трек идёт дальше, но молча — слышен скретч */
+  private hushed = false;
   private eqGains = new Array(10).fill(0);
   private eqEnabled = false;
   private fading = false;
@@ -334,8 +336,13 @@ class AudioEngine {
     this.muted = m;
     this.applyVolume();
   }
+  hush(on: boolean) {
+    if (this.hushed === on) return;
+    this.hushed = on;
+    this.applyVolume();
+  }
   private targetVolume() {
-    return loudness(this.volume, this.muted);
+    return this.hushed ? 0 : loudness(this.volume, this.muted);
   }
   private applyVolume() {
     const v = this.targetVolume();

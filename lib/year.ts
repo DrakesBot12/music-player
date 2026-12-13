@@ -70,10 +70,10 @@ const DAY = 86_400_000;
 /** Время события «на стене»: часы того места, где слушали (читать через getUTC…) */
 export const wall = (e: StatEvent) => new Date(e.at + e.tz * 60_000);
 
-const counts = (p: PlayEvent) => p.sec >= COUNTS_FROM || (p.dur > 0 && p.dur < COUNTS_FROM * 1.2 && p.sec >= p.dur * 0.8);
+export const counts = (p: PlayEvent) => p.sec >= COUNTS_FROM || (p.dur > 0 && p.dur < COUNTS_FROM * 1.2 && p.sec >= p.dur * 0.8);
 
 /** Закрыли Лиру посреди трека и продолжили потом — это одно прослушивание, а не два. */
-function joinResumed(events: StatEvent[]): PlayEvent[] {
+export function joinResumed(events: StatEvent[]): PlayEvent[] {
   const out: PlayEvent[] = [];
   for (const e of events) {
     if (e.e !== "play") continue;

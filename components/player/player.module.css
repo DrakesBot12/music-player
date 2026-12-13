@@ -555,3 +555,39 @@
     display: none;
   }
 }
+
+/* двойное касание: сердце вспыхивает на месте названия */
+.pillPop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: rgba(12, 12, 16, 0.72);
+  color: var(--accent);
+  pointer-events: none;
+  animation: pillPop 0.9s ease both;
+}
+.pillPop svg {
+  animation: pillHeart 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes pillPop {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes pillHeart {
+  from {
+    transform: scale(0.4);
+  }
+}
+@media (pointer: coarse) {
+  .pill {
+    -webkit-touch-callout: none;
+  }
+}

@@ -7,6 +7,8 @@ import { useUI } from "@/store/ui";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
 import { RequestDeleteModal } from "./RequestDeleteModal";
+import { TrackPath } from "../history/TrackPath";
+import { statsHere } from "@/lib/stats";
 import { TagEditor } from "../wave/TagEditor";
 
 /** Меню «…» трека — как в ЯМ: нравится, следующим, в очередь, в плейлист и т. д. */
@@ -26,6 +28,7 @@ export function TrackMenu({
   const [info, setInfo] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [tags, setTags] = useState(false);
+  const [path, setPath] = useState(false);
   const cloudLib = useLibrary((s) => s.kind === "cloud");
   const canEdit = useLibrary((s) => s.kind !== "cloud" || s.isAdmin);
   const openingInfo = useRef(false);
@@ -102,6 +105,18 @@ export function TrackMenu({
         setTags(true);
       },
     },
+    ...(statsHere()
+      ? [
+          {
+            label: "Путь трека",
+            icon: "history",
+            onClick: () => {
+              openingInfo.current = true;
+              setPath(true);
+            },
+          },
+        ]
+      : []),
     canEdit
       ? {
           label: "Удалить из библиотеки",
@@ -125,6 +140,7 @@ export function TrackMenu({
 
   if (askDelete) return <RequestDeleteModal track={track} onClose={onClose} />;
   if (tags) return <TagEditor track={track} onClose={onClose} />;
+  if (path) return <TrackPath track={track} onClose={onClose} />;
   if (info) return <TrackInfoModal track={track} onClose={onClose} />;
   return (
     <Menu

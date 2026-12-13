@@ -17,11 +17,14 @@ import { nTracks } from "@/lib/plural";
 import { fetchYmList, isYmLink, type YmList } from "@/lib/ym";
 import { MissingTracks } from "@/components/track/MissingTracks";
 import { Seg } from "@/components/panels/controls";
+import { Shelf } from "@/components/playlist/Shelf";
+import { usePrefs } from "@/store/prefs";
 
 export default function PlaylistsPage() {
   const playlists = useLibrary((l) => l.data.playlists);
   const byId = useLibrary((l) => l.byId);
   const [importOpen, setImportOpen] = useState(false);
+  const shelf = usePrefs((p) => p.shelf);
   const lib = useLibrary.getState();
 
   return (
@@ -34,8 +37,18 @@ export default function PlaylistsPage() {
         <button className="btn" onClick={() => setImportOpen(true)}>
           <Icon name="upload" size={16} /> Импорт из ЯМ
         </button>
+        <span className="grow" />
+        <Seg
+          value={shelf ? "shelf" : "grid"}
+          options={[
+            ["grid", "Сетка"],
+            ["shelf", "Полка"],
+          ]}
+          onChange={(v) => usePrefs.getState().setVinyl({ shelf: v === "shelf" })}
+        />
       </div>
-      {playlists.length === 0 && (
+      {shelf && <Shelf />}
+      {!shelf && playlists.length === 0 && (
         <EmptyState icon="list" title="Плейлистов пока нет" text="Соберите свой или перенесите плейлист из Яндекс Музыки по ссылке.">
           <button className="btn primary" onClick={() => lib.createPlaylist("Плейлист 1")}>
             <Icon name="plus" size={16} /> Новый плейлист
@@ -43,7 +56,7 @@ export default function PlaylistsPage() {
         </EmptyState>
       )}
       <div className={t.grid}>
-        {playlists.map((p) => {
+        {(shelf ? [] : playlists).map((p) => {
           const first = p.trackIds.map((id) => byId[id]).find(Boolean);
           return (
             <div key={p.id} className={t.card}>

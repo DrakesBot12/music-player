@@ -41,3 +41,21 @@ export function placesOf(track: Track, data: Pick<LibraryData, "playlists">): Pl
   }
   return out;
 }
+
+export interface TagAlbum {
+  name: string;
+  artist: string;
+  tracks: Track[];
+}
+/** Альбомы по тегам, где есть хотя бы min треков. Одинаковые названия у разных исполнителей — разные альбомы. */
+export function albumsOf(tracks: Track[], min = 2): TagAlbum[] {
+  const by = new Map<string, TagAlbum>();
+  for (const t of tracks) {
+    if (!t.album) continue;
+    const k = `${norm(t.album)}|${main(t.artist)}`;
+    const a = by.get(k) ?? { name: t.album, artist: splitArtists(t.artist)[0] ?? "", tracks: [] };
+    by.set(k, a);
+    a.tracks.push(t);
+  }
+  return [...by.values()].filter((a) => a.tracks.length >= min).sort((a, b) => a.artist.localeCompare(b.artist, "ru") || a.name.localeCompare(b.name, "ru"));
+}
