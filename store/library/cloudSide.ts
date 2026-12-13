@@ -4,7 +4,7 @@ import { get as idbGet, set as idbSet } from "idb-keyval";
 import type { LibraryData, Track, TrackMeta } from "@/lib/types";
 import * as cloud from "@/lib/storage/cloud";
 import { toast } from "../ui";
-import { openStats, settleStats } from "@/lib/stats/log";
+import { openStats, settleStats } from "@/lib/stats/folder";
 import { type Core, indexKey } from "./core";
 import { own, localPart, composeCloudData, CLOUD_LOCAL_KEY, CLOUD_OVERLAY_KEY, type Overlay } from "./guest";
 

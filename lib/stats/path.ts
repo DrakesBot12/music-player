@@ -1,5 +1,5 @@
 // «Путь трека»: что с ним было с тех пор, как он появился в библиотеке.
-import type { StatEvent } from "./log";
+import type { StatEvent } from "./events";
 import { DAY_MS } from "./days";
 import { counts, joinResumed, wall } from "./year";
 

@@ -7,7 +7,7 @@ import { isLossless } from "@/lib/library/compress";
 import { groupFiles, importGroup, findLooseFiles, type LooseFile } from "@/lib/library/import";
 import { toast } from "../ui";
 import { dupKey, dupLooseKey } from "@/lib/library/dupes";
-import { logTracks } from "@/lib/stats/log";
+import { logTracks } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core } from "./core";
 import { revokeTrackUrls } from "./urlCache";

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DAY_MS, dayKey, daysOf, memoryDays, type Day } from "@/lib/stats/days";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { formatTime } from "@/lib/stats/year";
 import { nTracks } from "@/lib/plural";
 import { useLibrary } from "@/store/library";

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { formatTime, yearOnShow } from "@/lib/stats/year";
 import { usePrefs } from "@/store/prefs";
 import { useUI } from "@/store/ui";

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import type { StatEvent } from "@/lib/stats/log";
+import type { StatEvent } from "@/lib/stats/events";
 import { nTimes } from "@/lib/stats/year";
 import { nTracks } from "@/lib/plural";
 import type { TopWord } from "@/lib/stats/words";

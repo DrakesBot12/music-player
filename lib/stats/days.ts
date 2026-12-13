@@ -1,5 +1,5 @@
 // Что играло по дням: для календаря в «Истории» и блока «В этот день» на главной.
-import type { StatEvent } from "./log";
+import type { StatEvent } from "./events";
 import { wall } from "./year";
 
 export const DAY_MS = 86_400_000;

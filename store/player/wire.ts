@@ -5,7 +5,7 @@ import { getAudioUrl, useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { useWave, warmWave } from "@/store/wave";
 import { resolveStyle } from "@/lib/defaults";
-import { playEnded, playLogged, playStarted, playTick } from "@/lib/stats/log";
+import { playEnded, playLogged, playStarted, playTick } from "@/lib/stats/play";
 import { addToHistory, flushVolume, pushPosition, saveSession, syncStatus, trackChanged, updateMediaSession, usePlayer } from "./store";
 import { upNext } from "./queue";
 import { run } from "./run";

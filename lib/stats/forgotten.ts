@@ -1,5 +1,5 @@
 // «Давно не включали»: любимые треки, которые уже месяц не звучали. Три штуки, каждый понедельник — новые.
-import type { StatEvent } from "./log";
+import type { StatEvent } from "./events";
 import type { LibraryData, Track } from "../types";
 import { DAY_MS, today } from "./days";
 import { counts } from "./year";

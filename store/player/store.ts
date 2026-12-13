@@ -4,7 +4,7 @@ import { engine } from "@/lib/audio/engine";
 import { getAudioUrl, getCoverUrl, useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { waveContext, waveNext } from "@/store/wave";
-import { playEnded, playStarted } from "@/lib/stats/log";
+import { playEnded, playStarted } from "@/lib/stats/play";
 import { type PlayerState, type Repeat, type SavedSession } from "./types";
 import { pendingLoad, run } from "./run";
 import { fromContext, needsRound, newRound, sameContext, shuffled, upNext } from "./queue";

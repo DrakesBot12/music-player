@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { forgotten } from "@/lib/stats/forgotten";
-import { statsHere, type StatEvent } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
+import type { StatEvent } from "@/lib/stats/events";
 import { plural } from "@/lib/plural";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";

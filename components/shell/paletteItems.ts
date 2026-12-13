@@ -6,7 +6,7 @@ import type { Track } from "@/lib/types";
 import { albumHref } from "@/lib/library/albums";
 import { artistHref, artistKey, splitArtists } from "@/lib/artists";
 import { nTracks } from "@/lib/plural";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/prefs";

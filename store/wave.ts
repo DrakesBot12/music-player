@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import { readStats, statsHere } from "@/lib/stats/log";
+import { readStats, statsHere } from "@/lib/stats/base";
 import { contextOf, learnTaste, NO_SETTINGS, pickNext, type Taste, type WaveSettings } from "@/lib/wave/pick";
 import { isTag, TAGS, type TagGroup } from "@/lib/wave/tags";
 import { useLibrary } from "./library";

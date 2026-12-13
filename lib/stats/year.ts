@@ -1,6 +1,6 @@
-// «Итоги года»: из сырых событий журнала (lib/stats/log.ts) — месяцы, а из месяцев — год и среднее.
+// «Итоги года»: из сырых событий журнала (lib/stats/base.ts) — месяцы, а из месяцев — год и среднее.
 import type { Track } from "../types";
-import type { PlayEvent, StatEvent } from "./log";
+import type { PlayEvent, StatEvent } from "./events";
 import { artistKey, splitArtists } from "../artists";
 import { plural } from "../plural";
 

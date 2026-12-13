@@ -1,5 +1,5 @@
 "use client";
-import { type PlayHow } from "@/lib/stats/log";
+import type { PlayHow } from "@/lib/stats/events";
 
 /** Что происходит прямо сейчас: интерфейсу это не нужно, поэтому лежит не в состоянии */
 export const run = {

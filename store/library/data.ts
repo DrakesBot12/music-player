@@ -6,7 +6,7 @@ import { writeJSON } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { LIBRARY_JSON } from "@/lib/library/scan";
 import { toast } from "../ui";
-import { logDataDiff } from "@/lib/stats/log";
+import { logDataDiff } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core } from "./core";
 import { type CloudSide } from "./cloudSide";

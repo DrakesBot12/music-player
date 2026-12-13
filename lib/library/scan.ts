@@ -1,6 +1,6 @@
 import type { BackgroundSpec, Track, TrackMeta } from "../types";
 import { sanitizeMeta } from "./meta";
-import { STATS_DIR } from "../stats/log";
+import { STATS_DIR } from "../stats/folder";
 import { STICKERS_JSON } from "../stickers";
 import { AUDIO_EXT, IMAGE_EXT, LYRICS_EXT, VIDEO_EXT, extOf, listEntries, readJSONChecked, tryGetFile, writeFile, writeJSON } from "../storage/fs";
 

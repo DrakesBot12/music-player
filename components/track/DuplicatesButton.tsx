@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { Track } from "@/lib/types";
 import { findDuplicateGroups } from "@/lib/library/dupes";
-import { remapStats } from "@/lib/stats/log";
+import { remapStats } from "@/lib/stats/actions";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";

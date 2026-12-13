@@ -11,7 +11,7 @@ import { useUI } from "@/store/ui";
 import { VersionBadge } from "./WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { yearOnShow } from "@/lib/stats/year";
 
 const NAV = [

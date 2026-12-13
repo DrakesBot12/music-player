@@ -6,7 +6,7 @@ import { readJSONChecked, writeJSON, writeFile, removeEntry, extOf } from "@/lib
 import * as cloud from "@/lib/storage/cloud";
 import { TRACK_JSON, scanTrackDir } from "@/lib/library/scan";
 import { toast } from "../ui";
-import { logTracks } from "@/lib/stats/log";
+import { logTracks } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core, stripRuntime } from "./core";
 import { type CloudSide } from "./cloudSide";

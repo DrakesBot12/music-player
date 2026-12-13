@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { eraseStats, readStats, statsCsv, statsHere } from "@/lib/stats/log";
+import { eraseStats, statsCsv } from "@/lib/stats/export";
+import { readStats, statsHere } from "@/lib/stats/base";
 import { nextYearShow } from "@/lib/stats/year";
 import { toast } from "@/store/ui";
 import { Block, Group } from "../settings/ui";

@@ -8,7 +8,7 @@ import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
 import { RequestDeleteModal } from "./RequestDeleteModal";
 import { TrackPath } from "../history/TrackPath";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { TagEditor } from "../wave/TagEditor";
 
 /** Меню «…» трека — как в ЯМ: нравится, следующим, в очередь, в плейлист и т. д. */

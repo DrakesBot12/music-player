@@ -1,5 +1,5 @@
 "use client";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { useWave } from "@/store/wave";
 import { Switch } from "@/components/panels/controls";
 import { AppGroup } from "@/components/settings/AppGroup";

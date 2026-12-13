@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLibrary } from "@/store/library";
-import { statsHere } from "@/lib/stats/log";
+import { statsHere } from "@/lib/stats/base";
 import { dayFromKey, dayKey } from "@/lib/stats/days";
 import { TrackList } from "@/components/track/TrackList";
 import { Calendar } from "@/components/history/Calendar";

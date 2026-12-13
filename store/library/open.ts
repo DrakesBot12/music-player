@@ -18,7 +18,7 @@ import {
 import * as cloud from "@/lib/storage/cloud";
 import { LIBRARY_JSON, scanLibrary } from "@/lib/library/scan";
 import { toast } from "../ui";
-import { openStats, settleStats } from "@/lib/stats/log";
+import { openStats, settleStats } from "@/lib/stats/folder";
 import { type LibState } from "./types";
 import { type Core, indexKey } from "./core";
 import { type CloudSide } from "./cloudSide";
