@@ -13,7 +13,8 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.miniClip {
+.miniClip,
+.pillClip {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -463,13 +464,6 @@
   touch-action: pan-y;
   user-select: none;
   overflow: visible;
-}
-.pillClip {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
 }
 .pillFill {
   position: absolute;
