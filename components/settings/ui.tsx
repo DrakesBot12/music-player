@@ -3,6 +3,8 @@ import { useState } from "react";
 import { FieldLabel } from "../panels/controls";
 import s from "./settings.module.css";
 
+export const HERE = "Только на этом устройстве";
+
 /** Раздел настроек: крупный заголовок и карточка со строками. where — на что действует */
 export function Group({ id, title, where, children }: { id: string; title: string; where?: string; children: React.ReactNode }) {
   return (
