@@ -50,3 +50,7 @@ __pycache__/
 # служебное Supabase CLI
 /supabase/.temp/
 !.env.example
+
+# снимки для проверок внешнего вида — у каждого свои
+/tests/*-snapshots/
+/test-results/

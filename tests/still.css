@@ -1,0 +1,8 @@
+/* для снимков: живой фон и каретка каждый раз разные */
+canvas,
+video {
+  visibility: hidden !important;
+}
+* {
+  caret-color: transparent !important;
+}
