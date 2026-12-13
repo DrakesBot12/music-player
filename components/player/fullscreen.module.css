@@ -304,6 +304,10 @@
 /* обёртка правой колонки: маска «слева видно — справа прозрачно» для пружинного появления
    (в покое маска сдвинута так, что видно всё) */
 .reveal {
+  /* колонка шире влево на --out, а содержимое на месте: там видно свечение текста */
+  --out: 3vw;
+  margin-left: calc(var(--out) * -1);
+  padding-left: var(--out);
   position: relative;
   height: 100%;
   min-height: 0;
@@ -321,14 +325,15 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 0 6% 0 3%;
+  margin-left: calc(var(--out) * -1);
+  padding: 0 6% 0 calc(3% + var(--out));
   /* строки мягко гаснут у краёв экрана */
   mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%);
   min-width: 0;
 }
 
 .historyCol {
-  padding: 0;
+  padding: 0 0 0 var(--out);
 }
 
 .isBrat .side {
@@ -364,6 +369,9 @@
 /* ── обои ── */
 .wallpaper .content {
   grid-template-columns: 1fr;
+}
+.wallpaper .reveal {
+  --out: 0px;
 }
 .wallpaper .lyricsCol {
   padding: 0 10%;
@@ -417,6 +425,9 @@
   }
   .side {
     width: min(82vw, 46vh);
+  }
+  .reveal {
+    --out: 0px;
   }
   .lyricsCol {
     padding: 0 18px;

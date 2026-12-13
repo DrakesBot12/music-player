@@ -3,6 +3,10 @@
   position: relative;
   height: 100%;
   overflow: hidden;
+  /* по бокам — запас под тень и свечение букв: сами строки остаются на своих местах */
+  --room: 0.8em;
+  margin: 0 calc(var(--room) * -1);
+  padding: 0 var(--room);
   font-family: var(--ff), var(--cjk), sans-serif;
   font-weight: var(--fw);
   font-size: calc(var(--fs) * var(--k) * var(--mobile-k, 1) * var(--wall-k, 1));
@@ -354,8 +358,8 @@
 /* ── вступление: три точки до первой строки ── */
 .introDots {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--room);
+  right: var(--room);
   text-align: var(--align);
   color: var(--c);
   pointer-events: none;
