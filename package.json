@@ -1,6 +1,6 @@
 {
   "name": "msc",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -19,6 +19,7 @@
     "mediabunny": "^1.66.7",
     "music-metadata": "^13.0.5",
     "next": "16.5.0",
+    "qrcode-generator": "^2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "^5.1.0"

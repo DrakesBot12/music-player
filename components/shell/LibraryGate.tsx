@@ -102,7 +102,7 @@ export function LibraryGate() {
           )}
           {hasDisk && (
             <button className={`btn ${cloudConfigured ? "" : "primary"}`} onClick={chooseDisk}>
-              <Icon name="folder" size={18} /> Выбрать папку на компьютере
+              <Icon name="folder" size={18} /> Выбрать папку на устройстве
             </button>
           )}
           <button className={`btn ${hasDisk || cloudConfigured ? "" : "primary"}`} onClick={chooseBrowser}>
@@ -112,7 +112,7 @@ export function LibraryGate() {
         <p className={s.gateHint}>
           {hasDisk
             ? "Папку можно выбрать пустую — треки добавите перетаскиванием. Можно выбрать и уже готовую папку с треками."
-            : "На телефоне браузер не умеет открывать папки, поэтому библиотека хранится внутри него. Треки добавляются файлами или zip-архивом."}
+            : "Этот браузер не умеет открывать папки, поэтому библиотека хранится внутри него. Треки добавляются файлами или zip-архивом."}
         </p>
       </div>
     </div>

@@ -1,9 +1,9 @@
 // Service worker: приложение открывается без интернета.
 // Статика Next (/_next/static) — из кэша; страницы — сначала сеть, при её отсутствии — кэш.
 // Музыка в кэш не попадает: она и так лежит у пользователя.
-const VERSION = "lira-v30";
+const VERSION = "lira-v31";
 const FONTS = "lira-fonts";
-const SHELL = ["/", "/library/", "/liked/", "/playlists/", "/playlist/", "/history/", "/year/", "/settings/", "/search/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL = ["/", "/library/", "/liked/", "/playlists/", "/playlist/", "/history/", "/year/", "/settings/", "/search/", "/receive/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(

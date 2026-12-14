@@ -53,6 +53,12 @@ export async function openBrowserRoot(): Promise<FileSystemDirectoryHandle> {
   return lib;
 }
 
+/** Открывать эту папку как свою библиотеку со следующего запуска. */
+export async function adoptRoot(handle: FileSystemDirectoryHandle, kind: "disk" | "browser") {
+  if (kind === "disk") await set(ROOT_KEY, handle);
+  await set(KIND_KEY, kind);
+}
+
 export async function forgetRoot() {
   await del(ROOT_KEY);
   await del(KIND_KEY);

@@ -1,8 +1,7 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 /** Короткий тон в WAV: настоящая музыка в проекте не лежит */
-function tone(hz: number, seconds = 24) {
-  const rate = 8000;
+export function tone(hz: number, seconds = 24, rate = 8000) {
   const n = rate * seconds;
   const b = Buffer.alloc(44 + n * 2);
   b.write("RIFF", 0);

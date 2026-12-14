@@ -5,15 +5,15 @@ import { extOf } from "../storage/fs";
 const LOSSLESS = ["flac", "wav"];
 export const isLossless = (name: string) => LOSSLESS.includes(extOf(name));
 
-const BITRATE = 320_000;
+const BEST = 320_000;
 
 /** Сжать в m4a. null — не получилось или не стало меньше: тогда загружаем как есть. */
-export async function toM4a(audio: Blob): Promise<Blob | null> {
+export async function toM4a(audio: Blob, bitrate = BEST): Promise<Blob | null> {
   try {
     // Кодировщик весит больше мегабайта — грузим, только когда он нужен.
     const [mb, { registerAacEncoder }] = await Promise.all([import("mediabunny"), import("@mediabunny/aac-encoder")]);
     // Свой AAC у Chrome — не больше 192 кбит/с, а в Firefox его нет.
-    if (!(await mb.canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 44100, bitrate: BITRATE }))) registerAacEncoder();
+    if (!(await mb.canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: 44100, bitrate }))) registerAacEncoder();
 
     const input = new mb.Input({ source: new mb.BlobSource(audio), formats: mb.ALL_FORMATS });
     const track = await input.getPrimaryAudioTrack();
@@ -25,7 +25,7 @@ export async function toM4a(audio: Blob): Promise<Blob | null> {
       video: { discard: true },
       audio: {
         codec: "aac",
-        bitrate: BITRATE,
+        bitrate,
         forceTranscode: true,
         numberOfChannels: Math.min(2, track.numberOfChannels),
         sampleRate: track.sampleRate > 48000 ? 48000 : track.sampleRate,

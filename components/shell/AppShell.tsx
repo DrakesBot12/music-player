@@ -41,6 +41,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const heroInView = useUI((u) => u.heroInView);
   const path = usePathname();
   // на главной, пока видна её большая таблетка, нижнюю прячем — это был бы повтор
+  // приём музыки с другого устройства: своя страница без плеера и без открытой библиотеки
+  const receiving = path.startsWith("/receive");
   const dockHidden = heroInView && path === "/";
   useThemeSync();
 
@@ -52,8 +54,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [glass, liquidKind, refract]);
 
   useEffect(() => {
-    wirePlayer();
-    useLibrary.getState().init();
+    if (!receiving) {
+      wirePlayer();
+      useLibrary.getState().init();
+    }
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
@@ -63,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("beforeinstallprompt", onInstall);
     return () => window.removeEventListener("beforeinstallprompt", onInstall);
-  }, []);
+  }, [receiving]);
 
   useEffect(() => watchNewTracks(), []);
   useEffect(() => wireVinylSound(), []);
@@ -81,6 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, [status]);
 
+  if (receiving) return children;
   if (status !== "ready") return <LibraryGate />;
 
   return (

@@ -1,0 +1,127 @@
+.form {
+  display: grid;
+  gap: 18px;
+}
+.form p,
+.card p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+.field {
+  display: grid;
+  gap: 8px;
+}
+.field > b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.field small {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-size: 14px;
+}
+.chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* код для камеры: тёмный на белом, иначе часть камер его не читает */
+.qr {
+  width: min(260px, 70vw);
+  margin: 4px auto 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: #fff;
+}
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.center {
+  text-align: center;
+}
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+  line-height: 1.7;
+}
+
+.run {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+}
+.run b {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-4);
+  overflow: hidden;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+  transform-origin: left;
+  transition: transform 0.3s linear;
+}
+
+.card {
+  display: grid;
+  gap: 16px;
+}
+.card h1 {
+  margin: 0 !important;
+}
+.warn {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text) !important;
+  text-align: left;
+}
+.actions {
+  display: grid;
+  gap: 10px;
+}
+.actions :global(.btn) {
+  min-height: 46px;
+}
