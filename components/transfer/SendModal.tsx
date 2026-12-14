@@ -40,7 +40,7 @@ export function SendModal({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
-  const busy = !!run && run.phase !== "done" && run.total > 0;
+  const busy = !!run && run.phase !== "done" && run.phase !== "stopped" && run.total > 0;
   const close = () => {
     if (busy && !confirm("Остановить передачу? То, что уже дошло, останется на телефоне.")) return;
     onClose();
@@ -170,10 +170,24 @@ export function SendModal({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </>
+        ) : run.phase === "stopped" ? (
+          <>
+            <p>
+              Остановлено: дошло {run.done} из {run.total}. Их уже можно слушать на телефоне.
+            </p>
+            <div className={s.end}>
+              <button className="btn" onClick={onClose}>
+                Закрыть
+              </button>
+              <button className="btn primary" onClick={() => host.current?.resume()}>
+                <Icon name="play" size={16} /> Продолжить
+              </button>
+            </div>
+          </>
         ) : !run.total ? (
           <p>Телефон на связи. Выберите на нём, куда сохранить музыку.</p>
         ) : (
-          <Progress run={run} note="Не закрывайте Лиру здесь и не гасите экран телефона." />
+          <Progress run={run} note="Не закрывайте Лиру здесь и не гасите экран телефона." onHalt={() => host.current?.halt()} />
         )}
       </div>
     </Modal>

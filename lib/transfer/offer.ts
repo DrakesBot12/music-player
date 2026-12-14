@@ -77,7 +77,7 @@ async function trackParcel(root: FileSystemDirectoryHandle, t: Track, quality: Q
   }
   // Описание первым, звук последним: оборвётся посередине — половина папки не притворится треком.
   files.sort((a, b) => Number(b.name === TRACK_JSON) - Number(a.name === TRACK_JSON));
-  return { dir: t.id, title: t.title, files: audio ? [...files, audio] : files };
+  return { dir: t.id, title: t.artist ? `${t.artist} — ${t.title}` : t.title, files: audio ? [...files, audio] : files };
 }
 
 async function fontsParcel(root: FileSystemDirectoryHandle): Promise<Parcel | null> {

@@ -63,7 +63,7 @@ export class Lira {
 
   async add(files = TRACKS) {
     await this.open("/library/");
-    await this.page.locator("input[type=file][multiple]:not([webkitdirectory])").first().setInputFiles(files);
+    await this.page.locator("input[type=file][multiple]:not([webkitdirectory])").first().setInputFiles(files, { timeout: 60_000 });
     return this.page.getByText(/Добавлено треков: \d+/).first();
   }
 

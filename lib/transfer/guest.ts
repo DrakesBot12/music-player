@@ -31,6 +31,7 @@ export interface Guest {
   /** Куда сохранять выбрано — поехали */
   into(root: FileSystemDirectoryHandle): Promise<void>;
   dropGone(): Promise<void>;
+  halt(): void;
   stop(): void;
 }
 
@@ -48,6 +49,11 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
   let queue: Promise<void> = Promise.resolve();
   let cur: { name: string; of: string; size: number; got: number; parts: BlobPart[] } | null = null;
   let parcel = 0;
+  /** Номер попытки: пока та сторона его не назвала, идёт хвост прошлой */
+  let id = "";
+  let started = false;
+  let fresh = false;
+  let drawn = 0;
   let order: number[] = [];
   let m = meter(0);
 
@@ -117,11 +123,13 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
     parcel = 0;
     const size = need.reduce((n, [i, names]) => n + offer.parcels[i].files.reduce((s, f) => s + (names.includes(f.name) ? f.size : 0), 0), 0);
     m = meter(size);
-    show({ gone, missed: 0, error: null, run: { phase: "run", done: 0, total: need.length, share: 0, left: null } });
-    say({ need });
+    show({ gone, missed: 0, error: null, run: { ...idle("run"), total: need.length } });
+    id = crypto.randomUUID();
+    started = false;
+    say({ need, run: id });
   };
 
-  const finish = async () => {
+  const finish = async (phase: "done" | "stopped") => {
     const offer = st.offer!;
     const got = await readJSONChecked<LibraryData>(root!, LIBRARY_JSON);
     // Не прочитался — не затираем: музыка уже на месте, а плейлисты придут в следующий раз.
@@ -131,8 +139,16 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       if (offer.full) receipt.base = offer.data;
     }
     await saveReceipt();
-    say({ bye: true });
-    go({ phase: "done", share: 1, left: 0 });
+    if (phase === "done") say({ bye: true });
+    go({ phase, now: null, ...(phase === "done" ? { share: 1, left: 0 } : null) });
+  };
+  /** Остановили здесь или там: дошедшее должно играть, поэтому плейлисты и памятку дописываем */
+  const halted = () => {
+    if (st.run.phase !== "run" || !root) return;
+    turn++;
+    cur = null;
+    go({ phase: "stopped", now: null });
+    later(() => finish("stopped"));
   };
 
   const store = async (i: number, f: { name: string; of: string; size: number; parts: BlobPart[] }) => {
@@ -151,9 +167,12 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
   };
 
   const link = openLink("guest", code, {
-    open: () => go({ phase: root ? "run" : "ready" }),
+    open() {
+      fresh = true;
+      if (st.run.phase !== "stopped") go({ phase: root ? "run" : "ready" });
+    },
     lost() {
-      if (st.run.phase === "done" || st.run.phase === "failed") return;
+      if (st.run.phase === "done" || st.run.phase === "failed" || st.run.phase === "stopped") return;
       turn++;
       cur = null;
       go({ phase: "lost" });
@@ -163,6 +182,12 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       if (!cur) return;
       cur.parts.push(b);
       cur.got += b.byteLength;
+      const t = performance.now();
+      if (t - drawn > 300) {
+        drawn = t;
+        const size = st.offer!.parcels[order[parcel]].files.find((x) => x.name === cur!.of)?.size ?? 0;
+        go(m.at((cur.got / (cur.size || 1)) * size));
+      }
       // мелкие куски склеиваем: большой Blob браузер держит на диске, а не в памяти
       if (cur.parts.length >= 128) cur.parts = [new Blob(cur.parts)];
     },
@@ -170,10 +195,18 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       const msg = raw as FromHost;
       if ("offer" in msg) {
         show({ offer: msg.offer });
-        if (root) void begin().catch(fail);
+        const first = fresh;
+        fresh = false;
+        // остановили сами, а связь моргнула — без спроса не продолжаем
+        if (root && !(st.run.phase === "stopped" && first)) void begin().catch(fail);
         return;
       }
-      if (st.run.phase !== "run") return;
+      if ("halt" in msg) return halted();
+      if ("start" in msg) {
+        started = msg.start === id;
+        return;
+      }
+      if (st.run.phase !== "run" || !started) return;
       const i = order[parcel];
       const closeFile = () => {
         const f = cur;
@@ -187,8 +220,10 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
         });
       };
       closeFile();
-      if ("file" in msg) cur = { name: msg.file, of: msg.of, size: msg.size, got: 0, parts: [] };
-      else if ("miss" in msg) show({ missed: st.missed + 1 });
+      if ("file" in msg) {
+        go({ now: st.offer!.parcels[i].title });
+        cur = { name: msg.file, of: msg.of, size: msg.size, got: 0, parts: [] };
+      } else if ("miss" in msg) show({ missed: st.missed + 1 });
       else if ("end" in msg) {
         parcel++;
         later(async () => {
@@ -199,7 +234,7 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
           go({ done: st.run.done + 1 });
           say({ ok: i });
         });
-      } else later(finish);
+      } else later(() => finish("done"));
     },
   });
   onState(st);
@@ -222,6 +257,10 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       }
       await saveReceipt();
       show({ gone: [] });
+    },
+    halt() {
+      say({ halt: true });
+      halted();
     },
     stop() {
       turn++;

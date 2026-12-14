@@ -142,11 +142,11 @@ export function Receive() {
         </div>
       </>,
     );
-  if (phase === "failed")
+  if (phase === "failed" || phase === "stopped")
     return card(
-      "Передача остановилась",
+      phase === "failed" ? "Передача остановилась" : "Остановлено",
       <>
-        <p>{st.error}</p>
+        <p>{phase === "failed" ? st.error : `Дошло ${run.done} из ${run.total}. Продолжить можно сейчас или в другой раз: дошедшее заново качаться не будет.`}</p>
         <div className={s.actions}>
           {target && (
             <button className="btn primary" onClick={() => start(() => again(target))}>
@@ -161,7 +161,7 @@ export function Receive() {
         </div>
       </>,
     );
-  if (running) return card(offer.full ? "Принимаю библиотеку" : "Принимаю музыку", <Progress run={run} note="Не гасите экран и не закрывайте Лиру." />);
+  if (running) return card(offer.full ? "Принимаю библиотеку" : "Принимаю музыку", <Progress run={run} note="Не гасите экран и не закрывайте Лиру." onHalt={() => guest.current?.halt()} />);
 
   const size = offer.parcels.reduce((n, p) => n + parcelSize(p), 0);
   const tight = free != null && !before && free < size + RESERVE;
@@ -189,20 +189,20 @@ export function Receive() {
             <Icon name={before.kind === "disk" ? "folder" : "music"} size={18} /> {before.kind === "disk" ? `В папку «${before.handle.name}», как в прошлый раз` : "Внутри Лиры, как в прошлый раз"}
           </button>
         )}
-        {folders && (
-          <button className={`btn ${before ? "" : "primary"}`} onClick={() => start(pickFolder)}>
-            <Icon name="folder" size={18} /> {before ? "В другую папку" : "В папку на устройстве"}
+        {before?.kind !== "browser" && (
+          <button className={`btn ${before ? "" : "primary"}`} onClick={() => start(pickInside)}>
+            <Icon name="music" size={18} /> Внутри Лиры
           </button>
         )}
-        {before?.kind !== "browser" && (
-          <button className={`btn ${before || folders ? "" : "primary"}`} onClick={() => start(pickInside)}>
-            <Icon name="music" size={18} /> Внутри Лиры
+        {folders && (
+          <button className="btn" onClick={() => start(pickFolder)}>
+            <Icon name="folder" size={18} /> {before ? "В другую папку" : "В папку на устройстве"}
           </button>
         )}
       </div>
       <p className={g.gateHint}>
         {folders
-          ? "Лучше папка: музыку видно другим плеерам, и её не сотрёт очистка браузера. Создайте новую, например «Лира» внутри «Music»."
+          ? "В папке музыку видно другим плеерам, но телефон просит доступ к ней при каждом запуске. Внутри Лиры вопросов не будет, только установите Лиру на экран, чтобы телефон не стёр музыку."
           : "Здесь браузер не умеет сохранять в папку, поэтому музыка будет внутри Лиры. Добавьте Лиру на экран «Домой», чтобы телефон её не стёр."}
       </p>
     </>,

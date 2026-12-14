@@ -38,7 +38,7 @@ const files = (page: Page) =>
 
 test("передача на телефон: первый раз, повтор без лишнего, обрыв", async ({ lira, page, browser, baseURL }) => {
   test.skip(lira.phone, "оба устройства открываем сами");
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const wire = relay();
   await wire(page.context());
   await lira.start();
@@ -100,6 +100,18 @@ test("передача на телефон: первый раз, повтор б
   const small = await files(phone);
   expect(Object.keys(small).filter((k) => /audio\.m4a/.test(k))).toEqual(["Снег/audio.m4a"]);
   expect(small["Снег/audio.wav"]).toBeUndefined();
+
+  // остановили на телефоне, продолжили с компьютера
+  const big = [1, 2, 3, 4].map((n) => ({ name: `Гудок - Длинный ${n}.wav`, mimeType: "audio/wav", buffer: tone(200 + n, 110, 44100) }));
+  await (await lira.add(big)).waitFor();
+  await offer("Оригинал");
+  await phone.getByRole("button", { name: /как в прошлый раз/ }).click({ timeout: 30_000 });
+  await expect(phone.getByText(/Гудок — Длинный/)).toBeVisible({ timeout: 20_000 });
+  await phone.getByRole("button", { name: "Остановить" }).click();
+  await expect(phone.getByText("Остановлено", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Продолжить" }).click();
+  await expect(phone.getByText("Музыка на месте")).toBeVisible({ timeout: 90_000 });
+  expect(Object.keys(await files(phone)).filter((k) => /^Длинный.*audio/.test(k))).toHaveLength(4);
   expect(errors).toEqual([]);
   await ctx.close();
 });

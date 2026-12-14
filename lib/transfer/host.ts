@@ -11,6 +11,9 @@ const PREPARE = 3;
 
 export interface Host {
   code: string;
+  /** Остановить, но связь не рвать: можно продолжить */
+  halt(): void;
+  resume(): void;
   stop(): void;
 }
 
@@ -30,11 +33,12 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
     return small ? { name: "audio.m4a", blob: small } : { name: f.name, blob: file };
   };
 
-  const serve = async (link: Link, need: [number, string[]][]) => {
+  const serve = async (link: Link, need: [number, string[]][], id: string) => {
     const my = ++turn;
     const live = () => my === turn;
     const say = (m: FromHost) => live() && link.send(m);
     acked = 0;
+    say({ start: id });
     const all = need.map(([i, names]) => offer.parcels[i]?.files.filter((f) => names.includes(f.name)) ?? []);
     const ready = new Map<number, Promise<{ name: string; blob: Blob }>>();
     const prepare = (k: number) => {
@@ -45,12 +49,13 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
       ready.set(k, p);
     };
     const m = meter(need.reduce((n, [i, names]) => n + parcelSize({ ...offer.parcels[i], files: offer.parcels[i].files.filter((f) => names.includes(f.name)) }), 0));
-    show({ phase: "run", done: 0, total: need.length, share: 0, left: null });
+    show({ ...idle("run"), total: need.length });
     for (let k = 0; k < need.length; k++) {
       const p = offer.parcels[need[k][0]];
       for (let j = k; j < k + PREPARE; j++) prepare(j);
       while (live() && k - acked >= AHEAD) await new Promise<void>((ok) => (wake = ok));
       if (!live()) return;
+      show({ now: p.title });
       for (const f of all[k]) {
         let got: { name: string; blob: Blob };
         try {
@@ -78,6 +83,12 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
     say({ all: true });
   };
 
+  const pause = () => {
+    turn++;
+    wake();
+    show({ phase: "stopped", now: null });
+  };
+
   const link = openLink("host", code, {
     open() {
       show({ phase: "ready" });
@@ -86,24 +97,33 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
     lost() {
       turn++;
       wake();
-      if (run.phase !== "done") show({ phase: "lost" });
+      if (run.phase !== "done") show({ phase: "lost", now: null });
     },
     offline: () => run.phase === "wait" && show({ phase: "offline" }),
     bytes() {},
     message(raw) {
       const msg = raw as FromGuest;
-      if ("need" in msg) void serve(link, msg.need).catch((e) => console.warn("Передача остановилась", e));
+      if ("need" in msg) void serve(link, msg.need, msg.run).catch((e) => console.warn("Передача остановилась", e));
       else if ("ok" in msg) {
         acked++;
         show({ done: acked });
         wake();
-      } else show({ phase: "done" });
+      } else if ("halt" in msg) pause();
+      else show({ phase: "done", now: null });
     },
   });
   onRun(run);
 
   return {
     code,
+    halt() {
+      link.send({ halt: true } satisfies FromHost);
+      pause();
+    },
+    resume() {
+      show({ phase: "ready" });
+      link.send({ offer } satisfies FromHost);
+    },
     stop() {
       turn++;
       wake();
