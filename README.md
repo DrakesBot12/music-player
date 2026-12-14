@@ -75,6 +75,7 @@ npm install
 npm run dev      # разработка: http://localhost:3000
 npm run build    # статический сайт в папке out/
 npm test         # проверить сборку (нужен установленный Google Chrome)
+npm run release  # выложить: проверки, сайт и GitHub одной командой
 ```
 
 `out/` — обычная статика: её можно открыть любым сервером (`npx serve out`) и выложить на Vercel, Netlify или GitHub Pages. Свой сервер приложению не нужен.

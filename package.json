@@ -8,7 +8,8 @@
     "build": "next build && node scripts/postexport.mjs out",
     "start": "next start",
     "lint": "eslint",
-    "test": "playwright test"
+    "test": "playwright test",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@mediabunny/aac-encoder": "^1.66.7",
