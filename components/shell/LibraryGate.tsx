@@ -1,6 +1,7 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
+import { APP_VERSION } from "@/lib/changelog";
 import { inApp } from "@/lib/native";
 import { startJoin } from "@/store/devices";
 import { useTouch } from "../hooks";
@@ -44,6 +45,7 @@ export function LibraryGate() {
           <LiraLogo size={64} className={s.gateLogo} />
           <h1>Лира</h1>
           <p>{progress?.total ? `Читаю библиотеку: ${progress.done} из ${progress.total}` : "Открываю библиотеку…"}</p>
+          <small className={s.gateVersion}>{APP_VERSION}</small>
         </div>
       </div>
     );
