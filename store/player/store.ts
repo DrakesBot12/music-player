@@ -43,6 +43,16 @@ export function trackChanged(id: string, startAt = 0): PlayerState["played"] {
   return played;
 }
 
+/**
+ * Трек не заиграл. Если его включали, идём к следующему: одна испорченная песня не должна останавливать музыку.
+ * Три подряд — значит, дело не в песне, останавливаемся. true — переходим дальше.
+ */
+export function brokenSkip(title: string, why: string, at = usePlayer.getState().index) {
+  const go = run.wanted && ++run.broken <= 3 && !!upNext(usePlayer.getState(), at);
+  toast(`«${title}» не играет: ${why}${go ? ". Включаю следующую" : ""}`, undefined, 7000);
+  return go;
+}
+
 export const usePlayer = create<PlayerState>((set, get) => {
   /** Загрузить трек по индексу очереди и (по желанию) запустить. */
   const loadIndex = async (i: number, autoplay = true, startAt = 0, record = true) => {
@@ -63,9 +73,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!url) {
       set({ buffering: false });
       syncStatus();
-      toast("Файл трека не найден");
+      const q = get().queue;
+      const at = q[i] === id ? i : q.indexOf(id);
+      run.wanted = autoplay;
+      if (at >= 0 && brokenSkip(t.title, "файла нет на месте", at)) {
+        set({ index: at });
+        void get().next();
+      }
       return;
     }
+    run.wanted = autoplay;
     // Пока искали файл, очередь могли переставить.
     const q = get().queue;
     const at = q[i] === id ? i : q.indexOf(id);
@@ -117,6 +134,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     async playList(ids, start = 0, wave = false, from = location.pathname + location.search) {
       if (!ids.length) return;
+      run.broken = 0;
       set({ wave, from });
       const { unshuffled, queue: was } = get();
       if (!sameContext(ids, unshuffled ?? was)) run.freshContext = true;

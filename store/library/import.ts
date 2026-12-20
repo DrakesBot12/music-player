@@ -1,7 +1,7 @@
 "use client";
 // Добавление треков: импорт с отменой и раскладка файлов, которые лежат не по формату.
 import type { Track } from "@/lib/types";
-import { removeEntry, extOf, listEntries } from "@/lib/storage/fs";
+import { removeEntry, deleteEntry, extOf, listEntries } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { isLossless } from "@/lib/library/compress";
 import { groupFiles, importGroup, findLooseFiles, type LooseFile } from "@/lib/library/import";
@@ -78,7 +78,7 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
       let n = 0;
       for (const src of left.files) {
         try {
-          await removeEntry(src.dir, src.name);
+          await deleteEntry(src.dir, src.name);
           dirs.add(src.dir);
           n++;
         } catch (e) {
@@ -141,13 +141,17 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
       };
 
       const added: string[] = [];
+      /** Не записались: называем, а не молчим */
+      const failed: string[] = [];
+      /** Пока добавляли, открыли другую библиотеку */
+      const away = () => get().root !== root || (!root && !isCloud());
       const moved: (typeof groups)[number][] = [];
       let skipped = 0;
       const dupGroups: (typeof groups)[number][] = [];
       let tooBig = 0;
       set({ importing: { done: 0, total: groups.length } });
       for (const g of groups) {
-        if (ctrl.signal.aborted) break;
+        if (ctrl.signal.aborted || away()) break;
         try {
           let t: Track | "duplicate" | null;
           if (root) t = await importGroup(root, g, isDuplicate);
@@ -162,15 +166,23 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
           else if (t) {
             added.push(t.id);
             moved.push(g);
-            if (!ctrl.signal.aborted) replaceTrack(t);
+            if (!ctrl.signal.aborted && !away()) replaceTrack(t);
           }
         } catch (e) {
           console.warn("Импорт не удался", g.audio.name, e);
+          failed.push(g.audio.name);
           if (!root) toast(`«${g.audio.name}» не загрузился: ${(e as Error).message}`);
         }
         set({ importing: { done: added.length + skipped + tooBig, total: groups.length } });
       }
 
+      if (away()) {
+        // песни уже лежат в той папке и найдутся, когда её откроют; в этот список они не попадают
+        importAbort = null;
+        if (get().importing) set({ importing: null });
+        toast(`Открыта другая библиотека, добавление остановлено. В прежнюю успело попасть: ${added.length}`, undefined, 9000);
+        return;
+      }
       if (ctrl.signal.aborted && guest()) {
         // Гость удалять не может — уже загруженное остаётся.
         logTracks("add", added.map((id) => get().byId[id]));
@@ -224,7 +236,10 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
       toast(
         (opts?.sources ? `Разложено треков: ${added.length}` : `Добавлено треков: ${added.length}`) +
           (skipped ? ` · повторы пропущены: ${skipped}` : "") +
-          (tooBig ? ` · больше 50 МБ, не загружены: ${tooBig}` : ""),
+          (tooBig ? ` · больше 50 МБ, не загружены: ${tooBig}` : "") +
+          (failed.length && root ? ` · не записались: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` и ещё ${failed.length - 3}` : ""}. Проверьте место на диске и попробуйте их ещё раз` : ""),
+        undefined,
+        failed.length ? 15_000 : undefined,
       );
     },
 

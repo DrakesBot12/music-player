@@ -32,6 +32,7 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
       await openRoot(root, kind);
     } catch (e) {
       console.warn("Библиотека не открылась", e);
+      if (get().root !== root) return; // уже открыта другая, эта больше не важна
       // Папки нет на месте: library.json прочитать тоже не вышло — не пишем в него до следующего открытия.
       writes.libFileLocked = true;
       set({ progress: null });
@@ -71,16 +72,19 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
         console.warn("Прошлая сверка не забылась", e);
         writes.libFileLocked = true;
       });
+    // пока читали, открыли другую библиотеку — эта уже не нужна
+    if (get().root !== root) return;
     const raw = got.state === "ok" ? got.value : null;
     const data = raw
       ? { ...emptyLibraryData(), ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } }
       : emptyLibraryData();
     set({ data });
-    if (cached?.length) {
+    if (cached?.length && get().root === root) {
       setTracks(cached);
       set({ status: "ready" });
     }
     await scan(root);
+    if (get().root !== root) return;
     set({ status: "ready" });
     void settleStats(get().data.history, get().byId);
   };
@@ -88,13 +92,23 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
   /** Перечитать папку. Ошибку (папки нет, доступ отозван) отдаёт тому, кто позвал. */
   const scan = async (root: FileSystemDirectoryHandle) => {
     set({ progress: { done: 0, total: 0 } });
+    const failed: string[] = [];
     try {
-      const tracks = await scanLibrary(root, (done, total) => {
-        if (done % 10 === 0 || done === total) set({ progress: { done, total } });
-      });
+      const tracks = await scanLibrary(
+        root,
+        (done, total) => {
+          if (get().root === root && (done % 10 === 0 || done === total)) set({ progress: { done, total } });
+        },
+        failed,
+      );
+      if (get().root !== root) return;
       setTracks(tracks);
     } finally {
-      set({ progress: null });
+      if (get().root === root) set({ progress: null });
+    }
+    if (failed.length) {
+      const names = failed.slice(0, 3).map((n) => `«${n}»`).join(", ");
+      toast(`Не прочитались папки: ${names}${failed.length > 3 ? ` и ещё ${failed.length - 3}` : ""}. Их песен нет в списке, файлы на месте`, undefined, 15_000);
     }
     checkLoose();
   };

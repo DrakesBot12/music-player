@@ -281,7 +281,8 @@ export function resumeMove() {
   else push(m.with.id, m.choice);
 }
 export const dropGone = async () => {
-  await guest?.dropGone();
+  const left = (await guest?.dropGone()) ?? 0;
+  if (left) toast(`Не удалились: ${left}. Возможно, файлы открыты в другой программе`, undefined, 8000);
   await useLibrary.getState().rescan();
 };
 

@@ -131,6 +131,23 @@ export async function removeEntry(dir: FileSystemDirectoryHandle, name: string, 
   }
 }
 
+/** Удалить и убедиться, что удалилось. Не вышло — ошибка; а чего и так нет, то не ошибка. */
+export async function deleteEntry(dir: FileSystemDirectoryHandle, name: string, recursive = false) {
+  try {
+    await dir.removeEntry(name, { recursive });
+  } catch (e) {
+    if ((e as DOMException)?.name !== "NotFoundError") throw e;
+  }
+}
+
+/** Почему не удалилось — словами */
+export function whyNotDeleted(e: unknown) {
+  const name = (e as DOMException)?.name;
+  if (name === "NotAllowedError" || name === "SecurityError") return "нет доступа к папке с музыкой";
+  if (name === "NoModificationAllowedError" || name === "InvalidModificationError") return "файл открыт в другой программе";
+  return "папка с музыкой сейчас недоступна";
+}
+
 export async function listEntries(dir: FileSystemDirectoryHandle) {
   const out: FileSystemHandle[] = [];
   for await (const h of dir.values()) out.push(h);

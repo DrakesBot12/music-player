@@ -4,7 +4,7 @@ import { mergeMeta, partOf, type Edits } from "../library/mergeMeta";
 import { same } from "../library/mergeShared";
 import { sanitizeMeta } from "../library/meta";
 import { classify, FONTS_DIR, SKIP_DIRS, TRACK_JSON } from "../library/scan";
-import { listEntries, readJSONChecked, removeEntry, tryGetFile, writeFile, writeJSON } from "../storage/fs";
+import { deleteEntry, listEntries, readJSONChecked, removeEntry, tryGetFile, writeFile, writeJSON } from "../storage/fs";
 import type { TrackMeta } from "../types";
 import { keepAwake, openLink } from "./link";
 import { idle, meter, type FromGuest, type FromHost, type Run } from "./messages";
@@ -67,7 +67,8 @@ export interface GuestState {
 export interface Guest {
   /** Куда сохранять выбрано — поехали */
   into(root: FileSystemDirectoryHandle): Promise<void>;
-  dropGone(): Promise<void>;
+  /** Сколько не удалилось */
+  dropGone(): Promise<number>;
   halt(): void;
   stop(): void;
 }
@@ -351,12 +352,19 @@ export function startGuest(code: string, from: string, home: Home, onState: (s: 
       }
     },
     async dropGone() {
+      const left: string[] = [];
       for (const d of st.gone) {
-        await removeEntry(root!, d, true);
-        delete receipt.tracks[d];
+        try {
+          await deleteEntry(root!, d, true);
+          delete receipt.tracks[d];
+        } catch (e) {
+          console.warn("Не удалилась", d, e);
+          left.push(d);
+        }
       }
       await saveReceipt();
-      show({ gone: [] });
+      show({ gone: left });
+      return left.length;
     },
     halt() {
       say({ halt: true });

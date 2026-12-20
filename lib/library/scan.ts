@@ -142,6 +142,8 @@ export async function scanTrackDir(dir: FileSystemDirectoryHandle): Promise<Trac
 export async function scanLibrary(
   root: FileSystemDirectoryHandle,
   onProgress?: (done: number, total: number) => void,
+  /** Сюда — папки, которые не прочитались */
+  failed?: string[],
 ): Promise<Track[]> {
   const dirs = (await listEntries(root)).filter(
     (e): e is FileSystemDirectoryHandle => e.kind === "directory" && !SKIP_DIRS.has(e.name),
@@ -158,6 +160,7 @@ export async function scanLibrary(
         if (t) out.push(t);
       } catch (e) {
         console.warn("Не удалось прочитать папку", d.name, e);
+        failed?.push(d.name);
       }
       onProgress?.(++done, dirs.length);
     }

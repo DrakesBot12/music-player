@@ -7,7 +7,7 @@ import { sleepTick, useSleep } from "@/store/sleep";
 import { useWave, warmWave } from "@/store/wave";
 import { resolveStyle } from "@/lib/defaults";
 import { playEnded, playLogged, playStarted, playTick } from "@/lib/stats/play";
-import { addToHistory, flushVolume, pushPosition, saveSession, syncStatus, trackChanged, updateMediaSession, usePlayer } from "./store";
+import { addToHistory, brokenSkip, flushVolume, pushPosition, saveSession, syncStatus, trackChanged, updateMediaSession, usePlayer } from "./store";
 import { upNext } from "./queue";
 import { run } from "./run";
 
@@ -62,7 +62,10 @@ export function wirePlayer() {
   });
   engine.on("error", () => {
     syncStatus();
-    toast(navigator.onLine === false ? "Нет интернета — трек не загрузился" : "Браузер не смог воспроизвести этот файл");
+    if (navigator.onLine === false) return toast("Нет интернета — трек не загрузился");
+    const s = P.getState();
+    const t = useLibrary.getState().byId[s.queue[s.index]];
+    if (brokenSkip(t?.title ?? "Трек", "файл повреждён или браузер его не понимает")) void s.next();
   });
   engine.on("blocked", () => toast("Браузер не дал включить звук сам — нажмите «Играть»", "play"));
   engine.on("ended", () => {
@@ -111,6 +114,7 @@ export function wirePlayer() {
       slowSince = 0;
       slowWarned = false;
     }
+    if (engine.sounding) run.broken = 0;
     const t = engine.currentTime;
     // Доиграл и пошёл снова (повтор одного) — это новое прослушивание.
     const cur = s.queue[s.index];
@@ -232,6 +236,7 @@ async function startCrossfade(seconds: number) {
   if (now.index !== index || n?.id !== id) return;
   playEnded("done");
   run.startedHow = "auto";
+  run.wanted = true;
   engine.crossfadeTo(url, seconds);
   P.setState({ queue: n.queue, index: n.index, time: 0, duration: t.duration ?? 0, played: trackChanged(id) });
   addToHistory(id);

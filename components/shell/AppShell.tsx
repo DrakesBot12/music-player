@@ -31,6 +31,7 @@ import { watchNewTracks } from "@/lib/wave/scan";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { cloudConfigured } from "@/lib/storage/cloud";
 import { useDevices, watchDevices } from "@/store/devices";
+import { watchUpdates } from "@/store/update";
 import { DropsPrompt } from "../devices/DropsPrompt";
 import { JoinDevice } from "../devices/JoinDevice";
 import { MoveModal } from "../devices/MoveModal";
@@ -66,15 +67,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     wirePlayer();
     useLibrary.getState().init();
+    let stopUpdates = () => {};
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      const reg = navigator.serviceWorker.register("/sw.js");
+      reg.catch(() => {});
+      stopUpdates = watchUpdates(reg);
     }
     const onInstall = (e: Event) => {
       e.preventDefault();
       useUI.setState({ installPrompt: e as Event & { prompt: () => Promise<void> } });
     };
     window.addEventListener("beforeinstallprompt", onInstall);
-    return () => window.removeEventListener("beforeinstallprompt", onInstall);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onInstall);
+      stopUpdates();
+    };
   }, []);
 
   useEffect(() => watchNewTracks(), []);

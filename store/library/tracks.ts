@@ -2,7 +2,7 @@
 // Правка трека: данные, обложка, фон, удаление.
 import { set as idbSet, del as idbDel } from "idb-keyval";
 import type { Track, TrackMeta } from "@/lib/types";
-import { readJSONChecked, writeJSON, writeFile, removeEntry, extOf } from "@/lib/storage/fs";
+import { readJSONChecked, writeJSON, writeFile, removeEntry, deleteEntry, whyNotDeleted, extOf } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { TRACK_JSON, scanTrackDir } from "@/lib/library/scan";
 import { toast } from "../ui";
@@ -96,7 +96,14 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
           return false;
         }
       } else if (!root) return false;
-      else await removeEntry(root, id, true);
+      else
+        try {
+          await deleteEntry(root, id, true);
+        } catch (e) {
+          console.warn("Не удалилась", id, e);
+          toast(`«${get().byId[id]?.title ?? id}» не удалилась: ${whyNotDeleted(e)}`, undefined, 8000);
+          return false;
+        }
       revokeTrackUrls(id);
       logTracks("delete", [get().byId[id]]);
       setTracks(get().tracks.filter((t) => t.id !== id));

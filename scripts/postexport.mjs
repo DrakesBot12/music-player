@@ -52,5 +52,7 @@ await collect(OUT, "/");
 const sw = path.join(OUT, "sw.js");
 const code = await readFile(sw, "utf8");
 if (!code.includes("const PAYLOAD = [];")) throw new Error("sw.js: нет места для списка PAYLOAD");
-await writeFile(sw, code.replace("const PAYLOAD = [];", `const PAYLOAD = ${JSON.stringify(payload)};`));
+if (!code.includes('const APP = "";')) throw new Error("sw.js: нет места для номера версии");
+const { version } = JSON.parse(await readFile("package.json", "utf8"));
+await writeFile(sw, code.replace("const PAYLOAD = [];", `const PAYLOAD = ${JSON.stringify(payload)};`).replace('const APP = "";', `const APP = "${version}";`));
 console.log(`postexport: данных страниц для работы без сети: ${payload.length}`);

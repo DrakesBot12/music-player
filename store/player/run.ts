@@ -22,5 +22,9 @@ export const run = {
   startedFrom: undefined as string | undefined,
   /** Что в очередь поставила волна, а не пользователь */
   wavePicks: new Set<string>(),
+  /** Трек должен был заиграть (а не просто встать на место после запуска) */
+  wanted: false,
+  /** Сколько треков подряд не заиграло: дальше не перебираем всю очередь */
+  broken: 0,
 };
 export const pendingLoad = () => run.resolvingToken !== 0;
