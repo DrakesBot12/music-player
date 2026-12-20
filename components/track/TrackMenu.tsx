@@ -4,6 +4,8 @@ import type { Track } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { useSleep } from "@/store/sleep";
+import { removeTrack } from "@/store/devices";
+import { useSync, withOthers } from "@/store/sync";
 import { useUI } from "@/store/ui";
 import { useMediaQuery } from "../hooks";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
@@ -31,6 +33,7 @@ export function TrackMenu({
   const [path, setPath] = useState(false);
   const cloudLib = useLibrary((s) => s.kind === "cloud");
   const canEdit = useLibrary((s) => s.kind !== "cloud" || s.isAdmin);
+  const shared = useSync(withOthers);
   const openingInfo = useRef(false);
   const lib = useLibrary.getState();
   const P = usePlayer.getState();
@@ -134,14 +137,29 @@ export function TrackMenu({
         ]
       : []),
     {
-      label: "Удалить из библиотеки",
+      label: shared ? "Удалить с этого устройства" : "Удалить из библиотеки",
       icon: "trash",
       danger: true,
       onClick: () => {
-        const what = cloudLib ? "из облака" : "вместе с папкой трека";
-        if (confirm(`Удалить «${track.title}» ${what}? Это нельзя отменить.`)) lib.deleteTrack(track.id);
+        const ask = shared
+          ? `Удалить файлы «${track.title}» с этого устройства? Лайк и место в плейлистах останутся, на других устройствах песня не пропадёт.`
+          : `Удалить «${track.title}» ${cloudLib ? "из облака" : "вместе с папкой трека"}? Это нельзя отменить.`;
+        if (confirm(ask)) void removeTrack(track, "here");
       },
     },
+    ...(shared
+      ? [
+          {
+            label: "Удалить везде",
+            icon: "trash" as const,
+            danger: true,
+            onClick: () => {
+              if (confirm(`Удалить «${track.title}» везде? Лайк и место в плейлистах пропадут на всех устройствах. Здесь файлы удалятся сразу, а другие устройства сначала спросят.`))
+                void removeTrack(track, "all");
+            },
+          },
+        ]
+      : []),
   ];
 
   if (tags) return <TagEditor track={track} onClose={onClose} />;

@@ -45,9 +45,11 @@ export interface LibState {
   switchLibrary(): Promise<void>;
   rescan(): Promise<void>;
   importFiles(files: { file: File; path: string }[], opts?: { sources?: Map<File, LooseFile> }): Promise<void>;
-  updateTrack(id: string, patch: Partial<TrackMeta>): Promise<void>;
+  /** auto — посчитала сама Лира; touch — руками поменяли файл рядом: lyrics, cover, background, stickers */
+  updateTrack(id: string, patch: Partial<TrackMeta>, opts?: { auto?: boolean; touch?: string }): Promise<void>;
   /** true — трек удалён; false — не получилось, причина уже показана */
-  deleteTrack(id: string): Promise<boolean>;
+  /** keepLinks — убрать только файлы: лайк и место в плейлистах останутся (песня есть на другом своём устройстве) */
+  deleteTrack(id: string, opts?: { keepLinks?: boolean }): Promise<boolean>;
   /** quiet — не считать это действием пользователя (статистика) */
   updateData(fn: (d: LibraryData) => LibraryData | void, opts?: { quiet?: boolean }): void;
   toggleLike(id: string): void;

@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { inApp } from "@/lib/native";
-import { nTracks } from "@/lib/plural";
+import { nTracks, plural } from "@/lib/plural";
 import { adoptRoot } from "@/lib/storage/fs";
-import { endJoin, missingFrom, startJoin, take, useDevices } from "@/store/devices";
+import { acceptJoin, endJoin, missingFrom, offerJoin, startJoin, take, useDevices } from "@/store/devices";
 import { useLibrary } from "@/store/library";
-import { joinSync } from "@/store/sync";
+import { useSync, withOthers } from "@/store/sync";
 import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
 import { Scanner } from "./Scanner";
@@ -22,7 +22,8 @@ export function JoinDevice() {
   const root = useLibrary((l) => l.root);
   const [slow, setSlow] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [joined, setJoined] = useState(false);
+  const stage = useDevices((d) => d.join?.stage);
+  const dropped = useDevices((d) => d.dropped);
   const near = useDevices((d) => (pc ? d.near[pc.id] : undefined));
   const choice = useDevices((d) => d.choice);
   const tracks = useLibrary((l) => l.byId);
@@ -34,21 +35,12 @@ export function JoinDevice() {
     return () => clearTimeout(timer);
   }, [code]);
 
+  const others = useSync(withOthers);
+
   const ready = status === "ready" && kind !== "cloud" && !!root;
   useEffect(() => {
-    if (!pc || !ready || joined) return;
-    let off = false;
-    joinSync(pc.key).then(
-      () => !off && setJoined(true),
-      (e) => {
-        console.warn(e);
-        if (!off) setNote("Не получилось записать в папку с музыкой. Проверьте, что она на месте.");
-      },
-    );
-    return () => {
-      off = true;
-    };
-  }, [pc, ready, joined]);
+    if (pc && ready) void offerJoin();
+  }, [pc, ready]);
 
   const into = async (pick: () => Promise<Target>) => {
     setNote(null);
@@ -62,7 +54,7 @@ export function JoinDevice() {
     }
   };
 
-  const count = missingFrom(near, choice, tracks, data);
+  const count = missingFrom(near, choice, tracks, data, dropped);
   const box = (title: string, body: React.ReactNode) => (
     <Modal sheet title={title} onClose={endJoin}>
       <div className={s.form}>
@@ -138,13 +130,52 @@ export function JoinDevice() {
       </>,
     );
   }
+  if (stage === "ask") {
+    const mine = [
+      data.liked.length && `${data.liked.length} ${plural(data.liked.length, "лайк", "лайка", "лайков")}`,
+      data.playlists.length && `${data.playlists.length} ${plural(data.playlists.length, "плейлист", "плейлиста", "плейлистов")}`,
+    ].filter(Boolean);
+    return box(
+      "Сложить лайки вместе?",
+      <>
+        {mine.length > 0 && (
+          <p>
+            Здесь {mine.join(" и ")}. После подключения к «{pc.name}» лайки, плейлисты и история с обоих устройств сложатся в общие списки.
+          </p>
+        )}
+        {others && <p>Сейчас это устройство подключено к другим. От них оно отключится.</p>}
+        <p>Сначала сохраню копию здешних списков. Вернуть их можно будет 30 дней: «Настройки», «Мои устройства».</p>
+        <div className={s.actions}>
+          <button className="btn primary" onClick={() => void acceptJoin()}>
+            Сложить вместе
+          </button>
+          <button className="btn" onClick={endJoin}>
+            Не подключать
+          </button>
+        </div>
+      </>,
+    );
+  }
+  if (stage === "failed")
+    return box(
+      "Не подключилось",
+      <>
+        <p>Не получилось записать в папку с музыкой. Проверьте, что она на месте и на устройстве есть свободное место.</p>
+        <div className={s.actions}>
+          <button className="btn primary" onClick={() => void acceptJoin()}>
+            Попробовать снова
+          </button>
+        </div>
+      </>,
+    );
+  if (stage !== "joined") return box("Подключаю…", <p>Соединяю с «{pc.name}»…</p>);
   return box(
-    joined ? "Подключено" : "Подключаю…",
+    "Подключено",
     <>
       <p className={s.big}>
         <Icon name="check" size={18} /> {pc.name}
       </p>
-      <p>Лайки, плейлисты и история теперь общие. То, что было на каждом устройстве, сложилось вместе.</p>
+      <p>Лайки, плейлисты и история теперь общие.</p>
       {near && <p>{count ? `Там есть песни, которых здесь нет: ${nTracks(count)}.` : "Вся музыка оттуда уже здесь."}</p>}
       <div className={s.actions}>
         {count > 0 && (

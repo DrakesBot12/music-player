@@ -11,12 +11,13 @@ import {
   openBrowserRoot,
   forgetRoot,
   readJSONChecked,
-  writeFile,
   getSavedKind,
   saveCloudKind,
 } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { LIBRARY_JSON, scanLibrary } from "@/lib/library/scan";
+import { backupLibrary } from "@/lib/library/backup";
+import { forgetBase } from "@/lib/sync/file";
 import { toast } from "../ui";
 import { openStats, settleStats } from "@/lib/stats/folder";
 import { type LibState } from "./types";
@@ -48,13 +49,12 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
     const cached = await idbGet<Track[]>(indexKey(kind));
     const got = await readJSONChecked<LibraryData>(root, LIBRARY_JSON);
     writes.libFileLocked = false;
+    writes.libLost = got.state !== "ok";
     if (got.state === "broken") {
       if (got.text != null) {
         // Битый JSON: откладываем копию и начинаем заново.
-        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-        const bak = `library.json.bak-${stamp}`;
-        await writeFile(root, bak, got.text).then(
-          () => toast(`library.json повреждён — копия сохранена в ${bak}, плейлисты и лайки начаты заново`, undefined, 12000),
+        await backupLibrary(root, got.text).then(
+          (bak) => toast(`library.json повреждён — копия сохранена в ${bak}, плейлисты и лайки начаты заново`, undefined, 12000),
           () => {
             writes.libFileLocked = true;
             toast("library.json повреждён, а копию сделать не вышло — изменения не сохраняются, чтобы его не затереть", undefined, 12000);
@@ -66,6 +66,11 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
         toast("library.json не прочитался — плейлисты и лайки не сохраняются, пока не откроете библиотеку заново", undefined, 12000);
       }
     }
+    if (writes.libLost)
+      await forgetBase(root).catch((e) => {
+        console.warn("Прошлая сверка не забылась", e);
+        writes.libFileLocked = true;
+      });
     const raw = got.state === "ok" ? got.value : null;
     const data = raw
       ? { ...emptyLibraryData(), ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } }

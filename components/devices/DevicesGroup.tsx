@@ -4,7 +4,7 @@ import { me } from "@/lib/devices/me";
 import { nTracks } from "@/lib/plural";
 import { missingFrom, moving, push, startJoin, take, useDevices } from "@/store/devices";
 import { useLibrary } from "@/store/library";
-import { turnSyncOff, useSync } from "@/store/sync";
+import { disconnect, turnSyncOff, undoJoin, useSync } from "@/store/sync";
 import { toast } from "@/store/ui";
 import { useTouch } from "../hooks";
 import { Block, Group } from "../settings/ui";
@@ -22,7 +22,11 @@ const clock = (at: number) =>
 /** Настройки → «Мои устройства»: кто подключён, перенос музыки, подключить и отключить */
 export function DevicesGroup() {
   const touch = useTouch();
-  const { devices, at, failed } = useSync();
+  const { devices, at, failed, before } = useSync();
+  const dropped = useDevices((d) => d.dropped);
+  const [wait, setWait] = useState(false);
+  // чтение часов при отрисовке не обновится само, поэтому один раз при открытии настроек
+  const [opened] = useState(() => Date.now());
   const near = useDevices((d) => d.near);
   const move = useDevices((d) => d.move);
   const choice = useDevices((d) => d.choice);
@@ -44,9 +48,38 @@ export function DevicesGroup() {
     await turnSyncOff().catch(() => toast("Не получилось: папка с музыкой сейчас недоступна"));
   };
 
+  const work = async (job: () => Promise<void>) => {
+    setWait(true);
+    try {
+      await job();
+      return true;
+    } catch (e) {
+      console.warn(e);
+      toast("Не получилось. Нужен интернет и доступ к папке с музыкой, попробуйте ещё раз", undefined, 6000);
+      return false;
+    } finally {
+      setWait(false);
+    }
+  };
+  const part = async (d: { id: string; name: string }) => {
+    const old = Object.values(devices).filter((x) => !x.gone && !x.pub && x.id !== d.id && x.id !== self.id);
+    const again = old.length ? ` Эти устройства придётся подключить заново: ${old.map((x) => x.name).join(", ")}.` : "";
+    if (!confirm(`Отключить «${d.name}»? Общих лайков и плейлистов у него больше не будет, даже если сейчас он выключен или потерян. Музыка, которая уже на нём, останется там.${again}`)) return;
+    if (await work(() => disconnect(d.id))) toast(`«${d.name}» отключён`, "check");
+  };
+  const undo = async () => {
+    if (
+      !confirm(
+        `Вернуть здешние лайки, плейлисты и историю, какими они были до подключения «${before!.name}»? ${before!.way === "in" ? "Это устройство отключится от остальных" : `«${before!.name}» отключится`}. Изменённое после подключения уйдёт в запасной файл в папке с музыкой.`,
+      )
+    )
+      return;
+    if (await work(undoJoin)) toast("Лайки и плейлисты как до подключения", "check");
+  };
+
   const row = (d: { id: string; name: string; at: number }) => {
     const n = near[d.id];
-    const fresh = missingFrom(n, choice, tracks, data);
+    const fresh = missingFrom(n, choice, tracks, data, dropped);
     const busy = moving(move);
     let text = `Последний раз на связи: ${day(d.at)}. Чтобы перенести музыку, откройте там Лиру.`;
     if (n?.ids) text = fresh ? `На связи. Там ${nTracks(n.count)}, здесь не хватает: ${fresh}.` : "На связи. Вся музыка оттуда уже здесь.";
@@ -56,9 +89,12 @@ export function DevicesGroup() {
         <div>
           <b>{d.name}</b>
           <p>{text}</p>
+          <button className={s.part} disabled={wait || (busy && move!.with.id === d.id)} onClick={() => void part(d)} aria-label={`Отключить «${d.name}»`}>
+            Отключить
+          </button>
         </div>
         {busy && move!.with.id === d.id ? (
-          <div>
+          <div className={s.acts}>
             <button className="btn small primary" onClick={() => useDevices.setState({ open: true, choose: null })}>
               {move!.run.total ? `Переносится: ${Math.round(move!.run.share * 100)}%` : "Переносится…"}
             </button>
@@ -66,7 +102,7 @@ export function DevicesGroup() {
         ) : (
           n &&
           (n.ids || !self.phone) && (
-            <div>
+            <div className={s.acts}>
               <button className="btn small ghost" disabled={busy} onClick={() => useDevices.setState({ open: true, choose: d.id })}>
                 Изменить
               </button>
@@ -107,6 +143,18 @@ export function DevicesGroup() {
           )}
         </div>
       </Block>
+      {before && opened - before.at < 30 * 86400_000 && (
+        <Block>
+          <p>
+            {new Date(before.at).toLocaleDateString("ru", { day: "numeric", month: "long" })} подключили «{before.name}», и списки сложились вместе. Копия прежних лайков и плейлистов сохранена.
+          </p>
+          <div className={u.buttons}>
+            <button className="btn" disabled={wait} onClick={() => void undo()}>
+              Вернуть как было до подключения
+            </button>
+          </div>
+        </Block>
+      )}
       {adding && <AddDevice onClose={closeAdd} />}
     </Group>
   );

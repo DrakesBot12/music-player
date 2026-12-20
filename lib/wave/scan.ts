@@ -38,7 +38,7 @@ async function scanNewTracks() {
       const now = useLibrary.getState();
       const cur = now.byId[t.id];
       if (now.kind !== kind || !cur) return;
-      if (f || g?.length || tried) void now.updateTrack(t.id, { tags: { ...cur.tags, ...(f ? { f } : {}), ...(g?.length ? { g } : {}), ...(tried ? { tried } : {}) } });
+      if (f || g?.length || tried) void now.updateTrack(t.id, { tags: { ...cur.tags, ...(f ? { f } : {}), ...(g?.length ? { g } : {}), ...(tried ? { tried } : {}) } }, { auto: true });
       await sleep(PAUSE);
     }
   } finally {

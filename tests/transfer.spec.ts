@@ -25,24 +25,52 @@ function relay() {
     });
 }
 
-/** Облачная коробка синхронизации: номер версии и зашифрованный текст */
+/** Облачные коробки синхронизации: у каждой номер версии и зашифрованный текст */
 function box() {
-  let rev = 0;
-  let data = "";
+  const all = new Map<string, { rev: number; data: string }>();
   const seen: string[] = [];
   return {
     seen,
+    all,
     on: (p: Page) =>
-      p.route(/rpc\/sync_(get|put)/, (r) => {
+      p.route(/rpc\/sync_(get|put|drop)/, (r) => {
         const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
         if (r.request().method() === "OPTIONS") return r.fulfill({ headers });
         const q = r.request().postDataJSON();
-        if (r.request().url().includes("sync_get")) return r.fulfill({ headers, json: rev ? { rev, data: q.known === rev ? null : data } : null });
-        if (q.expect !== rev) return r.fulfill({ headers, json: null });
-        seen.push((data = q.body));
-        return r.fulfill({ headers, json: ++rev });
+        const b = all.get(q.box);
+        const url = r.request().url();
+        if (url.includes("sync_drop")) {
+          all.delete(q.box);
+          return r.fulfill({ headers, status: 204 });
+        }
+        if (url.includes("sync_get")) return r.fulfill({ headers, json: b ? { rev: b.rev, data: q.known === b.rev ? null : b.data } : null });
+        if (q.expect !== (b?.rev ?? 0)) return r.fulfill({ headers, json: null });
+        seen.push(q.body);
+        all.set(q.box, { rev: (b?.rev ?? 0) + 1, data: q.body });
+        return r.fulfill({ headers, json: (b?.rev ?? 0) + 1 });
       }),
   };
+}
+
+const json = (page: Page, path: string) =>
+  page.evaluate(async (path) => {
+    let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("library");
+    const parts = path.split("/");
+    for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p);
+    return JSON.parse(await (await (await dir.getFileHandle(parts.at(-1)!)).getFile()).text());
+  }, path);
+
+/** Пункт меню песни в «Треках» */
+async function menu(page: Page, title: string, item: string) {
+  await page.goto("/library/");
+  await page.locator("#main-scroll").getByText(title, { exact: true }).first().click({ button: "right", timeout: 20_000 });
+  await page.getByRole("menuitem", { name: item }).click();
+}
+async function retitle(page: Page, title: string, field: string, value: string) {
+  await menu(page, title, "О треке и редактирование");
+  await page.locator(`span.label:text-is("${field}") + input`).fill(value);
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await page.waitForTimeout(800);
 }
 
 const files = (page: Page) =>
@@ -56,14 +84,20 @@ const files = (page: Page) =>
     return out;
   });
 
-/** «Добавить устройство» на одном, ссылка из QR — на другом. inside — ещё выбрать, где хранить музыку */
-async function pair(page: Page, other: Page, inside: boolean) {
+/** «Добавить устройство» на одном, ссылка из QR — на другом. inside — ещё выбрать, где хранить музыку; merge — у другого свои лайки */
+async function pair(page: Page, other: Page, inside: boolean, merge = false) {
   await page.goto("/settings/");
   await page.getByRole("button", { name: "Добавить устройство" }).click();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Скопировать ссылку" }).click();
   await other.goto(await page.evaluate(() => navigator.clipboard.readText()));
   if (inside) await other.getByRole("button", { name: "Внутри Лиры", exact: true }).click({ timeout: 30_000 });
+  if (merge) {
+    // своё у второго есть: сначала спрашивает, а компьютер ждёт
+    await expect(other.getByRole("dialog", { name: "Сложить лайки вместе?" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("прочитал код. Закончите подключение на нём.")).toBeVisible();
+    await other.getByRole("button", { name: "Сложить вместе" }).click();
+  }
   await expect(other.getByRole("dialog", { name: "Подключено" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("dialog", { name: "Подключено" })).toBeVisible({ timeout: 30_000 });
 }
@@ -134,6 +168,25 @@ test("мои устройства: подключить, перенести му
   expect(small["Снег/audio.wav"]).toBeUndefined();
   await phone.getByRole("button", { name: "Хорошо" }).click();
 
+  // название поправили на телефоне, альбом — на компьютере: после переноса целы оба
+  await retitle(phone, "Снег", "Название", "Снег (мой)");
+  await retitle(page, "Снег", "Альбом", "Зима");
+  // на компьютере под именем «Вечер» теперь другая песня: здешняя не пропадает и не получает чужого
+  await (await lira.add([{ name: "Другие - Вечер.wav", mimeType: "audio/wav", buffer: tone(550, 15) }])).waitFor();
+  await phone.goto("/settings/");
+  await row.getByRole("button", { name: "Изменить" }).click({ timeout: 20_000 });
+  await expect(phone.getByRole("button", { name: /Забрать · 1 трек/ })).toBeVisible({ timeout: 20_000 });
+  await phone.getByRole("button", { name: /Забрать · 1 трек/ }).click();
+  await expect(phone.getByText(/Дошло: /)).toBeVisible({ timeout: 60_000 });
+  const snow = await json(phone, "Снег/track.json");
+  expect([snow.title, snow.album]).toEqual(["Снег (мой)", "Зима"]);
+  const both = await files(phone);
+  expect(both["Вечер (2)/audio.wav"]).toBe(small["Вечер/audio.wav"]);
+  expect(Object.keys(both).filter((k) => /^Вечер\/audio\./.test(k))).toHaveLength(1);
+  expect((await json(phone, "Вечер/track.json")).artist).toBe("Другие");
+  expect((await json(phone, "Вечер (2)/track.json")).artist).toBe("Город");
+  await phone.getByRole("button", { name: "Хорошо" }).click();
+
   // начали с компьютера, остановили на телефоне, продолжили с компьютера
   const big = [1, 2, 3, 4].map((n) => ({ name: `Гудок - Длинный ${n}.wav`, mimeType: "audio/wav", buffer: tone(200 + n, 110, 44100) }));
   await (await lira.add(big)).waitFor();
@@ -154,13 +207,13 @@ test("мои устройства: подключить, перенести му
 
 test("лайки сверяются между устройствами, в том числе поставленные без сети", async ({ lira, page, browser, baseURL }) => {
   test.skip(lira.phone, "оба устройства открываем сами");
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const wire = relay();
   const cloud = box();
   await wire(page.context());
   await cloud.on(page);
   await lira.start();
-  await (await lira.add(TRACKS.slice(0, 3))).waitFor();
+  await (await lira.add()).waitFor();
   const like = (on: Page) => on.keyboard.press("KeyL");
   const liked = async (on: Page, name: string, n: number) => {
     await on.goto("/liked/");
@@ -188,7 +241,7 @@ test("лайки сверяются между устройствами, в то
   await other.waitForTimeout(600);
   await like(other);
   await other.waitForTimeout(900);
-  await pair(page, other, false);
+  await pair(page, other, false, true);
   await other.getByRole("button", { name: /Готово|Потом/ }).click();
   await liked(other, "Сияние", 1);
   await liked(other, "Снег", 1);
@@ -214,13 +267,43 @@ test("лайки сверяются между устройствами, в то
   expect(cloud.seen.length).toBeGreaterThan(1);
   expect(cloud.seen.join("")).not.toContain("Сияние");
 
-  // отключили второе — у первого его больше нет в списке
-  await other.goto("/settings/");
-  await other.getByRole("button", { name: "Отключить это устройство" }).click();
-  await expect(other.getByRole("button", { name: "Отключить это устройство" })).toHaveCount(0);
-  await other.waitForTimeout(2000);
-  await ctx.close();
+  // удалили только здесь: лайк общий и остаётся у второго
+  await menu(page, "Вечер", "Удалить с этого устройства");
+  await page.waitForTimeout(4000);
+  await liked(other, "Вечер", 1);
+
+  // удалили везде: второй сначала спрашивает
+  await menu(page, "Снег", "Удалить везде");
+  const ask = other.getByRole("dialog", { name: "Удалить песню и отсюда?" });
+  await other.reload();
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  await expect(ask.getByText("Мята — Снег")).toBeVisible();
+  await ask.getByRole("button", { name: "Удалить", exact: true }).click();
+  await other.goto("/library/");
+  await expect(second.getByText("Снег", { exact: true })).toHaveCount(0, { timeout: 10_000 });
+  await liked(other, "Снег", 0);
+
+  // library.json пропал, а лайк поставили раньше, чем сверились: остальные лайки не стираются
+  await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("library")).removeEntry("library.json"));
+  await lira.play("Сияние");
+  await like(page);
+  await page.waitForTimeout(5000);
+  await liked(other, "Вечер", 1);
+  await liked(other, "Сияние", 1);
+
+  // вернуть как было до подключения: второе устройство отключается, хоть его и нет рядом
+  await ctx.setOffline(true);
   await page.goto("/settings/");
-  await expect(page.getByRole("button", { name: "Добавить устройство" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Отключить это устройство" })).toHaveCount(0, { timeout: 20_000 });
+  await page.getByRole("button", { name: "Вернуть как было до подключения" }).click();
+  await expect(page.getByText("Лайки и плейлисты как до подключения")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("group", { name: "Компьютер" })).toHaveCount(0);
+  await liked(page, "Сияние", 1);
+  await liked(page, "Вечер", 0);
+  // у отключённого старого ключа больше ничего не открывает
+  await ctx.setOffline(false);
+  await other.goto("/settings/");
+  await expect(other.getByText(/Это устройство отключили/)).toBeVisible({ timeout: 20_000 });
+  await expect(other.getByRole("button", { name: "Отключить это устройство" })).toHaveCount(0);
+  expect(cloud.all.size).toBe(2);
+  await ctx.close();
 });

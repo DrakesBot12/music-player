@@ -126,6 +126,8 @@ export interface TrackMeta {
   overrides?: TrackStyleOverrides;
   /** Метки и измерения звука для «Моей волны» */
   tags?: TrackTags;
+  /** Что меняли руками и когда: при переносе побеждает более поздняя правка (lib/library/mergeMeta.ts) */
+  edits?: Record<string, number>;
   /** На кассете есть наклейки (сами они — в stickers.json рядом) */
   stickers?: boolean;
 }

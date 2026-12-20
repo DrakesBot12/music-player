@@ -1,9 +1,14 @@
 // Сторона, которая принимает музыку и раскладывает её по папкам.
-import { classify, FONTS_DIR, SKIP_DIRS } from "../library/scan";
-import { listEntries, readJSONChecked, removeEntry, writeFile, writeJSON } from "../storage/fs";
+import { clash } from "../devices/marks";
+import { mergeMeta, partOf, type Edits } from "../library/mergeMeta";
+import { same } from "../library/mergeShared";
+import { sanitizeMeta } from "../library/meta";
+import { classify, FONTS_DIR, SKIP_DIRS, TRACK_JSON } from "../library/scan";
+import { listEntries, readJSONChecked, removeEntry, tryGetFile, writeFile, writeJSON } from "../storage/fs";
+import type { TrackMeta } from "../types";
 import { keepAwake, openLink } from "./link";
 import { idle, meter, type FromGuest, type FromHost, type Run } from "./messages";
-import type { Offer } from "./offer";
+import type { Offer, Parcel } from "./offer";
 import { checkSpace, LowSpace } from "./space";
 
 /** Памятка в папке: что и каким уже передано. По ней второй раз едет только новое. */
@@ -11,8 +16,43 @@ const RECEIPT = "lira-transfer.json";
 interface Receipt {
   version: 1;
   /** by — с какого устройства: нет песни на другом — это не «удалили» */
-  tracks: Record<string, { audio?: string; stamps: Record<string, string>; by?: string }>;
+  tracks: Record<string, Note>;
 }
+/** kept — какими файлы были сразу после записи: стали другими — здесь их меняли */
+interface Note {
+  audio?: string;
+  stamps: Record<string, string>;
+  kept?: Record<string, string>;
+  by?: string;
+}
+
+/** Что знает о песнях сама библиотека */
+export interface Home {
+  /** Приметы здешней песни из этой папки */
+  mark(dir: string): string | undefined;
+  /** Под теми же именами там другие песни: свои переименовать */
+  split(theirs: Map<string, string | undefined>): Promise<void>;
+  /** Удалили здесь — обратно не везти */
+  dropped(dir: string): boolean;
+  /** Поменялись файлы песни: показанные обложка и фон устарели */
+  changed(dir: string): void;
+}
+
+const stampOf = async (dir: FileSystemDirectoryHandle, name: string) => {
+  const f = await tryGetFile(dir, name);
+  return f ? `${f.size}:${f.lastModified}` : null;
+};
+/** Здесь файл не трогали после прошлого переноса. Старая памятка помнит только размер. */
+async function untouched(dir: FileSystemDirectoryHandle, name: string, note: Note | undefined) {
+  const now = await stampOf(dir, name);
+  if (!now || !note) return false;
+  const was = note.kept?.[name];
+  return was ? was === now : note.stamps[name]?.split(":")[0] === now.split(":")[0];
+}
+const readMeta = async (dir: FileSystemDirectoryHandle) => {
+  const got = await readJSONChecked<TrackMeta>(dir, TRACK_JSON);
+  return got.state === "ok" ? got.value : null;
+};
 
 export interface GuestState {
   run: Run;
@@ -33,7 +73,7 @@ export interface Guest {
 }
 
 /** from — чья это музыка: номер устройства */
-export function startGuest(code: string, from: string, onState: (s: GuestState) => void): Guest {
+export function startGuest(code: string, from: string, home: Home, onState: (s: GuestState) => void): Guest {
   let st: GuestState = { run: idle("wait"), offer: null, missed: 0, gone: [], error: null };
   const show = (p: Partial<GuestState>) => onState((st = { ...st, ...p }));
   const go = (p: Partial<Run>) => show({ run: { ...st.run, ...p } });
@@ -86,22 +126,76 @@ export function startGuest(code: string, from: string, onState: (s: GuestState) 
     await writeJSON(root!, RECEIPT, receipt);
   };
 
-  /** Чего не хватает. Папку, которая появилась не от нас, не перезаписываем — только дополняем. */
+  /**
+   * Что взять из песни, которая здесь уже есть. Изменённое здесь перекрывает только более поздняя правка оттуда;
+   * папку, которая появилась не от нас, дополняем.
+   */
+  const changes = async (dir: FileSystemDirectoryHandle, p: Parcel) => {
+    const note = receipt.tracks[p.dir];
+    const diff = p.files.filter((f) => note?.stamps[f.name] !== f.stamp);
+    if (!diff.length) return [];
+    const have = (await listEntries(dir)).map((e) => e.name);
+    const mine: Edits = (await readMeta(dir))?.edits ?? {};
+    const later = (part: string) => (p.edits?.[part] ?? 0) - (mine[part] ?? 0);
+    const out: string[] = [];
+    for (const f of diff) {
+      let take: boolean;
+      const part = partOf(f.name);
+      const d = part ? later(part) : 0;
+      if (f.audio) take = !!note?.audio || !classify(have).audio;
+      else if (f.name === TRACK_JSON) take = !!note || !have.includes(f.name) || Object.keys(p.edits ?? {}).some((k) => later(k) > 0);
+      else if (d) take = d > 0;
+      else if (have.includes(f.name)) take = await untouched(dir, f.name, note);
+      else take = !part || !have.some((n) => partOf(n) === part && !note?.stamps[n]);
+      if (take) out.push(f.name);
+    }
+    return out;
+  };
+
+  /** track.json сливаем по полям: название могли поправить там, а метки — здесь */
+  const storeMeta = async (dir: FileSystemDirectoryHandle, p: Parcel, body: Blob, note: Note) => {
+    const mine = await readMeta(dir);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await body.text());
+    } catch {
+      raw = null;
+    }
+    if (!mine || !raw) {
+      if (!mine) await writeFile(dir, TRACK_JSON, body);
+      return;
+    }
+    const theirs = sanitizeMeta(raw, mine);
+    const clean = await untouched(dir, TRACK_JSON, note);
+    const merged = JSON.parse(JSON.stringify(mergeMeta(mine, theirs, clean))) as TrackMeta;
+    await writeJSON(dir, TRACK_JSON, merged);
+    // там убрали текст, обложку или фон позже, чем меняли здесь
+    for (const n of (await listEntries(dir)).map((e) => e.name)) {
+      const part = partOf(n);
+      if (!part || (theirs.edits?.[part] ?? 0) <= (mine.edits?.[part] ?? 0) || p.files.some((f) => partOf(f.name) === part)) continue;
+      await removeEntry(dir, n);
+      home.changed(p.dir);
+    }
+    // здешние правки без отметки времени (сделаны до 2.12) при следующем переносе тоже должны уцелеть
+    if (!clean && !same(merged, JSON.parse(JSON.stringify(theirs)))) (note.kept ??= {})[TRACK_JSON] = "own";
+  };
+
+  /** Чего не хватает */
   const plan = async (offer: Offer) => {
-    const dirs = new Map((await listEntries(root!)).filter((e) => e.kind === "directory").map((e) => [e.name, e as FileSystemDirectoryHandle]));
+    const list = async () => new Map((await listEntries(root!)).filter((e) => e.kind === "directory").map((e) => [e.name, e as FileSystemDirectoryHandle]));
+    let dirs = await list();
+    const other = offer.parcels.filter((p) => dirs.has(p.dir) && clash(p.mark, home.mark(p.dir)));
+    if (other.length) {
+      await home.split(new Map(offer.parcels.map((p) => [p.dir, p.mark])));
+      dirs = await list();
+      for (const p of other) if (!dirs.has(p.dir)) delete receipt.tracks[p.dir];
+    }
     const need: [number, string[]][] = [];
     for (const [i, p] of offer.parcels.entries()) {
       if (SKIP_DIRS.has(p.dir) && p.dir !== FONTS_DIR) continue;
-      const known = receipt.tracks[p.dir];
       const dir = dirs.get(p.dir);
-      let names: string[];
-      if (!dir) names = p.files.map((f) => f.name);
-      else if (known) names = p.files.filter((f) => known.stamps[f.name] !== f.stamp).map((f) => f.name);
-      else {
-        const have = (await listEntries(dir)).map((e) => e.name);
-        const audio = !!classify(have).audio;
-        names = p.files.filter((f) => (f.audio ? !audio : !have.includes(f.name))).map((f) => f.name);
-      }
+      if (!dir && home.dropped(p.dir)) continue;
+      const names = dir ? await changes(dir, p) : p.files.map((f) => f.name);
       if (names.length) need.push([i, names]);
     }
     const sent = new Set(offer.parcels.map((p) => p.dir));
@@ -149,9 +243,21 @@ export function startGuest(code: string, from: string, onState: (s: GuestState) 
     const info = p.files.find((x) => x.name === f.of);
     if (!info) return;
     const dir = await root!.getDirectoryHandle(p.dir, { create: true });
-    await writeFile(dir, f.name, new Blob(f.parts));
+    const body = new Blob(f.parts);
     const note = (receipt.tracks[p.dir] ??= { stamps: {} });
     note.by = from;
+    const part = p.dir === FONTS_DIR || info.audio ? null : partOf(f.name);
+    if (f.name === TRACK_JSON) {
+      if (note.kept) delete note.kept[f.name];
+      await storeMeta(dir, p, body, note);
+    } else await writeFile(dir, f.name, body);
+    if (part) {
+      // обложка или фон сменились вместе с расширением: прежний файл показался бы вместо нового
+      if (part !== "lyrics") for (const e of await listEntries(dir)) if (partOf(e.name) === part && !p.files.some((x) => x.name === e.name)) await removeEntry(dir, e.name);
+      home.changed(p.dir);
+    }
+    note.kept ??= {};
+    if (f.name !== TRACK_JSON || !note.kept[f.name]) note.kept[f.name] = (await stampOf(dir, f.name)) ?? "";
     if (info.audio) {
       // то же самое в другом качестве: прежний файл больше не нужен
       if (note.audio && note.audio !== f.name) await removeEntry(dir, note.audio);

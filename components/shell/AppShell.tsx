@@ -31,6 +31,7 @@ import { watchNewTracks } from "@/lib/wave/scan";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { cloudConfigured } from "@/lib/storage/cloud";
 import { useDevices, watchDevices } from "@/store/devices";
+import { DropsPrompt } from "../devices/DropsPrompt";
 import { JoinDevice } from "../devices/JoinDevice";
 import { MoveModal } from "../devices/MoveModal";
 import s from "./shell.module.css";
@@ -128,6 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <FullscreenPlayer />
       <DropZone />
       <LoosePrompt />
+      <DropsPrompt />
       <LeftoversPrompt />
       <Hotkeys />
       <Palette />

@@ -62,6 +62,8 @@ export function textActions({ set, get, trackDir, replaceTrack, isCloud, guest }
       const t = get().byId[id];
       if (t) replaceTrack({ ...t, hasLyrics: text != null });
       set({ version: get().version + 1 });
+      // quiet — текст нашла сама Лира
+      if (!opts?.quiet) void get().updateTrack(id, {}, { touch: "lyrics" });
     },
 
     async readStickers(id) {

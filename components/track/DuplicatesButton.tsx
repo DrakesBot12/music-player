@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Track } from "@/lib/types";
 import { findDuplicateGroups } from "@/lib/library/dupes";
 import { remapStats } from "@/lib/stats/actions";
+import { removeTrack } from "@/store/devices";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { toast } from "@/store/ui";
@@ -71,7 +72,8 @@ function DuplicatesModal({ groups, onClose }: { groups: Track[][]; onClose: () =
     setBusy({ done: 0, total: ids.length });
     let done = 0;
     for (const id of ids) {
-      if (await lib.deleteTrack(id)) done++;
+      const t = lib.byId[id];
+      if (t && (await removeTrack(t, "here"))) done++;
       setBusy({ done, total: ids.length });
     }
     toast(`Удалено дубликатов: ${done}${ids.length < to.size ? " (играющий сейчас — оставлен)" : ""}`);

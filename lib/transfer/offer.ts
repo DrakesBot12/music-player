@@ -1,5 +1,7 @@
 // Что передаём на другое устройство: список треков с файлами. Лайки и плейлисты идут отдельно, через сверку (store/sync.ts).
 import type { LibraryData, Track } from "../types";
+import { markOf } from "../devices/marks";
+import type { Edits } from "../library/mergeMeta";
 import { isLossless } from "../library/compress";
 import { FONTS_DIR, TRACK_JSON } from "../library/scan";
 import { AUDIO_EXT, extOf, listEntries } from "../storage/fs";
@@ -22,6 +24,10 @@ export interface Parcel {
   dir: string;
   title: string;
   files: FileInfo[];
+  /** Приметы песни (lib/devices/marks.ts): под тем же именем на другом устройстве может лежать другая */
+  mark?: string;
+  /** Что и когда здесь меняли руками */
+  edits?: Edits;
 }
 export interface Offer {
   /** Вся библиотека, а не выбранные плейлисты */
@@ -68,7 +74,7 @@ async function trackParcel(root: FileSystemDirectoryHandle, t: Track, quality: Q
   }
   // Описание первым, звук последним: оборвётся посередине — половина папки не притворится треком.
   files.sort((a, b) => Number(b.name === TRACK_JSON) - Number(a.name === TRACK_JSON));
-  return { dir: t.id, title: t.artist ? `${t.artist} — ${t.title}` : t.title, files: audio ? [...files, audio] : files };
+  return { dir: t.id, title: t.artist ? `${t.artist} — ${t.title}` : t.title, files: audio ? [...files, audio] : files, mark: markOf(t), edits: t.edits };
 }
 
 async function fontsParcel(root: FileSystemDirectoryHandle): Promise<Parcel | null> {

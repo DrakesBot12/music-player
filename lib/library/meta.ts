@@ -130,5 +130,6 @@ export function sanitizeMeta(raw: unknown, fallback: { title: string; artist?: s
   out.overrides = sanitizeOverrides(src.overrides);
   out.tags = tags(src.tags);
   out.stickers = bool(src.stickers);
+  out.edits = isObj(src.edits) ? Object.fromEntries(Object.entries(src.edits).filter(([k, v]) => k !== "__proto__" && num(v))) : undefined;
   return out as unknown as TrackMeta;
 }

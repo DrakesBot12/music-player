@@ -11,6 +11,8 @@ export interface Device {
 export interface Known extends Device {
   at: number;
   gone?: true;
+  /** Открытый ключ: по нему запечатывают письма этому устройству (identity.ts) */
+  pub?: string;
 }
 export type DeviceList = Record<string, Known>;
 
@@ -35,11 +37,11 @@ export function me(): Device {
 
 const DAY = 86400_000;
 /** Список всех: у каждого устройства своя последняя запись. Себя отмечаем раз в день, чтобы не писать зря. */
-export function mergeDevices(mine: DeviceList, theirs: DeviceList, now = Date.now()): DeviceList {
+export function mergeDevices(mine: DeviceList, theirs: DeviceList, pub?: string, now = Date.now()): DeviceList {
   const self = me();
   const all: DeviceList = { ...theirs };
   for (const [id, d] of Object.entries(mine)) if (!all[id] || d.at > all[id].at) all[id] = d;
   const was = all[self.id];
-  if (!was || was.gone || was.name !== self.name || now - was.at > DAY) all[self.id] = { ...self, at: now };
+  if (!was || was.gone || was.name !== self.name || (pub && was.pub !== pub) || now - was.at > DAY) all[self.id] = { ...self, at: now, ...(pub ? { pub } : was?.pub ? { pub: was.pub } : null) };
   return Object.fromEntries(Object.entries(all).sort(([a], [b]) => (a < b ? -1 : 1)));
 }

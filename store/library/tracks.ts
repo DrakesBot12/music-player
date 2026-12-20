@@ -9,6 +9,7 @@ import { toast } from "../ui";
 import { logTracks } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core, stripRuntime } from "./core";
+import { AUTO_FIELDS, mergeEdits } from "@/lib/library/mergeMeta";
 import { type CloudSide } from "./cloudSide";
 import { own, denied, toldLocal, CLOUD_OVERLAY_KEY, OVERLAY_FIELDS } from "./guest";
 import { trackWrites } from "./writes";
@@ -19,7 +20,7 @@ let trackFailAt = 0;
 
 export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCloud, guest }: Core, { saveOverlay }: CloudSide): Pick<LibState, "updateTrack" | "deleteTrack" | "setCover" | "setBackgroundFile" | "setBackground" | "setTrackStyle"> {
   return {
-    async updateTrack(id, patch) {
+    async updateTrack(id, patch, opts) {
       const t = get().byId[id];
       if (!t) return;
       if (guest()) {
@@ -38,9 +39,15 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
       }
       // Состояние — сразу (интерфейс отзывается мгновенно), файл — с задержкой,
       // чтобы ползунки не писали track.json 60 раз в секунду.
-      replaceTrack({ ...t, ...patch });
+      // правкой считаем только то, что правда стало другим: окно «О треке» сохраняет все поля разом
+      const changed = (k: string) => JSON.stringify(patch[k as keyof TrackMeta]) !== JSON.stringify(t[k as keyof TrackMeta]);
+      const byHand = [...(opts?.auto ? [] : Object.keys(patch).filter((k) => !AUTO_FIELDS.includes(k) && changed(k))), ...(opts?.touch ? [opts.touch] : [])];
+      const edits = byHand.length ? { ...t.edits, ...Object.fromEntries(byHand.map((k) => [k, Date.now()])) } : t.edits;
+      replaceTrack({ ...t, ...patch, edits });
       const pending = trackWrites.get(id);
       if (pending) clearTimeout(pending.timer);
+      // пишем только то, что поменяли: остальное в файле мог обновить перенос с другого устройства
+      const keys = new Set([...(pending?.keys ?? []), ...Object.keys(patch)]);
       await new Promise<void>((resolve) => {
         const run = async () => {
           trackWrites.delete(id);
@@ -55,11 +62,14 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
             const got = await readJSONChecked<TrackMeta>(dir, TRACK_JSON);
             // файл есть, но сейчас не читается — не затираем его тем, что собрали из тегов
             if (got.state === "broken" && got.text == null) throw new Error("track.json не читается");
-            await writeJSON(dir, TRACK_JSON, { ...(got.state === "ok" ? got.value : {}), ...stripRuntime(cur), version: 1 });
+            const now = stripRuntime(cur);
+            const was = got.state === "ok" ? got.value : null;
+            const mine = was ? Object.fromEntries([...keys].map((k) => [k, now[k as keyof TrackMeta]])) : now;
+            await writeJSON(dir, TRACK_JSON, { ...was, ...mine, edits: mergeEdits(was?.edits, now.edits), version: 1 });
           } catch (e) {
             console.warn("track.json не записан", id, e);
             // кэш цветов обложки — не правка пользователя, о нём молчим
-            const own = Object.keys(patch).some((k) => !["color", "palette", "lyricsAutoSearched"].includes(k));
+            const own = byHand.length > 0;
             if (own && Date.now() - trackFailAt > 10000) toast(`Правки трека не сохранились: ${(e as Error).message}`);
             if (own) trackFailAt = Date.now();
           } finally {
@@ -67,12 +77,12 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
           }
         };
         const timer = setTimeout(run, 350);
-        trackWrites.set(id, { timer, resolve, run });
+        trackWrites.set(id, { timer, resolve, run, keys });
         pending?.resolve?.(); // прошлый вызов поглощён этим — отпускаем его
       });
     },
 
-    async deleteTrack(id) {
+    async deleteTrack(id, opts) {
       const root = get().root;
       if (guest()) {
         denied();
@@ -90,6 +100,7 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
       revokeTrackUrls(id);
       logTracks("delete", [get().byId[id]]);
       setTracks(get().tracks.filter((t) => t.id !== id));
+      if (opts?.keepLinks) return true;
       get().updateData((d) => {
         d.liked = d.liked.filter((x) => x !== id);
         d.playlists = d.playlists.map((p) => ({ ...p, trackIds: p.trackIds.filter((x) => x !== id) }));
@@ -126,7 +137,7 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
       const fresh = await scanTrackDir(dir);
       if (fresh) {
         replaceTrack({ ...fresh, color: undefined });
-        await get().updateTrack(id, { color: undefined });
+        await get().updateTrack(id, { color: undefined }, { touch: "cover" });
       }
       set({ version: get().version + 1 });
       return true;

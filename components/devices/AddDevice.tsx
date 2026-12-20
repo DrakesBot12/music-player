@@ -12,9 +12,12 @@ import s from "./devices.module.css";
 /** «Добавить устройство»: код на экране, а когда его прочитали — «подключено» */
 export function AddDevice({ onClose }: { onClose: () => void }) {
   const [shown, setShown] = useState<{ qr: string; link: string } | null>(null);
-  const [met, setMet] = useState<Device | null>(null);
+  const [reader, setReader] = useState<Device | null>(null);
+  const [ok, setOk] = useState<Device | null>(null);
   const [offline, setOffline] = useState(false);
-  const near = useDevices((d) => (met ? d.near[met.id] : undefined));
+  const near = useDevices((d) => (reader ? d.near[reader.id] : undefined));
+  // «согласен» могло потеряться по дороге, но раз устройство пришло в общую комнату, ключ у него уже есть
+  const met = ok ?? (near ? reader : null);
 
   useEffect(() => {
     let off = false;
@@ -28,7 +31,7 @@ export function AddDevice({ onClose }: { onClose: () => void }) {
       const qr = qrcode(0, "M");
       qr.addData(link);
       qr.make();
-      stop = showPair(code, key, { met: setMet, offline: () => setOffline(true) });
+      stop = showPair(code, key, { read: setReader, met: setOk, offline: () => setOffline(true) });
       setShown({ qr: qr.createSvgTag({ scalable: true, margin: 0 }), link });
     };
     begin().catch((e) => {
@@ -77,6 +80,7 @@ export function AddDevice({ onClose }: { onClose: () => void }) {
           <li>Нажмите «Подключить к компьютеру». Если музыка там уже есть, кнопка лежит в «Настройках», «Мои устройства».</li>
           <li>Наведите камеру на код.</li>
         </ol>
+        {reader && <p role="status">«{reader.name}» прочитал код. Закончите подключение на нём.</p>}
         {offline && (
           <p className={s.warn} role="alert">
             Нет интернета: он нужен, чтобы устройства нашли друг друга.

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { inApp } from "@/lib/native";
 import { nTracks } from "@/lib/plural";
 import type { Quality } from "@/lib/transfer/offer";
-import { dropGone, haltMove, missingFrom, moving, push, resumeMove, setChoice, stopMove, take, useDevices } from "@/store/devices";
+import { bringBack, dropGone, haltMove, missingFrom, moving, push, resumeMove, setChoice, stopMove, take, useDevices } from "@/store/devices";
 import { useLibrary } from "@/store/library";
 import { Seg } from "../panels/controls";
 import { Icon } from "../ui/Icon";
@@ -34,9 +34,11 @@ function Choose({ id }: { id: string }) {
   const choice = useDevices((d) => d.choice);
   const tracks = useLibrary((l) => l.byId);
   const data = useLibrary((l) => l.data);
+  const dropped = useDevices((d) => d.dropped);
   const playlists = data.playlists.filter((p) => p.trackIds.length);
   const here = !!near?.ids;
-  const count = missingFrom(near, choice, tracks, data);
+  const count = missingFrom(near, choice, tracks, data, dropped);
+  const away = dropped.filter((x) => !tracks[x] && near?.ids?.includes(x));
   const nothing = choice.what === "playlists" && !choice.ids.length;
   return (
     <Modal sheet title="Что переносить" onClose={close}>
@@ -83,6 +85,16 @@ function Choose({ id }: { id: string }) {
           />
           <small>{HINT[choice.quality]}</small>
         </div>
+        {away.length > 0 && (
+          <div className={s.field}>
+            <small>Удалены с этого устройства и сами сюда не переносятся: {away.length}.</small>
+            <div>
+              <button className="btn small" onClick={() => bringBack(away)}>
+                Забрать и их
+              </button>
+            </div>
+          </div>
+        )}
         <div className={s.end}>
           <button className="btn primary" disabled={!near || nothing} onClick={() => (here ? void take(id) : push(id))}>
             {nothing ? "Выберите плейлисты" : here ? (count ? `Забрать · ${nTracks(count)}` : "Проверить обновления") : "Перенести"}

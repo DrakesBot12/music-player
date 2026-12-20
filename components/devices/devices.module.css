@@ -48,6 +48,16 @@
   background: var(--primary);
   color: var(--primary-ink);
 }
+.names {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 40vh;
+  overflow-y: auto;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .end {
   display: flex;
   flex-wrap: wrap;
@@ -192,7 +202,19 @@
   line-height: 1.45;
   color: var(--text-2);
 }
-.device > div:last-child {
+.part {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.part:hover {
+  color: var(--text);
+}
+.device > .acts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -202,7 +224,7 @@
   .device {
     grid-template-columns: minmax(0, 1fr);
   }
-  .device > div:last-child {
+  .device > .acts {
     justify-content: flex-start;
   }
   .device > div:empty {

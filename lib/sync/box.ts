@@ -10,7 +10,8 @@ async function derive(key: string, what: string) {
   const raw = new Uint8Array([...new TextEncoder().encode(what), ...unb64(key)]);
   return new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
 }
-const boxId = async (key: string) => [...(await derive(key, "lira-box"))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** what — коробок у ключа две: сама библиотека и записка о переезде (moved.ts) */
+const boxId = async (key: string, what = "lira-box") => [...(await derive(key, what))].map((x) => x.toString(16).padStart(2, "0")).join("");
 const secret = async (key: string) => crypto.subtle.importKey("raw", await derive(key, "lira-key"), "AES-GCM", false, ["encrypt", "decrypt"]);
 
 const through = (b: Uint8Array<ArrayBuffer>, t: CompressionStream | DecompressionStream) =>
@@ -29,8 +30,8 @@ async function unpack(key: string, text: string): Promise<unknown> {
 }
 
 /** null — коробки ещё нет; value === undefined — версия та же, что и known. */
-export async function readBox(key: string, known: number): Promise<{ rev: number; value?: unknown } | null> {
-  const { data, error } = await sb().rpc("sync_get", { box: await boxId(key), known });
+export async function readBox(key: string, known: number, what?: string): Promise<{ rev: number; value?: unknown } | null> {
+  const { data, error } = await sb().rpc("sync_get", { box: await boxId(key, what), known });
   if (error) throw error;
   const row = data as { rev?: number; data?: string | null } | null;
   if (!row?.rev) return null;
@@ -38,8 +39,13 @@ export async function readBox(key: string, known: number): Promise<{ rev: number
 }
 
 /** Новая версия; null — другое устройство успело записать раньше. */
-export async function writeBox(key: string, expect: number, value: unknown): Promise<number | null> {
-  const { data, error } = await sb().rpc("sync_put", { box: await boxId(key), expect, body: await pack(key, value) });
+export async function writeBox(key: string, expect: number, value: unknown, what?: string): Promise<number | null> {
+  const { data, error } = await sb().rpc("sync_put", { box: await boxId(key, what), expect, body: await pack(key, value) });
   if (error) throw error;
   return typeof data === "number" ? data : null;
+}
+
+export async function dropBox(key: string) {
+  const { error } = await sb().rpc("sync_drop", { box: await boxId(key) });
+  if (error) throw error;
 }
