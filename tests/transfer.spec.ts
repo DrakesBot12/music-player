@@ -25,6 +25,26 @@ function relay() {
     });
 }
 
+/** Облачная коробка синхронизации: номер версии и зашифрованный текст */
+function box() {
+  let rev = 0;
+  let data = "";
+  const seen: string[] = [];
+  return {
+    seen,
+    on: (p: Page) =>
+      p.route(/rpc\/sync_(get|put)/, (r) => {
+        const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+        if (r.request().method() === "OPTIONS") return r.fulfill({ headers });
+        const q = r.request().postDataJSON();
+        if (r.request().url().includes("sync_get")) return r.fulfill({ headers, json: rev ? { rev, data: q.known === rev ? null : data } : null });
+        if (q.expect !== rev) return r.fulfill({ headers, json: null });
+        seen.push((data = q.body));
+        return r.fulfill({ headers, json: ++rev });
+      }),
+  };
+}
+
 const files = (page: Page) =>
   page.evaluate(async () => {
     const lib = await (await navigator.storage.getDirectory()).getDirectoryHandle("library");
@@ -113,5 +133,62 @@ test("передача на телефон: первый раз, повтор б
   await expect(phone.getByText("Музыка на месте")).toBeVisible({ timeout: 90_000 });
   expect(Object.keys(await files(phone)).filter((k) => /^Длинный.*audio/.test(k))).toHaveLength(4);
   expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+test("лайки сверяются между устройствами, в том числе поставленные без сети", async ({ lira, page, browser, baseURL }) => {
+  test.skip(lira.phone, "оба устройства открываем сами");
+  test.setTimeout(150_000);
+  const wire = relay();
+  const cloud = box();
+  await wire(page.context());
+  await cloud.on(page);
+  await lira.start();
+  await (await lira.add(TRACKS.slice(0, 4))).waitFor();
+  const like = (on: Page) => on.keyboard.press("KeyL");
+  const liked = async (on: Page, name: string, n: number) => {
+    await on.goto("/liked/");
+    await expect(on.locator("#main-scroll").getByText(name, { exact: true })).toHaveCount(n, { timeout: 20_000 });
+  };
+  await lira.play("Сияние");
+  await like(page);
+  await page.waitForTimeout(700);
+
+  const ctx = await browser.newContext({ baseURL, viewport: { width: 1200, height: 800 }, serviceWorkers: "block" });
+  await wire(ctx);
+  const other = await ctx.newPage();
+  await cloud.on(other);
+  await ctx.addInitScript(() => localStorage.setItem("lira:prefs", JSON.stringify({ introSeen: "2" })));
+  await lira.open("/settings/");
+  await page.getByRole("button", { name: "Передать на телефон" }).click();
+  await page.getByRole("button", { name: /Показать QR-код/ }).click();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Скопировать ссылку" }).click();
+  await other.goto(await page.evaluate(() => navigator.clipboard.readText()));
+  await other.getByRole("button", { name: "Внутри Лиры" }).click({ timeout: 30_000 });
+  await other.getByRole("button", { name: "Слушать" }).click({ timeout: 30_000 });
+  await other.waitForURL((u) => u.pathname === "/"); // «Слушать» сама открывает главную
+  await liked(other, "Сияние", 1);
+
+  // второе устройство без сети ставит лайк, первое тем временем убирает свой
+  const second = other.locator("#main-scroll");
+  await other.goto("/library/");
+  await ctx.setOffline(true);
+  await second.getByText("Вечер", { exact: true }).first().dblclick();
+  await other.waitForTimeout(600);
+  await like(other);
+  await other.waitForTimeout(700);
+  await lira.play("Сияние");
+  await like(page);
+  await page.waitForTimeout(5000);
+  await ctx.setOffline(false);
+  await other.waitForTimeout(3000);
+  await liked(other, "Вечер", 1);
+  await liked(other, "Сияние", 0);
+  await page.reload();
+  await liked(page, "Вечер", 1);
+  await liked(page, "Сияние", 0);
+  expect(cloud.seen.length).toBeGreaterThan(1);
+  expect(cloud.seen.join("")).not.toContain("Сияние");
   await ctx.close();
 });

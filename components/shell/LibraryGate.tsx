@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
+import { inApp } from "@/lib/native";
 import { cloudConfigured } from "@/lib/storage/cloud";
 import { Icon } from "../ui/Icon";
 import { LiraLogo } from "../ui/LiraLogo";
@@ -64,16 +65,16 @@ export function LibraryGate() {
             <Icon name="folder" size={26} />
           </span>
           <h1>С возвращением</h1>
-          <p>Браузер просит заново подтвердить доступ к папке с музыкой. Это один клик.</p>
+          <p>{inApp ? "Телефон закрыл доступ к папке с музыкой. Выберите её ещё раз." : "Браузер просит заново подтвердить доступ к папке с музыкой. Это один клик."}</p>
           <div className={s.gateActions}>
-            <button className="btn primary" onClick={grant}>
-              Открыть библиотеку
+            <button className="btn primary" onClick={inApp ? chooseDisk : grant}>
+              {inApp ? "Выбрать папку" : "Открыть библиотеку"}
             </button>
             <button className="btn ghost" onClick={switchLibrary}>
               Выбрать другую папку
             </button>
           </div>
-          {kind === "disk" && (
+          {kind === "disk" && !inApp && (
             <p className={s.gateHint}>
               {matchMedia("(pointer: coarse)").matches
                 ? "На телефоне Chrome спрашивает про папку при каждом запуске, так он устроен."
@@ -108,7 +109,7 @@ export function LibraryGate() {
             </button>
           )}
           <button className={`btn ${hasDisk || cloudConfigured ? "" : "primary"}`} onClick={chooseBrowser}>
-            <Icon name="globe" size={18} /> Хранить внутри браузера
+            <Icon name={inApp ? "music" : "globe"} size={18} /> {inApp ? "Хранить внутри Лиры" : "Хранить внутри браузера"}
           </button>
         </div>
         <p className={s.gateHint}>

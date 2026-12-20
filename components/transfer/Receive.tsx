@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { get, set } from "idb-keyval";
+import { inApp, revive } from "@/lib/native";
 import { nTracks } from "@/lib/plural";
 import { adoptRoot } from "@/lib/storage/fs";
 import { startGuest, trackCount, type Guest, type GuestState } from "@/lib/transfer/guest";
@@ -40,7 +41,7 @@ export function Receive() {
     begin();
     // навели камеру на новый код, а страница уже открыта
     window.addEventListener("hashchange", begin);
-    get<Target>(TARGET_KEY).then((t) => !off && t && setBefore(t), () => {});
+    get<Target>(TARGET_KEY).then((t) => !off && t && setBefore({ ...t, handle: revive(t.handle) }), () => {});
     void freeSpace().then((f) => !off && setFree(f));
     return () => {
       off = true;
@@ -161,7 +162,7 @@ export function Receive() {
         </div>
       </>,
     );
-  if (running) return card(offer.full ? "Принимаю библиотеку" : "Принимаю музыку", <Progress run={run} note="Не гасите экран и не закрывайте Лиру." onHalt={() => guest.current?.halt()} />);
+  if (running) return card(offer.full ? "Принимаю библиотеку" : "Принимаю музыку", <Progress run={run} note={inApp ? "Экран можно погасить, Лиру не закрывайте." : "Не гасите экран и не закрывайте Лиру."} onHalt={() => guest.current?.halt()} />);
 
   const size = offer.parcels.reduce((n, p) => n + parcelSize(p), 0);
   const tight = free != null && !before && free < size + RESERVE;
@@ -201,7 +202,9 @@ export function Receive() {
         )}
       </div>
       <p className={g.gateHint}>
-        {folders
+        {inApp
+          ? "В папке музыку видно другим плеерам, и она останется, даже если удалить Лиру. Внутри Лиры она удалится вместе с приложением."
+          : folders
           ? "В папке музыку видно другим плеерам, но телефон просит доступ к ней при каждом запуске. Внутри Лиры вопросов не будет, только установите Лиру на экран, чтобы телефон не стёр музыку."
           : "Здесь браузер не умеет сохранять в папку, поэтому музыка будет внутри Лиры. Добавьте Лиру на экран «Домой», чтобы телефон её не стёр."}
       </p>

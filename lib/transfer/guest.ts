@@ -2,8 +2,10 @@
 import type { LibraryData } from "../types";
 import { classify, FONTS_DIR, LIBRARY_JSON, SKIP_DIRS } from "../library/scan";
 import { listEntries, readJSONChecked, removeEntry, writeFile, writeJSON } from "../storage/fs";
+import { isKey } from "../sync/box";
+import { readSync, SYNC_JSON, type SyncFile } from "../sync/file";
 import { keepAwake, openLink } from "./link";
-import { mergeLibrary } from "./merge";
+import { mergeLibrary } from "../library/mergeLibrary";
 import { idle, meter, type FromGuest, type FromHost, type Run } from "./messages";
 import { isTrack, type Offer } from "./offer";
 import { checkSpace, LowSpace } from "./space";
@@ -137,6 +139,10 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       const mine = got.state === "ok" ? { ...mergeLibrary(null, {}, null), ...got.value } : null;
       await writeJSON(root!, LIBRARY_JSON, mergeLibrary(mine, offer.data, offer.full ? (receipt.base ?? null) : null));
       if (offer.full) receipt.base = offer.data;
+    }
+    if (got.state !== "broken" && isKey(offer.sync) && (await readSync(root!))?.key !== offer.sync) {
+      const file: SyncFile = { version: 1, key: offer.sync, rev: 0, base: offer.full ? offer.data : null };
+      await writeJSON(root!, SYNC_JSON, file);
     }
     await saveReceipt();
     if (phase === "done") say({ bye: true });

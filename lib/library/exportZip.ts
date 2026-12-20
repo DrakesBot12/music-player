@@ -1,4 +1,5 @@
 import { listEntries } from "../storage/fs";
+import { SYNC_JSON } from "../sync/file";
 
 /**
  * Вся библиотека в zip — чтобы перенести на телефон. Архив собирается потоком
@@ -40,6 +41,7 @@ export async function exportZip(root: FileSystemDirectoryHandle, started: () => 
     });
     const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
       for (const e of await listEntries(dir)) {
+        if (e.name === SYNC_JSON) continue; // ключ синхронизации — только для своих устройств
         if (e.kind === "file") {
           const f = await (e as FileSystemFileHandle).getFile();
           const entry = new ZipPassThrough(prefix + e.name);

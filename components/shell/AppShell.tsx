@@ -1,9 +1,11 @@
 "use client";
+import "@/lib/native"; // первым: в приложении для Android заменяет недостающие функции браузера
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { listLibraryFonts, useLibrary } from "@/store/library";
 import { wirePlayer } from "@/store/player";
 import { wireVinylSound } from "../player/vinylSound";
+import { watchSync } from "@/store/sync";
 import { useUI } from "@/store/ui";
 import { usePrefs } from "@/store/prefs";
 import { useThemeSync } from "../theme";
@@ -70,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [receiving]);
 
   useEffect(() => watchNewTracks(), []);
+  useEffect(() => (receiving ? undefined : watchSync()), [receiving]);
   useEffect(() => wireVinylSound(), []);
 
   // Когда библиотека открыта: свои и выбранные Google-шрифты, файлы из «Открыть с помощью».

@@ -17,7 +17,7 @@ export function same(a: unknown, b: unknown): boolean {
 }
 
 /** Списки строк (треки плейлиста, шрифты): чужой порядок, минус убранное нами, плюс добавленное нами. */
-export function mergeIds(base: string[], mine: string[], theirs: string[]): string[] {
+function mergeIds(base: string[], mine: string[], theirs: string[]): string[] {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
   const b = new Set(base);

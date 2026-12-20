@@ -4,6 +4,7 @@
 // Оба варианта дают один и тот же FileSystemDirectoryHandle, поэтому код дальше общий.
 
 import { get, set, del } from "idb-keyval";
+import { revive } from "../native";
 
 export type StorageKind = "disk" | "browser" | "cloud";
 
@@ -26,8 +27,9 @@ export async function getSavedRoot(): Promise<{
     const lib = await handle.getDirectoryHandle("library", { create: true });
     return { handle: lib, kind, permission: "granted" };
   }
-  const handle = await get<FileSystemDirectoryHandle>(ROOT_KEY);
-  if (!handle) return null;
+  const saved = await get<FileSystemDirectoryHandle>(ROOT_KEY);
+  if (!saved) return null;
+  const handle = revive(saved);
   const permission = await handle.queryPermission({ mode: "readwrite" });
   return { handle, kind, permission };
 }

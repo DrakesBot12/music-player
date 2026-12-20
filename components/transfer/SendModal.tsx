@@ -5,6 +5,7 @@ import { startHost, type Host } from "@/lib/transfer/host";
 import { sizeText, type Run } from "@/lib/transfer/messages";
 import { chosenTracks, isTrack, makeOffer, parcelSize, type Choice, type Offer, type Quality } from "@/lib/transfer/offer";
 import { useLibrary } from "@/store/library";
+import { turnSyncOn } from "@/store/sync";
 import { flushPendingWrites } from "@/store/library/writes";
 import { toast } from "@/store/ui";
 import { Seg } from "../panels/controls";
@@ -63,6 +64,7 @@ export function SendModal({ onClose }: { onClose: () => void }) {
     try {
       flushPendingWrites();
       const offer = await makeOffer(root, tracks, data, choice, quality, (d, n) => d % 10 === 0 && setCounting(`Смотрю файлы: ${d} из ${n}`));
+      offer.sync = (await turnSyncOn().catch(() => null)) ?? undefined;
       const { default: qrcode } = await import("qrcode-generator");
       if (gone.current) return;
       const h = startHost(root, offer, setRun);
@@ -84,7 +86,7 @@ export function SendModal({ onClose }: { onClose: () => void }) {
     return (
       <Modal title="Передать на телефон" onClose={close}>
         <div className={s.form}>
-          <p>Музыка пойдёт напрямую, в интернете она не сохраняется. Вместе с ней передаются тексты, обложки, фоны, наклейки, лайки и плейлисты.</p>
+          <p>Музыка пойдёт напрямую, в интернете она не сохраняется. Вместе с ней передаются тексты, обложки, фоны, наклейки, лайки и плейлисты, и дальше они сверяются сами.</p>
           <div className={s.field} role="group" aria-label="Что передать">
             <b>Что передать</b>
             <Seg

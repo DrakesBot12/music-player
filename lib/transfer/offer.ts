@@ -28,6 +28,8 @@ export interface Offer {
   full: boolean;
   parcels: Parcel[];
   data: Partial<LibraryData>;
+  /** Ключ синхронизации: дальше лайки и плейлисты сверяются сами */
+  sync?: string;
 }
 export type Choice = { what: "all" } | { what: "liked" } | { what: "playlists"; ids: string[] };
 

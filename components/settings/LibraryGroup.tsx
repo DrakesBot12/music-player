@@ -9,6 +9,7 @@ import { toast } from "@/store/ui";
 import { SendModal } from "../transfer/SendModal";
 import { DuplicatesButton } from "../track/DuplicatesButton";
 import { Icon } from "../ui/Icon";
+import { SyncRow } from "./SyncRow";
 import { Block, Group } from "./ui";
 import u from "./settings.module.css";
 
@@ -76,6 +77,7 @@ export function LibraryGroup() {
           </p>
         )}
       </Block>
+      {kind !== "cloud" && cloudConfigured && <SyncRow />}
       {sending && <SendModal onClose={() => setSending(false)} />}
     </Group>
   );

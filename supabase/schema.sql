@@ -185,3 +185,44 @@ create policy "tracks change" on storage.objects for update
 drop policy if exists "tracks delete" on storage.objects;
 create policy "tracks delete" on storage.objects for delete
   using (bucket_id = 'tracks' and public.is_admin());
+
+-- ── Лайки и плейлисты между своими устройствами ──
+-- Строка — зашифрованная на устройстве коробка; имя знает только тот, у кого есть ключ.
+-- Напрямую таблица закрыта: только функции ниже, по точному имени коробки.
+create table if not exists public.sync_boxes (
+  id text primary key check (id ~ '^[0-9a-f]{64}$'),
+  rev bigint not null default 1,
+  data text not null check (length(data) <= 200000),
+  updated_at timestamptz not null default now()
+);
+alter table public.sync_boxes enable row level security;
+revoke all on public.sync_boxes from anon, authenticated;
+
+create or replace function public.sync_get(box text, known bigint) returns json
+language sql stable security definer set search_path = public as $$
+  -- версия та же — сами данные не гоняем
+  select json_build_object('rev', rev, 'data', case when rev = known then null else data end) from sync_boxes where id = box;
+$$;
+
+-- expect — версия, поверх которой пишем (0 — коробки ещё нет). Новая версия или null: кто-то успел раньше.
+create or replace function public.sync_put(box text, expect bigint, body text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare now_rev bigint;
+begin
+  if expect = 0 then
+    delete from sync_boxes where updated_at < now() - interval '1 year';
+    if (select count(*) from sync_boxes) >= 1500 then raise exception 'Место для синхронизации кончилось'; end if;
+    insert into sync_boxes (id, data) values (box, body) on conflict (id) do nothing returning rev into now_rev;
+  else
+    update sync_boxes set data = body, rev = rev + 1, updated_at = now() where id = box and rev = expect returning rev into now_rev;
+  end if;
+  return now_rev;
+end $$;
+
+create or replace function public.sync_drop(box text) returns void
+language sql security definer set search_path = public as $$
+  delete from sync_boxes where id = box;
+$$;
+
+revoke all on function public.sync_get(text, bigint), public.sync_put(text, bigint, text), public.sync_drop(text) from public;
+grant execute on function public.sync_get(text, bigint), public.sync_put(text, bigint, text), public.sync_drop(text) to anon, authenticated;

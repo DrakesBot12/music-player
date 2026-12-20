@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.lira.player",
+      "sha256_cert_fingerprints": ["C3:D7:BC:89:6F:62:32:A0:EA:97:9C:B8:20:75:29:2F:E9:7A:52:1A:A5:EB:3B:34:2E:77:20:8C:06:20:AF:5C"]
+    }
+  }
+]

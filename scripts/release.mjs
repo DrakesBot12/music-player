@@ -33,7 +33,17 @@ if (busy) stop("запущен npm run dev — остановите его, он
 const version = JSON.parse(read("package.json")).version;
 if (read("lib/changelog.ts").match(/version: "([\d.]+)"/)[1] !== version) stop("в package.json и lib/changelog.ts разные версии");
 const worker = (s) => s.match(/lira-v\d+/)?.[0];
-const online = async (path) => fetch(`${SITE}/${path}?${Date.now()}`);
+/** Сеть иногда обрывается на полуслове — это ещё не поломка сайта */
+const online = async (path) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(`${SITE}/${path}?${Date.now()}`);
+    } catch (e) {
+      if (i === 4) stop(`сайт не отвечает: ${e.message}`);
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+  }
+};
 if (worker(await (await online("sw.js")).text()) === worker(read("public/sw.js"))) stop("поднимите VERSION в public/sw.js, иначе установленные приложения не обновятся");
 
 step("Секреты");

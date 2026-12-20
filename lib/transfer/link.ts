@@ -1,6 +1,7 @@
 // Прямая связь двух устройств (WebRTC). Через Supabase они только знакомятся: пара коротких
 // сообщений, зашифрованных ключом из QR-кода. Музыка идёт напрямую и на сервер не попадает.
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { b64, unb64 } from "../base64";
 import { sb } from "../storage/cloud";
 
 export interface LinkEvents {
@@ -25,9 +26,6 @@ export const CHUNK = 64 * 1024;
 const TEXT_CHUNK = 16 * 1024;
 const BUFFER = 4 * 1024 * 1024;
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
-
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** Код для QR: половина — имя комнаты, половина — ключ. */
 export const newCode = () => b64(crypto.getRandomValues(new Uint8Array(32)));

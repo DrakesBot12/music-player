@@ -54,3 +54,8 @@ __pycache__/
 # снимки для проверок внешнего вида — у каждого свои
 /tests/*-snapshots/
 /test-results/
+
+# приложение для Android: сборка и ключ подписи (ключ никому не показывать и не терять)
+/android/build/
+/android/key/
+*.keystore
