@@ -31,8 +31,10 @@ import { useAutoHide } from "./useAutoHide";
 import { useCoverTouch } from "./useCoverTouch";
 import { useReturnFocus } from "./useReturnFocus";
 import { HistoryView } from "./HistoryView";
-import { useSwipeTrack } from "./useSwipeTrack";
-import { LyricPeek } from "./LyricPeek";
+import { usePullDown } from "./usePullDown";
+import { Carousel } from "./Carousel";
+import { PlayingFrom } from "./PlayingFrom";
+import { TrackAbout } from "./TrackAbout";
 import s from "./fullscreen.module.css";
 
 /** Последнее «устоявшееся» значение: пока settled=false, держим прошлое (без мигания раскладки). */
@@ -40,6 +42,18 @@ function useSettled<T>(value: T, settled: boolean): T {
   const [kept, setKept] = useState(value);
   if (settled && kept !== value) setKept(value);
   return settled ? value : kept;
+}
+
+/** Ещё ms после закрытия — true: плеер уезжает вниз со всем содержимым, а не пустым */
+function useLinger(open: boolean, ms: number): boolean {
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
+  useEffect(() => {
+    if (open) return;
+    const t = setTimeout(() => setKept(false), ms);
+    return () => clearTimeout(t);
+  }, [open, ms]);
+  return open || kept;
 }
 
 export function FullscreenPlayer() {
@@ -65,8 +79,7 @@ export function FullscreenPlayer() {
   // под кнопками обложка притемнена слоем rgba(0,0,0,.28) — стекло видит её такой же
   useShaderGlass(glassRoot, { type: "image", url: coverUrl, dim: 0.28 }, glassMode === "liquid" && open && !isMobile && !wallpaper, liquidKind);
   const coverTouch = useCoverTouch();
-  const swipe = useSwipeTrack(undefined, isMobile && !wallpaper);
-  const [mobileLyrics, setMobileLyrics] = useState(false);
+  const mobileLyrics = useUI((u) => u.bigText);
   const textMenu = useMenu({ align: "end" });
   const trackMenu = useMenu({ place: "above" });
   const P = usePlayer.getState();
@@ -83,6 +96,8 @@ export function FullscreenPlayer() {
   }, [track?.id]);
 
   const fsRoot = useReturnFocus(open);
+  const leaving = useLinger(open, 480);
+  usePullDown(fsRoot, open && isMobile && !wallpaper);
 
   // Нечего показывать — не держим пустой экран открытым.
   useEffect(() => {
@@ -112,6 +127,7 @@ export function FullscreenPlayer() {
   const splitLayout = (showLyrics || historyOn) && !wallpaper && !(isMobile && mobileLyrics);
   /** Телефон, экран с обложкой (не текст, не обои) */
   const mobileCover = isMobile && !wallpaper && (!mobileLyrics || !showLyrics);
+  const barOn = isMobile && !wallpaper && mobileLyrics && rightCol;
   // обложка ↔ текст/история — пружиной (только компьютер, не обои)
   const { root: motionRoot, side: sideRef, col: colRef } = useSplitMotion(splitLayout, open && !isMobile && !wallpaper);
   // кнопка «Играть» на светлом фоне — чёрная
@@ -129,13 +145,21 @@ export function FullscreenPlayer() {
     { label: "Оформление текста", icon: "palette", onClick: () => ui.setPanel("style") },
     { label: "Фон", icon: "image", onClick: () => ui.setPanel("background") },
     { label: "Звук", icon: "eq", onClick: () => ui.setPanel("sound") },
-    { divider: true, label: "" },
-    {
-      label: lyricsHidden ? "Показывать текст" : "Скрыть текст",
-      icon: "lyrics-t",
-      onClick: () => track && useLibrary.getState().updateTrack(track.id, { lyricsHidden: !lyricsHidden }),
-    },
-    {
+    ...(isMobile && hasLyrics && !wallpaper ? [] : [{ divider: true, label: "" }]),
+    // на телефоне текст открывает кнопка «Текст»
+    ...(isMobile && hasLyrics
+      ? []
+      : [
+          {
+            label: lyricsHidden ? "Показывать текст" : "Скрыть текст",
+            icon: "lyrics-t" as const,
+            onClick: () => track && useLibrary.getState().updateTrack(track.id, { lyricsHidden: !lyricsHidden }),
+          },
+        ]),
+    // на телефоне обои не нужны: текст там и так во весь экран
+    ...(isMobile && !wallpaper
+      ? []
+      : [{
       label: wallpaper ? "Выйти из «живых обоев»" : "Режим «живые обои»",
       icon: "wallpaper",
       onClick: () => {
@@ -143,10 +167,10 @@ export function FullscreenPlayer() {
         ui.setWallpaper(true);
         toast("Живые обои: только текст на весь экран, кнопки прячутся через 2 с. Выйти — Esc или снова этот пункт меню");
       },
-    },
+    }]),
   ];
 
-  /** Кнопка T≡: из истории — обратно к тексту; иначе показать/скрыть текст. */
+  /** Кнопка T≡: из истории — обратно к тексту; иначе показать/скрыть текст (на телефоне — открыть его на весь экран). */
   const onLyricsBtn = () => {
     if (!track) return;
     if (historyOn) {
@@ -154,8 +178,10 @@ export function FullscreenPlayer() {
       if (lyricsHidden) useLibrary.getState().updateTrack(track.id, { lyricsHidden: false });
       return;
     }
-    if (isMobile && showLyrics) setMobileLyrics(true);
-    else if (!hasLyrics && !brat) ui.setPanel("lyrics-search");
+    if (isMobile && (hasLyrics || brat)) {
+      ui.setBigText(true);
+      if (lyricsHidden) useLibrary.getState().updateTrack(track.id, { lyricsHidden: false });
+    } else if (!hasLyrics && !brat) ui.setPanel("lyrics-search");
     else useLibrary.getState().updateTrack(track.id, { lyricsHidden: !lyricsHidden });
   };
 
@@ -172,7 +198,7 @@ export function FullscreenPlayer() {
       aria-label="Плеер на весь экран"
       tabIndex={-1}
     >
-      {open && track && (
+      {(open || (isMobile && leaving)) && track && (
         <>
           <div className={s.bgBase} />
           {style.visualizer && !hasBg && !bratOn && (
@@ -195,12 +221,14 @@ export function FullscreenPlayer() {
             />
           )}
 
-          <div className={s.top} ref={setTopRoot}>
-            {lyr.status === "searching" && <span className={s.searching}>Ищу текст…</span>}
-            <button data-lg-glass="" className={s.topBtn} onClick={textMenu.open} title="Текст, оформление, фон и звук">
+          {/* телефон, текст на весь экран: «Настроить» — в плашке трека, сверху ничего не висит */}
+          <div className={`${s.top} ${mobileCover ? s.topCover : ""} ${barOn ? s.topOff : ""}`} ref={setTopRoot} data-pull="">
+            {lyr.status === "searching" && !mobileCover && <span className={s.searching}>Ищу текст…</span>}
+            <button data-lg-glass="" className={mobileCover ? s.roundBtn : s.topBtn} onClick={textMenu.open} aria-label="Настроить" title="Текст, оформление, фон и звук">
               <Icon name="settings" size={18} />
-              <span>Настроить</span>
+              {!mobileCover && <span>Настроить</span>}
             </button>
+            {mobileCover && <PlayingFrom />}
             {wallpaper ? (
               <button data-lg-glass="" className={s.roundBtn} onClick={() => ui.setWallpaper(false)} title="Выйти из обоев (Esc)">
                 <Icon name="close" />
@@ -215,20 +243,18 @@ export function FullscreenPlayer() {
           <div
             ref={motionRoot}
             data-motion-root=""
+            data-pull-scroll={mobileCover || undefined}
             className={`${s.content} ${splitLayout ? s.split : s.solo} ${bratOn ? s.isBrat : ""} ${mobileCover ? s.mobileCover : ""}`}
-            {...(isMobile && !wallpaper ? swipe : {})}
           >
-            {/* телефон: сверху бегущий текст (или имя исполнителя), всё остальное — внизу */}
-            {mobileCover && (
-              <LyricPeek
-                track={track}
-                lyrics={hasLyrics && !lyricsHidden ? lyr.lyrics : null}
-                offset={offset}
-                onOpen={() => setMobileLyrics(true)}
-              />
-            )}
+            {/* телефон: первый экран — обложка и кнопки; ниже листается альбом и исполнитель */}
+            <div className={s.stage}>
             {(!isMobile || !mobileLyrics || !showLyrics) && !wallpaper && (
               <div className={s.side} ref={sideRef}>
+                {isMobile ? (
+                  <Carousel track={track}>
+                    {(t) => <Cover track={t} full size="100%" radius={14} className={s.coverCard} />}
+                  </Carousel>
+                ) : (
                 <div className={s.coverWrap} data-cc={coverTouch.shown ? "" : undefined} {...coverTouch.on}>
                   <Swap id={track.id} dir={dir} variant="slide" className={s.coverSwap}>
                     <Cover track={track} full size="100%" radius={0} className={s.cover} />
@@ -242,6 +268,7 @@ export function FullscreenPlayer() {
                     onLyrics={onLyricsBtn}
                   />
                 </div>
+                )}
                 {/* название и полоска — под обложкой, по центру экрана весь блок */}
                 <div className={s.below}>
                   <Swap id={track.id} dir={dir} variant="rise" ms={380}>
@@ -254,25 +281,40 @@ export function FullscreenPlayer() {
                     <ProgressBar timesOnHover={splitLayout && !isMobile} collapse={bratOn && splitLayout && !isMobile} />
                   </div>
                 </div>
-                {isMobile && <MobileControls track={track} lightBg={lightBg} lyricsOn={showLyrics} onMore={trackMenu.open} onLyrics={onLyricsBtn} />}
+                {isMobile && <MobileControls track={track} lightBg={lightBg} onMore={trackMenu.open} onLyrics={onLyricsBtn} />}
               </div>
             )}
+
+            </div>
+            {mobileCover && <TrackAbout track={track} />}
 
             {rightCol && (!isMobile || mobileLyrics || wallpaper) && (
               <div className={s.reveal} ref={colRef}>
               <div className={`${s.lyricsCol} ${historyOn ? s.historyCol : ""}`}>
                 {isMobile && !wallpaper && (
-                  <div className={s.mobileBack}>
-                    <button className={s.mobileBackMain} onClick={() => setMobileLyrics(false)} title="К обложке">
-                      <Cover track={track} size={40} radius={6} />
-                      <span className="grow" style={{ minWidth: 0 }}>
-                        <b className="ellipsis" style={{ display: "block" }}>{track.title}</b>
-                        <span className="ellipsis muted" style={{ display: "block", fontSize: 12 }}>{track.artist}</span>
-                      </span>
-                    </button>
-                    <button className={`play-btn ${lightBg ? "on-light" : ""}`} style={{ width: 38, height: 38 }} onClick={P.toggle} aria-label={playLabel}>
-                      <PlayIcon size={18} />
-                    </button>
+                  <div className={s.barSlot} data-pull="">
+                  <Carousel track={track}>
+                    {(t) => (
+                      <div className={s.mobileBack}>
+                        <button className={s.mobileBackMain} onClick={() => ui.setBigText(false)} title="К обложке">
+                          <Cover track={t} size={40} radius={8} />
+                          <span className="grow" style={{ minWidth: 0 }}>
+                            <b className="ellipsis" style={{ display: "block" }}>{t.title}</b>
+                            <span className="ellipsis" style={{ display: "block", fontSize: 12, opacity: 0.75 }}>{t.artist}</span>
+                          </span>
+                        </button>
+                        <button className="icon-btn" onClick={textMenu.open} aria-label="Настроить">
+                          <Icon name="settings" size={20} />
+                        </button>
+                        <button className={`play-btn ${lightBg ? "on-light" : ""}`} style={{ width: 38, height: 38 }} onClick={P.toggle} aria-label={playLabel}>
+                          <PlayIcon size={18} />
+                        </button>
+                        <button className="icon-btn" onClick={() => ui.setBigText(false)} aria-label="Закрыть текст">
+                          <Icon name="down" />
+                        </button>
+                      </div>
+                    )}
+                  </Carousel>
                   </div>
                 )}
                 <Swap id={rightKey} dir={dir} variant="fade" fill ms={420}>
@@ -285,7 +327,7 @@ export function FullscreenPlayer() {
                       overrides={track.overrides}
                       wordMode={wordMode}
                       offset={offset}
-                      anchor={isMobile ? 0.36 : 0.5}
+                      anchor={0.5}
                     />
                   ) : null}
                 </Swap>
@@ -293,7 +335,7 @@ export function FullscreenPlayer() {
               </div>
             )}
             {isMobile && mobileLyrics && brat && showLyrics && (
-              <button className={s.mobileBack} style={{ position: "absolute", top: 12, left: 12, right: 80 }} onClick={() => setMobileLyrics(false)}>
+              <button className={s.mobileBack} style={{ position: "absolute", top: 12, left: 12, right: 80 }} onClick={() => ui.setBigText(false)}>
                 <Icon name="left" /> Обложка
               </button>
             )}

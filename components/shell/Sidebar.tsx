@@ -14,11 +14,12 @@ import { nTracks } from "@/lib/plural";
 import { statsHere } from "@/lib/stats/base";
 import { yearOnShow } from "@/lib/stats/year";
 
-const NAV = [
-  { href: "/", icon: "home", label: "Моя волна" },
+/** short — подпись в нижнем меню телефона, где место только одному слову */
+const NAV: { href: string; icon: string; label: string; short?: string }[] = [
+  { href: "/", icon: "home", label: "Моя волна", short: "Волна" },
   { href: "/search/", icon: "search", label: "Поиск" },
   { href: "/library/", icon: "library", label: "Треки" },
-  { href: "/liked/", icon: "heart", label: "Мне нравится" },
+  { href: "/liked/", icon: "heart", label: "Мне нравится", short: "Любимое" },
   { href: "/playlists/", icon: "list", label: "Плейлисты" },
   { href: "/history/", icon: "history", label: "История" },
   { href: "/settings/", icon: "settings", label: "Настройки" },
@@ -80,7 +81,10 @@ function SidebarInner() {
             title={collapsed ? n.label : undefined}
           >
             <Icon name={n.icon} size={20} />
-            <span className={s.navLabel}>{n.label}</span>
+            <span className={s.navLabel}>
+              <span className={s.navFull}>{n.label}</span>
+              <span className={s.navShort}>{n.short ?? n.label}</span>
+            </span>
             {n.href === "/search/" && !collapsed && (
               <kbd className={s.navKey} title="Быстрая команда: найти или сделать что угодно из любого места">
                 Ctrl K

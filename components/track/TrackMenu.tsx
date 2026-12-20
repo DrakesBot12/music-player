@@ -3,7 +3,9 @@ import { useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
+import { useSleep } from "@/store/sleep";
 import { useUI } from "@/store/ui";
+import { useMediaQuery } from "../hooks";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
 import { RequestDeleteModal } from "./RequestDeleteModal";
@@ -34,6 +36,8 @@ export function TrackMenu({
   const openingInfo = useRef(false);
   const lib = useLibrary.getState();
   const P = usePlayer.getState();
+  const sleep = useSleep((x) => (x.atEnd ? ": до конца трека" : x.until != null ? `: ${Math.ceil(x.left / 60)} мин` : ""));
+  const phone = useMediaQuery("(max-width: 860px)");
 
   const items: MenuItem[] = [
     { label: liked ? "Убрать из «Мне нравится»" : "Нравится", icon: liked ? "heart-fill" : "heart", onClick: () => lib.toggleLike(track.id) },
@@ -42,11 +46,25 @@ export function TrackMenu({
       icon: "lyrics-t",
       onClick: () => {
         // полноэкранный плеер закрывается сам, пока трека нет, — открываем после запуска
-        const open = () => useUI.getState().setFullscreen(true);
+        const open = () => useUI.getState().setFullscreen(true, true);
         if (P.currentId() === track.id) open();
         else void P.playId(track.id).then(open);
       },
     },
+    // на телефоне отдельной кнопки очереди нет
+    ...(phone && P.currentId() === track.id
+      ? [
+          {
+            label: "Очередь",
+            icon: "list",
+            onClick: () => {
+              useUI.getState().setFullscreen(false);
+              useUI.getState().setQueueOpen(true);
+            },
+          },
+        ]
+      : []),
+    ...(P.currentId() === track.id ? [{ label: `Таймер сна${sleep}`, icon: "clock", onClick: () => useSleep.getState().setOpen(true) }] : []),
     { label: "Играть следующим", icon: "next", onClick: () => P.playNext(track.id) },
     { label: "Добавить в конец очереди", icon: "queue", onClick: () => P.enqueue(track.id) },
     ...(canEdit

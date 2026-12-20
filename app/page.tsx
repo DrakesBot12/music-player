@@ -6,7 +6,7 @@ import { useShaderGlass } from "@/components/glass/shaderGlass";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { useUI } from "@/store/ui";
-import { useCurrentTrack, useTrackColor } from "@/components/hooks";
+import { useCurrentTrack, useMediaQuery, useTrackColor } from "@/components/hooks";
 import { useAmbient } from "@/components/theme";
 import { Visualizer } from "@/components/visualizer/Visualizer";
 import { SeekPill } from "@/components/player/SeekPill";
@@ -66,6 +66,7 @@ export default function Home() {
   const menu = useMenu({ place: "above", align: "end" });
   const history = useLibrary((l) => l.data.history);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
+  const isMobile = useMediaQuery("(max-width: 860px)");
   const P = usePlayer.getState();
 
   const recent = useMemo(() => [...tracks].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12).map((t) => t.id), [tracks]);
@@ -83,6 +84,18 @@ export default function Home() {
       useUI.getState().setHeroInView(false);
     };
   }, [!!track]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // на телефоне «нравится» и «ещё» стоят по краям кнопок плеера, чтобы название заняло всю строку
+  const likeBtn = track && (
+    <button data-lg-glass="" className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-pressed={liked} title="Нравится">
+      <Icon name={liked ? "heart-fill" : "heart"} />
+    </button>
+  );
+  const moreBtn = track && (
+    <button data-lg-glass="" className={s.roundBtn} onClick={menu.open} title="Ещё">
+      <Icon name="more" />
+    </button>
+  );
 
   return (
     <div className={s.home}>
@@ -118,7 +131,7 @@ export default function Home() {
           {cassette ? (
             <Cassette track={track} still={fsOpen || (!!track && !heroInView)} bar={bar} pencil={s.pencil} />
           ) : (
-            <h1 className={s.big} key={track?.id ?? "none"}>
+            <h1 className={s.big} key={track?.id ?? "none"} data-long={(track?.artist.length ?? 0) > 24 || undefined}>
               {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
             </h1>
           )}
@@ -130,16 +143,14 @@ export default function Home() {
           {track ? (
             <div className={s.controls} ref={controlsRef}>
               <VolumePop dark className={s.vol} glass />
-              <button data-lg-glass="" className={s.roundBtn} onClick={() => useUI.getState().setFullscreen(true)} title="Текст и полный экран (F)">
-                <Icon name="lyrics-t" />
-              </button>
+              {!isMobile && (
+                <button data-lg-glass="" className={s.roundBtn} onClick={() => useUI.getState().setFullscreen(true, true)} title="Текст и полный экран (F)">
+                  <Icon name="lyrics-t" />
+                </button>
+              )}
               <SeekPill track={track} />
-              <button data-lg-glass="" className={`${s.roundBtn} ${liked ? s.on : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-pressed={liked} title="Нравится">
-                <Icon name={liked ? "heart-fill" : "heart"} />
-              </button>
-              <button data-lg-glass="" className={s.roundBtn} onClick={menu.open} title="Ещё">
-                <Icon name="more" />
-              </button>
+              {!isMobile && likeBtn}
+              {!isMobile && moreBtn}
             </div>
           ) : (
             <div className={s.pill} ref={heroRef}>
@@ -148,7 +159,8 @@ export default function Home() {
               </span>
             </div>
           )}
-          <div className={s.transport} ref={setTransport}>
+          <div className={s.transport} ref={setTransport} data-wide={(isMobile && !!track) || undefined}>
+            {isMobile && likeBtn}
             <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.prev()} disabled={!track} title="Предыдущий">
               <Icon name="prev" />
             </button>
@@ -158,6 +170,7 @@ export default function Home() {
             <button data-lg-glass="" className={`${s.roundBtn} ${s.navBtn}`} onClick={() => P.next()} disabled={!tracks.length} title="Следующий">
               <Icon name="next" />
             </button>
+            {isMobile && moreBtn}
           </div>
         </div>
       </section>
@@ -168,7 +181,7 @@ export default function Home() {
           <EmptyState
             icon="music"
             title="Библиотека пуста"
-            text="Перетащите в окно аудиофайлы или папки треков. Рядом с аудио можно положить обложку, файл .lrc с текстом и background.mp4 — всё подхватится."
+            text={isMobile ? "Добавьте аудиофайлы с телефона: обложки и названия Лира возьмёт из самих файлов." : "Перетащите в окно аудиофайлы или папки треков. Рядом с аудио можно положить обложку, файл .lrc с текстом и background.mp4 — всё подхватится."}
           >
             <ImportButtons />
           </EmptyState>
@@ -177,14 +190,14 @@ export default function Home() {
             {listened.length > 0 && (
               <>
                 <h2>Вы недавно слушали</h2>
-                <TrackCards ids={listened} />
+                <TrackCards ids={listened} from="Вы недавно слушали" />
               </>
             )}
             <OnThisDay />
             <Forgotten />
             <Finds />
             <h2>Недавно добавленные</h2>
-            <TrackCards ids={recent} />
+            <TrackCards ids={recent} from="Недавно добавленные" />
           </>
         )}
       </div>

@@ -1,15 +1,50 @@
 // Service worker: приложение открывается без интернета.
 // Статика Next (/_next/static) — из кэша; страницы — сначала сеть, при её отсутствии — кэш.
 // Музыка в кэш не попадает: она и так лежит у пользователя.
-const VERSION = "lira-v33";
+const VERSION = "lira-v34";
 const FONTS = "lira-fonts";
-const SHELL = ["/", "/library/", "/liked/", "/playlists/", "/playlist/", "/history/", "/year/", "/settings/", "/search/", "/receive/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL = ["/", "/library/", "/liked/", "/playlists/", "/playlist/", "/album/", "/artist/", "/history/", "/year/", "/settings/", "/search/", "/receive/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+
+// Данные страниц для переходов без перезагрузки; список вписывает scripts/postexport.mjs.
+const PAYLOAD = [];
+
+// Сеть бывает не выключена, а «молчит»: соединение висит минутами (провайдер не пускает к сайту).
+// Ждём недолго, дальше отвечаем сохранённым, а ближайшую минуту сеть уже не ждём вовсе.
+const PATIENCE = 2500;
+let quietUntil = 0;
+async function netOrSaved(e, key) {
+  const head = e.request.method === "HEAD";
+  const c = await caches.open(VERSION);
+  const net = fetch(e.request).then((res) => {
+    quietUntil = 0;
+    if (res.ok && !res.redirected && !head) {
+      const copy = res.clone();
+      e.waitUntil(c.put(key, copy));
+    }
+    return res;
+  });
+  const hit = (await c.match(key)) || (await caches.match(key));
+  if (!hit) return net;
+  const saved = () => (head ? new Response(null, { headers: hit.headers }) : hit);
+  const late = net.catch(saved);
+  e.waitUntil(late);
+  if (Date.now() < quietUntil) return saved();
+  return Promise.race([
+    late,
+    new Promise((res) =>
+      setTimeout(() => {
+        quietUntil = Date.now() + 60_000;
+        res(saved());
+      }, PATIENCE),
+    ),
+  ]);
+}
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(VERSION)
-      .then((c) => c.addAll(SHELL).catch(() => {}))
+      .then((c) => Promise.all([c.addAll(SHELL).catch(() => {}), c.addAll(PAYLOAD).catch(() => {})]))
       .then(() => self.skipWaiting()),
   );
 });
@@ -30,8 +65,11 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
+  const page = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
+  // перед переходом Next спрашивает, на месте ли страница
+  if (req.method === "HEAD" && url.origin === location.origin) return e.respondWith(netOrSaved(e, page));
+  if (req.method !== "GET") return;
 
   // Шрифты Google — кэшируем, чтобы выбранные шрифты работали офлайн.
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
@@ -62,23 +100,13 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  if (url.pathname.endsWith(".txt")) return e.respondWith(netOrSaved(e, url.pathname));
+
   if (req.mode === "navigate" || req.headers.get("accept")?.includes("text/html")) {
     // Страница одна и та же при любом ?id=… — храним по адресу без параметров, иначе кэш растёт
     // с каждым альбомом и плейлистом. Ответы с ошибкой не храним.
-    const page = url.pathname.endsWith("/") ? url.pathname : url.pathname + "/";
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok && !res.redirected) {
-            const copy = res.clone();
-            e.waitUntil(caches.open(VERSION).then((c) => c.put(page, copy)));
-          }
-          return res;
-        })
-        .catch(async () => {
-          const c = await caches.open(VERSION);
-          return (await c.match(page)) || (await c.match("/")) || (await caches.match(page)) || Response.error();
-        }),
+      netOrSaved(e, page).catch(async () => (await caches.match("/")) || Response.error()),
     );
   }
 });

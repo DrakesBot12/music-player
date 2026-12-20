@@ -7,6 +7,7 @@ import { APP_VERSION } from "@/lib/changelog";
 import { useCurrentTrack } from "../hooks";
 import { useAmbient } from "../theme";
 import { Visualizer } from "../visualizer/Visualizer";
+import { useBackLayer } from "../ui/backLayers";
 import { Icon } from "../ui/Icon";
 import { useFocusTrap } from "../ui/focusTrap";
 import { LIRA_MARK } from "@/lib/theme/brand";
@@ -46,6 +47,7 @@ function IntroScreen() {
     } catch {}
   };
 
+  useBackLayer(close);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;

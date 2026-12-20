@@ -10,6 +10,7 @@ import { useMediaQuery, useTrackPalette } from "../hooks";
 import { useThemeMesh } from "../theme";
 import { Visualizer } from "../visualizer/Visualizer";
 import { Cover } from "../ui/Cover";
+import { useBackLayer } from "../ui/backLayers";
 import { Icon } from "../ui/Icon";
 import { useFocusTrap } from "../ui/focusTrap";
 import { saveYearImage, yearImage } from "./useYear";
@@ -127,6 +128,7 @@ export function YearShow({ y, words, demo, onClose }: { y: YearStats; words: Top
   const last = slides.length - 1;
   const go = (d: number) => setI((x) => Math.max(0, Math.min(last, x + d)));
 
+  useBackLayer(onClose);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // пробел остаётся за плеером: под показ хочется музыку

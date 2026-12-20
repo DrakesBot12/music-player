@@ -49,7 +49,7 @@ function Memories() {
                   </span>
                 </span>
               </Link>
-              <button className="play-btn" style={ownPlayStyle(top.color)} onClick={() => usePlayer.getState().playList(ids, Math.max(0, ids.indexOf(top.id)))} aria-label={`${label}: включить этот день`} title="Включить этот день">
+              <button className="play-btn" style={ownPlayStyle(top.color)} onClick={() => usePlayer.getState().playList(ids, Math.max(0, ids.indexOf(top.id)), false, "В этот день")} aria-label={`${label}: включить этот день`} title="Включить этот день">
                 <Icon name="play" size={18} />
               </button>
             </div>

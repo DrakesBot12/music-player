@@ -8,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -101,9 +102,29 @@ final class Folder {
     }
 
     int startWrite(String uri) throws Exception {
-        OutputStream s = files.openOutputStream(check(uri), "wt");
+        Uri to = check(uri);
+        return keepStream(uri.toLowerCase().endsWith(".json") ? new AtOnce(to) : fresh(to));
+    }
+
+    private OutputStream fresh(Uri to) throws IOException {
+        OutputStream s = files.openOutputStream(to, "wt");
         if (s == null) throw new IOException("Файл не открылся");
-        return keepStream(s);
+        return s;
+    }
+
+    /** Лайки и плейлисты: старое стираем, только когда новое уже целиком здесь. Иначе закрытое на полпути приложение оставило бы пустой файл. */
+    private final class AtOnce extends ByteArrayOutputStream {
+        private final Uri to;
+
+        AtOnce(Uri to) {
+            this.to = to;
+        }
+
+        @Override public void close() throws IOException {
+            try (OutputStream s = fresh(to)) {
+                writeTo(s);
+            }
+        }
     }
 
     int keepStream(OutputStream s) {

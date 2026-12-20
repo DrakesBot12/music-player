@@ -1,0 +1,80 @@
+.timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+}
+.dial {
+  position: relative;
+  width: min(300px, 100%);
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.2s;
+}
+.dial:active {
+  cursor: grabbing;
+}
+.dial[data-still] {
+  cursor: default;
+}
+.dial[data-idle] {
+  opacity: 0.3;
+}
+.dial svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.dial text {
+  fill: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.track,
+.arc {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 6;
+}
+.arc {
+  stroke: var(--text);
+}
+.knob {
+  fill: var(--text);
+}
+.dial[data-still] .knob {
+  display: none;
+}
+.dial b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.foot {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.foot :global(.btn) {
+  flex: 1;
+  justify-content: center;
+  min-height: 48px;
+}

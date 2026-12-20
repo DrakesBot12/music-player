@@ -1,0 +1,37 @@
+/* лента треков на телефоне: текущий на месте, соседи — слева и справа */
+.root {
+  --step: calc(50% + 50vw);
+  position: relative;
+  touch-action: pan-y;
+}
+/* во весь экран шириной, чтобы края затемнялись у кромки экрана; касания — только у самой ленты */
+.wide {
+  margin: -20px calc(50% - 50vw) -44px;
+  padding: 20px calc(50vw - 50%) 44px;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, var(--edge)) 0, #000 18%, #000 82%, rgba(0, 0, 0, var(--edge)) 100%);
+  transition: --edge 0.22s ease;
+}
+.wide[data-moving] {
+  --edge: 0;
+}
+.wide .strip {
+  pointer-events: auto;
+}
+.strip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.slot {
+  width: 100%;
+  height: 100%;
+}
+.slot:not([data-at="now"]) {
+  position: absolute;
+  top: 0;
+  left: var(--step);
+}
+.slot[data-at="prev"] {
+  left: calc(var(--step) * -1) !important;
+}

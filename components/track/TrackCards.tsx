@@ -12,7 +12,7 @@ import { Icon } from "../ui/Icon";
 import { ownPlayStyle } from "../theme";
 import s from "./track.module.css";
 
-export function TrackCards({ ids }: { ids: string[] }) {
+export function TrackCards({ ids, from }: { ids: string[]; from: string }) {
   const byId = useLibrary((l) => l.byId);
   const tracks = ids.map((id) => byId[id]).filter(Boolean);
   const valid = tracks.map((t) => t.id);
@@ -23,7 +23,7 @@ export function TrackCards({ ids }: { ids: string[] }) {
         <div
           key={t.id}
           className={`${s.card} ${menu?.track.id === t.id ? s.cardOpen : ""}`}
-          onClick={(e) => e.detail < 2 && usePlayer.getState().playId(t.id, valid)}
+          onClick={(e) => e.detail < 2 && usePlayer.getState().playId(t.id, valid, false, from)}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu({ track: t, anchor: { x: e.clientX, y: e.clientY } });

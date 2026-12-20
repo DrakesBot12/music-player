@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.RenderProcessGoneDetail;
@@ -30,6 +31,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +53,8 @@ public class MainActivity extends Activity {
     private Folder folder;
     private Bridge bridge;
     private ValueCallback<Uri[]> chosen;
+    private TextView wait;
+    private boolean clearBars;
 
     private static String newKey() {
         byte[] b = new byte[24];
@@ -77,11 +81,25 @@ public class MainActivity extends Activity {
         saves = new Saves(this, folder);
         bridge = new Bridge(this, folder, key);
 
+        boolean edge = Build.VERSION.SDK_INT >= 30 && webViewVersion() >= 144;
+        if (edge) {
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        clearBars = edge;
         box = new FrameLayout(this);
         box.setBackgroundColor(getColor(R.color.night));
         setContentView(box);
         box.setOnApplyWindowInsetsListener((v, in) -> {
             if (Build.VERSION.SDK_INT < 30) return v.onApplyWindowInsets(in);
+            // свежий WebView сам говорит странице, где полосы телефона, и Лира рисует под ними; старому оставляем отступы
+            if (edge) {
+                int ime = in.getInsets(WindowInsets.Type.ime()).bottom;
+                v.setPadding(0, 0, 0, ime);
+                return in;
+            }
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
             v.setPadding(i.left, i.top, i.right, i.bottom);
             return WindowInsets.CONSUMED;
@@ -115,7 +133,29 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         box.addView(web);
+        waiting();
         web.loadUrl(url);
+    }
+
+    private static int webViewVersion() {
+        try {
+            return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Сайт долго не отвечает — вместо чёрного экрана говорим, что делать */
+    private void waiting() {
+        if (wait != null) box.removeView(wait);
+        wait = new TextView(this);
+        wait.setText("Открываю Лиру…\n\nЕсли долго не открывается, включите VPN.\nОн нужен только для первого запуска.");
+        wait.setTextColor(0xFF9293A3);
+        wait.setTextSize(16);
+        wait.setGravity(Gravity.CENTER);
+        wait.setAlpha(0);
+        box.addView(wait);
+        wait.animate().alpha(1).setStartDelay(4000).setDuration(400);
     }
 
     private static String linkOf(Intent i, String or) {
@@ -166,6 +206,13 @@ public class MainActivity extends Activity {
     private final class Client extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             return intercept(r);
+        }
+
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            if (wait == null) return;
+            wait.animate().cancel();
+            box.removeView(wait);
+            wait = null;
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -240,6 +287,7 @@ public class MainActivity extends Activity {
         int c = Color.parseColor(css);
         runOnUiThread(() -> {
             box.setBackgroundColor(c);
+            if (clearBars) return;
             getWindow().setStatusBarColor(c);
             getWindow().setNavigationBarColor(c);
         });
@@ -261,8 +309,12 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else moveTaskToBack(true); // не закрываем: музыка играет дальше
+        // сначала закрываем то, что открыто сверху: меню, окно, плеер (backLayers.ts)
+        web.evaluateJavascript("!!(window.__liraBack&&window.__liraBack())", closed -> {
+            if (web == null || "true".equals(closed)) return;
+            if (web.canGoBack()) web.goBack();
+            else moveTaskToBack(true); // не закрываем: музыка играет дальше
+        });
     }
 
     @Override protected void onDestroy() {

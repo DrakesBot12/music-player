@@ -10,6 +10,7 @@ import { statsHere } from "@/lib/stats/base";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { usePrefs } from "@/store/prefs";
+import { useSleep } from "@/store/sleep";
 import { useUI, type FullscreenPanel } from "@/store/ui";
 import { useWave } from "@/store/wave";
 
@@ -32,7 +33,7 @@ function playAllShuffled() {
   const P = usePlayer.getState();
   if (!P.shuffle) P.toggleShuffle();
   const ids = useLibrary.getState().tracks.map((t) => t.id);
-  void P.playList(ids, Math.floor(Math.random() * ids.length));
+  void P.playList(ids, Math.floor(Math.random() * ids.length), false, "/library/");
 }
 
 export const close = () => useUI.getState().setPalette(false);
@@ -101,7 +102,7 @@ export function useItems(): { base: Item[]; actions: Item[] } {
           const P = usePlayer.getState();
           // уже выбранный трек не ставим на паузу, а включаем
           if (P.currentId() === t.id) P.play();
-          else void P.playId(t.id, all);
+          else void P.playId(t.id, all, false, "/library/");
         },
       })),
       ...[...artists].map(([k, a]): Item => ({ key: `a${k}`, title: a.name, sub: nTracks(a.n), kind: "Исполнитель", track: a.t, round: true, run: go(artistHref(a.name)) })),
@@ -147,6 +148,7 @@ export function useItems(): { base: Item[]; actions: Item[] } {
         ),
       now && act("Открыть текст на весь экран", "expand", () => useUI.getState().setFullscreen(true), "плеер полный экран"),
       now && act("Поменять фон трека", "image", panel("background"), "сменить изменить видео картинка обои"),
+      now && act("Таймер сна", "clock", () => useSleep.getState().setOpen(true), "остановить выключить музыку через минут заснуть"),
       now && act("Обработка звука", "eq", panel("sound"), "эффект скорость ускорить замедлить slowed reverb nightcore эхо эквалайзер под водой радио телефон"),
       now && act("Оформление текста", "palette", panel("style"), "сменить изменить стиль шрифт цвет brat"),
       now && act("Найти текст песни", "lyrics-t", panel("lyrics-search"), "слова"),

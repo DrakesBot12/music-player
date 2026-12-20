@@ -40,6 +40,9 @@
   font-size: 18px;
   font-weight: 700;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .resetSlot {
   flex: none;
@@ -415,7 +418,8 @@
   /* шапка шторки — ручка: тянуть вверх-вниз */
   .drawerHead {
     position: relative;
-    padding-top: 24px;
+    gap: 8px;
+    padding: 24px 12px 12px 18px;
     touch-action: none;
     cursor: grab;
   }

@@ -69,7 +69,13 @@
   width: min(820px, 100%);
 }
 .big {
-  margin: 0;
+  /* много исполнителей — не больше трёх строк, чтобы кнопки плеера остались на экране */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding-bottom: 0.12em;
+  margin: 0 0 -0.12em;
   font-size: clamp(42px, 7vw, 92px);
   line-height: 0.98;
   font-weight: 800;
@@ -178,13 +184,25 @@
   height: 52px;
 }
 
-/* телефон: громкость — кнопками телефона, кнопки поменьше, чтобы название в «таблетке» помещалось */
+/* телефон: громкость — кнопками телефона, название — во всю строку, остальные кнопки рядом под ним */
 @media (max-width: 860px) {
+  .hero {
+    padding-top: env(safe-area-inset-top);
+  }
   .controls {
     gap: 8px;
   }
   .controls .vol {
     display: none;
+  }
+  .big[data-long] {
+    font-size: 30px;
+    line-height: 1.05;
+  }
+  .transport[data-wide] {
+    justify-content: space-between;
+    gap: 0;
+    width: 100%;
   }
   .roundBtn {
     width: 46px;

@@ -1,7 +1,7 @@
 /* Слои. Нижний — почти чёрная основа с лёгким тоном темы (боковая панель лежит прямо на ней).
    Над ней — главная область: скруглённая плашка с тенью. Над главной парит плеер-таблетка. */
 .app {
-  --nav-h: 58px;
+  --nav-h: 60px;
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -27,6 +27,35 @@
   box-shadow:
     -14px 0 36px rgba(0, 0, 0, 0.6),
     -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+/* «назад» и «вперёд»: листаются вместе со страницей, под ними у страницы есть место */
+.arrows {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+}
+/* на страницах из меню стрелок нет */
+.arrows[data-root] {
+  display: none;
+}
+.arrows button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--text);
+  transition: background 0.15s, opacity 0.15s;
+}
+.arrows button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.arrows button:disabled {
+  opacity: 0.28;
+  cursor: default;
 }
 /* место под парящий плеер в конце страницы — последние строки не прячутся под ним */
 .main::after {
@@ -147,6 +176,10 @@
 }
 .navLabel {
   transition: opacity 0.25s ease;
+}
+/* короткая подпись — только для нижнего меню телефона */
+.navShort {
+  display: none;
 }
 .navKey {
   margin-left: auto;
@@ -313,6 +346,10 @@
   pointer-events: auto;
   animation: toastIn 0.3s var(--ease-spring);
 }
+.toast > span {
+  flex: 1;
+  min-width: 0;
+}
 @keyframes toastIn {
   from {
     opacity: 0;
@@ -413,9 +450,36 @@
     display: none;
   }
   .main {
-    margin: max(var(--layer-gap), env(safe-area-inset-top)) var(--layer-gap) 0;
-    border-radius: var(--layer-r) var(--layer-r) 0 0;
+    /* страница — на весь экран, под часами телефона тоже */
+    margin: 0;
+    border-radius: 0;
     box-shadow: none;
+  }
+  /* под часами при прокрутке темнее, чтобы они читались; нет выреза — нет и полоски */
+  .main::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: calc(env(safe-area-inset-top) * 1.4);
+    z-index: 5;
+    background: linear-gradient(rgba(0, 0, 0, 0.45), transparent);
+    pointer-events: none;
+  }
+  .arrows {
+    top: calc(8px + env(safe-area-inset-top));
+    left: 8px;
+  }
+  .arrows button {
+    width: 42px;
+    height: 42px;
+  }
+  .arrows[data-root="side"] {
+    display: flex;
+  }
+  /* «вперёд» на телефоне не нужна */
+  .arrows button:last-child,
+  .arrows button:disabled {
+    display: none;
   }
   .main::after {
     height: calc(var(--player-h) + var(--nav-h) + var(--plate-b) + 16px);
@@ -436,6 +500,33 @@
       var(--glass-edge),
       0 18px 48px rgba(0, 0, 0, 0.5);
     pointer-events: none;
+    transition: height 0.35s var(--ease-out);
+  }
+  .plate svg {
+    display: none;
+  }
+  /* плашка трека оторвалась от меню (droplet.ts): стекло на всю ширину, форму задаёт контур */
+  .plate[data-drop] {
+    left: 0;
+    right: 0;
+    height: calc(var(--player-h) + var(--nav-h) + 32px);
+    border-radius: 0;
+    box-shadow: none;
+    transition: none;
+  }
+  .plate[data-drop] svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 2;
+  }
+  .app[data-dock-hidden] .plate {
+    height: var(--nav-h);
+  }
+  .app[data-dock-hidden] .toasts {
+    bottom: calc(var(--plate-b) + var(--nav-h) + 12px);
   }
   .side {
     position: fixed;
@@ -448,7 +539,8 @@
     align-items: center;
     justify-content: space-around;
     gap: 0;
-    padding: 0 4px 6px;
+    /* подсветка вкладки — на равном расстоянии от всех краёв плашки */
+    padding: 6px;
     overflow: hidden;
   }
   .logoRow,
@@ -459,37 +551,51 @@
     display: none;
   }
   .toasts {
+    width: var(--cover-w);
+    align-items: stretch;
     bottom: calc(var(--plate-b) + var(--player-h) + var(--nav-h) + 12px);
   }
   .nav {
-    /* ширина по подписи: длинная «Мне нравится» берёт больше места, короткие — меньше */
-    flex: 1 1 auto;
+    /* значки делят место поровну, открытая вкладка раздвигает их своей подписью */
+    flex: 1 1 0;
     min-width: 0;
-    flex-direction: column;
     justify-content: center;
-    gap: 2px;
-    height: 48px;
-    padding: 0 1px;
-    border-radius: 14px;
-    font-size: 9.5px;
-    letter-spacing: -0.01em;
+    gap: 0;
+    height: 100%;
+    padding: 0;
+    border-radius: calc(var(--layer-r) - 6px);
+    font-size: 13px;
   }
+  .navFull {
+    display: none;
+  }
+  .navShort {
+    display: inline;
+    margin-left: 8px;
+  }
+  /* скрыта только на вид: программа чтения с экрана её назовёт */
   .navLabel {
-    max-width: 100%;
+    max-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transition: max-width 0.32s var(--ease-out), opacity 0.2s;
+  }
+  .nav.active .navLabel {
+    max-width: 100px;
+    opacity: 1;
   }
   .nav:hover {
     background: none;
   }
+  /* свёрнутая панель — это про компьютер */
+  .app[data-collapsed] .nav:not(.active) {
+    padding-left: 0;
+  }
   .nav.active {
+    flex: 0 0 auto;
+    padding: 0 16px;
     background: rgba(255, 255, 255, 0.1);
-  }
-  .app[data-collapsed] .nav {
-    padding-left: 4px;
-  }
-  .app[data-collapsed] .navLabel {
-    opacity: 1;
   }
 }
 

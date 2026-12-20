@@ -1,7 +1,10 @@
 "use client";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMediaQuery } from "../hooks";
 import { Icon } from "./Icon";
+import { useBackLayer } from "./backLayers";
+import { useSheetDrag } from "./useSheetDrag";
 import s from "./ui.module.css";
 
 export interface MenuItem {
@@ -42,9 +45,38 @@ export function menuJustClosedBy(el: Element): boolean {
   return false;
 }
 
-/** Всплывающее меню у курсора/кнопки, само ужимается в экран. */
+/** Подменю на телефоне: поверх шторки, под своим пунктом или над ним — где видно весь список */
+function Pop({ popRef, opener, onKeyDown, children }: { popRef: React.RefObject<HTMLDivElement | null>; opener: () => Element | null; onKeyDown: (e: React.KeyboardEvent) => void; children: React.ReactNode }) {
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    const b = opener()?.getBoundingClientRect();
+    if (!el || !b) return;
+    const edge = 12;
+    const under = window.innerHeight - b.bottom - 6 - edge;
+    const over = b.top - 6 - edge;
+    const up = el.scrollHeight > under && over > under;
+    el.style.maxHeight = `${up ? over : under}px`;
+    el.style.top = up ? "" : `${b.bottom + 6}px`;
+    el.style.bottom = up ? `${window.innerHeight - b.top + 6}px` : "";
+    el.style.transformOrigin = up ? "bottom" : "top";
+    // место считаем один раз, при открытии
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div ref={popRef} className={`${s.menu} ${s.pop}`} role="menu" onKeyDown={onKeyDown}>
+      {children}
+    </div>
+  );
+}
+
+/** Меню: на компьютере — у курсора или кнопки, само ужимается в экран; на телефоне — шторка снизу. */
 export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  /** Телефон: подменю — отдельное меню поверх шторки */
+  const pop = useRef<HTMLDivElement>(null);
+  const sheet = useMediaQuery("(max-width: 860px)");
+  const { leave, handle } = useSheetDrag(ref, onClose);
+  const hide = sheet ? leave : onClose;
   const [pos, setPos] = useState({ left: anchor.x, top: anchor.y });
   const [sub, setSub] = useState<number | null>(null);
   // куда раскрывать подменю: вбок, если влезает, иначе внутри меню (узкий экран)
@@ -52,7 +84,7 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || sheet) return;
     // размеры без учёта анимации появления (scale) — иначе меню чуть наезжает на кнопку
     const r = { width: el.offsetWidth, height: el.offsetHeight };
     const W = window.innerWidth;
@@ -79,12 +111,12 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
     const top = anchor.y + r.height > H - 8 ? Math.max(8, anchor.y - r.height) : anchor.y;
     setPos({ left: Math.max(8, left), top });
     place(Math.max(8, left));
-  }, [anchor, sub]);
+  }, [anchor, sub, sheet]);
 
   // Аудит D-06: меню с клавиатуры. Фокус сразу на первом пункте, стрелки ходят
   // по пунктам, → / ← открывают и закрывают подменю, Esc и Tab закрывают меню,
   // а фокус возвращается на кнопку, которой меню открыли.
-  const items$ = () => [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
+  const items$ = () => [ref, pop].flatMap((r) => [...(r.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])]);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     items$()[0]?.focus({ preventScroll: true });
@@ -118,7 +150,7 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
         e.preventDefault();
         setSub(Number(k));
         // подменю появится в следующем кадре
-        requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-of="${k}"]`)?.focus());
+        requestAnimationFrame(() => (pop.current ?? ref.current)?.querySelector<HTMLElement>(`[data-of="${k}"]`)?.focus());
         return;
       }
       case "ArrowLeft":
@@ -140,16 +172,22 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
     if (opening && performance.now() - opening.at < 1000) openedBy.current = opening.el;
   }, []);
 
+  useBackLayer(() => (sheet && sub != null ? setSub(null) : hide()));
+  const hideRef = useRef(hide);
+  useEffect(() => {
+    hideRef.current = hide;
+  });
   useEffect(() => {
     const close = (e: Event) => {
       const at = e.target as Node;
-      if (!ref.current || ref.current.contains(at)) return;
+      if (!ref.current || ref.current.contains(at) || pop.current?.contains(at)) return;
+      if (pop.current) return setSub(null); // сначала закрываем верхнее меню
       if (openedBy.current?.contains(at)) {
         const mark = (closedBy = { target: at, at: performance.now() });
         // палец увели, клика не было — следующее нажатие должно открыть меню
         window.addEventListener("pointerup", () => setTimeout(() => closedBy === mark && (closedBy = null), 400), { once: true });
       }
-      onClose();
+      hideRef.current();
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     // не раньше, чем закончится нажатие, которым меню открыли
@@ -166,13 +204,29 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
     };
   }, [onClose]);
 
-  return createPortal(
-    <div ref={ref} className={s.menu} style={pos} role="menu" onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
-      {items.map((it, i) =>
+  const inner = (i: number) =>
+    items[i].submenu?.map((x, j) => (
+      <button
+        key={j}
+        className={s.menuItem}
+        role="menuitem"
+        tabIndex={-1}
+        data-of={i}
+        onClick={() => {
+          x.onClick?.();
+          setSub(null);
+          hide();
+        }}
+      >
+        {x.icon && <Icon name={x.icon} size={16} />}
+        <span className="grow ellipsis">{x.label}</span>
+      </button>
+    ));
+  const list = items.map((it, i) =>
         it.divider ? (
           <div key={i} className={s.menuDivider} />
         ) : (
-          <div key={i} className={s.menuItemWrap} onMouseEnter={() => setSub(it.submenu ? i : null)}>
+          <div key={i} className={s.menuItemWrap} onMouseEnter={() => !sheet && setSub(it.submenu ? i : null)}>
             <button
               className={`${s.menuItem} ${it.danger ? s.danger : ""}`}
               role="menuitem"
@@ -184,38 +238,46 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
               onClick={() => {
                 if (it.submenu) return setSub(sub === i ? null : i);
                 it.onClick?.();
-                onClose();
+                hide();
               }}
             >
               {it.icon && <Icon name={it.icon} size={16} />}
               <span className="grow">{it.label}</span>
               {it.submenu && <Icon name="right" size={14} />}
             </button>
-            {it.submenu && sub === i && (
+            {it.submenu && sub === i && !sheet && (
               <div role="menu" className={`${s.menu} ${s.submenu} ${subSide === "left" ? s.submenuLeft : subSide === "inline" ? s.submenuInline : ""}`}>
                 {it.submenu.length === 0 && <div className={s.menuEmpty}>Пусто</div>}
-                {it.submenu.map((x, j) => (
-                  <button
-                    key={j}
-                    className={s.menuItem}
-                    role="menuitem"
-                    tabIndex={-1}
-                    data-of={i}
-                    onClick={() => {
-                      x.onClick?.();
-                      onClose();
-                    }}
-                  >
-                    {x.icon && <Icon name={x.icon} size={16} />}
-                    <span className="grow ellipsis">{x.label}</span>
-                  </button>
-                ))}
+                {inner(i)}
               </div>
             )}
           </div>
         ),
-      )}
-    </div>,
+  );
+
+  return createPortal(
+    sheet ? (
+      <>
+        <div className={s.sheetShade} aria-hidden />
+        <div ref={ref} className={`${s.menu} ${s.sheet}`} role="menu" onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
+          <div className={s.sheetHead} {...handle}>
+            <span className={s.sheetGrab} aria-hidden />
+          </div>
+          <div className={s.sheetList} data-sheet-list onScroll={() => sub != null && setSub(null)}>
+            {list}
+          </div>
+        </div>
+        {sub != null && (
+          <Pop key={sub} popRef={pop} opener={() => ref.current?.querySelector(`[data-opens="${sub}"]`) ?? null} onKeyDown={onKeyDown}>
+            {inner(sub)}
+          </Pop>
+        )}
+      </>
+    ) : (
+      <div ref={ref} className={s.menu} style={pos} role="menu" onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
+        {list}
+      </div>
+    ),
     document.body,
   );
 }

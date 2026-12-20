@@ -39,7 +39,16 @@ function PlaylistInner() {
     if (id && link && useLibrary.getState().canEdit()) void saveLinkedCover(link, (fn) => patchPlaylist(id, fn));
   }, [id, link]);
 
-  if (!p) return <div className="page">Плейлист не найден.</div>;
+  if (!p)
+    return (
+      <div className="page">
+        <EmptyState icon="list" title="Плейлист не найден" text="Возможно, его удалили.">
+          <Link href="/playlists/" className="btn primary">
+            <Icon name="list" size={16} /> Все плейлисты
+          </Link>
+        </EmptyState>
+      </div>
+    );
   const ids = p.trackIds.filter((x) => byId[x]);
 
   return (

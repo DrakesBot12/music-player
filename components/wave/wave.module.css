@@ -371,17 +371,45 @@
   }
 }
 @media (max-width: 600px) {
+  /* сверху — сколько подходит, под ним обе кнопки в одну строку */
+  .tunerFoot {
+    gap: 12px 8px;
+  }
+  .count {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .tunerFoot :global(.btn.primary) {
+    flex: 1 0 auto;
+  }
+  .tunerFoot :global(.btn) {
+    justify-content: center;
+    padding-inline: 14px;
+    white-space: nowrap;
+  }
+  /* все настроения видны сразу: два столбца, подпись рядом с шариком */
   .moods {
-    display: flex;
-    overflow-x: auto;
-    gap: 14px;
-    margin: 0 -24px;
-    padding: 8px 24px;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 4px;
   }
   .mood {
-    flex: none;
-    width: 84px;
+    flex-direction: row;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 0;
     font-size: 13px;
+    text-align: left;
+    /* крупный шрифт в телефоне: слово переносится, а не наезжает на соседа */
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .mood i {
+    flex: none;
+    width: 38px;
+  }
+  .mood[aria-pressed="true"] i {
+    transform: none;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text);
   }
   .characters {
     grid-template-columns: 1fr;

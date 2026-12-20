@@ -12,6 +12,8 @@ export interface PlayerState {
   nextRound: { of: string[]; ids: string[] } | null;
   /** Играет «Моя волна»: следующий трек подбирается по её настройкам, по одному */
   wave: boolean;
+  /** Откуда включили музыку: адрес страницы или готовая подпись */
+  from: string | null;
   /**
    * Что уже отыграло в ЭТОМ прослушивании (старые → новые), как временная история в ЯМ.
    * Включили другой плейлист/альбом/трек — начинается заново; общая история — в library.data.history.
@@ -31,20 +33,21 @@ export interface PlayerState {
   gapUntil: number;
 
   currentId(): string | null;
-  playList(ids: string[], start?: number, wave?: boolean): Promise<void>;
+  playList(ids: string[], start?: number, wave?: boolean, from?: string | null): Promise<void>;
   /** Включить «Мою волну» с нового трека. */
   startWave(): Promise<void>;
   /** Настройки волны поменялись — выбрать следующий трек заново. */
   retuneWave(): void;
   /** join — если трек уже играет, но из другого списка: музыка идёт дальше, а очередь становится этим списком. */
-  playId(id: string, context?: string[], join?: boolean): Promise<void>;
+  playId(id: string, context?: string[], join?: boolean, from?: string | null): Promise<void>;
   toggle(): void;
   play(): void;
   pause(): void;
   next(auto?: boolean): Promise<void>;
   /** Очередь кончается — заранее выбрать случайный следующий трек (чтобы его можно было показать). */
   ensureNext(): void;
-  prev(): Promise<void>;
+  /** now — сразу предыдущий трек, даже если этот играет давно */
+  prev(now?: boolean): Promise<void>;
   seek(t: number): void;
   playNext(id: string): void;
   enqueue(id: string): void;
@@ -74,4 +77,5 @@ export interface SavedSession {
   unshuffled: string[] | null;
   played?: { id: string; at: number }[];
   wave?: boolean;
+  from?: string | null;
 }

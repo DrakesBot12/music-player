@@ -10,13 +10,11 @@ import s from "./fullscreen.module.css";
 export function MobileControls({
   track,
   lightBg,
-  lyricsOn,
   onMore,
   onLyrics,
 }: {
   track: Track;
   lightBg: boolean;
-  lyricsOn: boolean;
   onMore: (e: React.MouseEvent<HTMLElement>) => void;
   onLyrics: () => void;
 }) {
@@ -32,13 +30,13 @@ export function MobileControls({
           <Icon name="shuffle" />
         </button>
         <button className="icon-btn big" onClick={() => P.prev()} aria-label="Предыдущий">
-          <Icon name="prev" size={28} />
+          <Icon name="prev" size={22} />
         </button>
         <button className={`play-btn ${s.bigPlay} ${lightBg ? "on-light" : ""}`} onClick={P.toggle} aria-label={playLabel}>
-          <PlayIcon size={30} />
+          <PlayIcon size={24} />
         </button>
         <button className="icon-btn big" onClick={() => P.next()} aria-label="Следующий">
-          <Icon name="next" size={28} />
+          <Icon name="next" size={22} />
         </button>
         <button className={`icon-btn ${repeat !== "off" ? "on" : ""}`} onClick={P.cycleRepeat} aria-label="Повтор">
           <Icon name={repeat === "one" ? "repeat-one" : "repeat"} />
@@ -48,7 +46,7 @@ export function MobileControls({
         <button className="icon-btn" onClick={onMore} aria-label="Ещё">
           <Icon name="more" />
         </button>
-        <button className={`btn small ${lyricsOn ? "" : "ghost"}`} onClick={onLyrics}>
+        <button className="btn small" onClick={onLyrics}>
           <Icon name="lyrics-t" size={16} /> Текст
         </button>
         <button className={`icon-btn ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится" aria-pressed={liked}>

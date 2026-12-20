@@ -10,8 +10,11 @@ import { useUI } from "@/store/ui";
 import { usePrefs } from "@/store/prefs";
 import { useThemeSync } from "../theme";
 import { loadGoogleFont } from "@/lib/fonts/google";
+import { wireBack } from "../ui/backLayers";
+import { NavArrows } from "./NavArrows";
 import { Sidebar } from "./Sidebar";
 import { MiniPlayer } from "../player/MiniPlayer";
+import { SleepTimer } from "../player/SleepTimer";
 import { FullscreenPlayer } from "../player/FullscreenPlayer";
 import { QueuePanel } from "../player/QueuePanel";
 import { Toasts } from "./Toasts";
@@ -72,6 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [receiving]);
 
   useEffect(() => watchNewTracks(), []);
+  useEffect(() => wireBack(), []);
   useEffect(() => (receiving ? undefined : watchSync()), [receiving]);
   useEffect(() => wireVinylSound(), []);
 
@@ -100,9 +104,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     >
       <Sidebar />
       <main className={s.main} id="main-scroll" inert={fullscreen}>
+        <NavArrows />
         {children}
       </main>
-      <div className={s.plate} aria-hidden />
+      <div className={s.plate} id="dock-plate" aria-hidden>
+        {/* кромка плашки, пока она капля: рамка блока контуру не подходит */}
+        <svg>
+          <path />
+        </svg>
+      </div>
       <MiniPlayer />
       <QueuePanel />
       <FullscreenPlayer />
@@ -116,6 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <YearInvite />
       <AskCard />
       <WaveTuner />
+      <SleepTimer />
       {refract && glass === "liquid" && <LiquidGlass />}
     </div>
   );

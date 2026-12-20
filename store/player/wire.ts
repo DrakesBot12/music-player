@@ -3,6 +3,7 @@
 import { engine } from "@/lib/audio/engine";
 import { getAudioUrl, useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
+import { sleepTick, useSleep } from "@/store/sleep";
 import { useWave, warmWave } from "@/store/wave";
 import { resolveStyle } from "@/lib/defaults";
 import { playEnded, playLogged, playStarted, playTick } from "@/lib/stats/play";
@@ -67,6 +68,13 @@ export function wirePlayer() {
   engine.on("ended", () => {
     playTick(engine.currentTime, false, engine.playbackRate, engine.duration);
     playEnded("done");
+    // таймер сна «до конца трека»: дальше не идём
+    if (useSleep.getState().atEnd) {
+      useSleep.getState().stop();
+      syncStatus();
+      saveSession();
+      return;
+    }
     const gap = useLibrary.getState().data.settings.gapSeconds;
     if (P.getState().repeat === "one" || gap <= 0) {
       P.getState().next(true);
@@ -86,6 +94,10 @@ export function wirePlayer() {
   let slowWarned = false;
   setInterval(() => {
     syncStatus(); // страховка: значок всегда равен состоянию <audio>
+    if (sleepTick()) {
+      P.getState().pause();
+      useSleep.getState().stop();
+    }
     const s = P.getState();
     if (s.index < 0) return;
     // Долго нет звука — сказать, что происходит.
@@ -112,7 +124,7 @@ export function wirePlayer() {
     if (Math.abs(t - s.time) > 0.05) P.setState({ time: t });
     const dur = engine.duration;
     const cf = useLibrary.getState().data.settings.crossfadeSeconds;
-    if (cf > 0 && dur > cf * 2 && !engine.paused && !engine.isCrossfading && s.repeat !== "one" && dur - t <= cf) {
+    if (cf > 0 && !useSleep.getState().atEnd && dur > cf * 2 && !engine.paused && !engine.isCrossfading && s.repeat !== "one" && dur - t <= cf) {
       startCrossfade(cf);
     }
     if (!engine.paused) pushPosition();

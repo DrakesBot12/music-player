@@ -5,14 +5,15 @@ import { Icon } from "../ui/Icon";
 import { importFrom } from "./importFrom";
 import { DuplicatesButton } from "./DuplicatesButton";
 
+export async function importFiles(list: FileList | null) {
+  if (!list?.length) return;
+  const picked = fromFileList(list); // до ожиданий: поле выбора сразу очищается
+  await importFrom((onError) => expandZips(picked, onError));
+}
+
 /** Кнопки добавления треков: файлы, папка, zip. Перетаскивание работает в любом месте окна. */
 export function ImportButtons() {
   const importing = useLibrary((l) => l.importing);
-  const run = async (list: FileList | null) => {
-    if (!list?.length) return;
-    const picked = fromFileList(list); // до ожиданий: поле выбора сразу очищается
-    await importFrom((onError) => expandZips(picked, onError));
-  };
   return (
     <div className="row" style={{ flexWrap: "wrap" }}>
       {importing ? (
@@ -33,7 +34,7 @@ export function ImportButtons() {
             hidden
             accept="audio/*,video/mp4,.lrc,.zip,image/*"
             onChange={(e) => {
-              run(e.target.files);
+              void importFiles(e.target.files);
               e.target.value = "";
             }}
           />
@@ -49,7 +50,7 @@ export function ImportButtons() {
             if (el) el.setAttribute("webkitdirectory", "");
           }}
           onChange={(e) => {
-            run(e.target.files);
+            void importFiles(e.target.files);
             e.target.value = "";
           }}
         />

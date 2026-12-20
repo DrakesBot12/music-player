@@ -10,6 +10,8 @@ export type FullscreenPanel = null | "sync" | "style" | "lyrics-search" | "backg
 
 interface UIState {
   fullscreen: boolean;
+  /** Телефон: в полном экране — весь текст, а не обложка */
+  bigText: boolean;
   wallpaper: boolean; // режим «живые обои»
   queueOpen: boolean;
   /** На главной видна большая таблетка плеера — нижнюю таблетку прячем, чтобы не повторяться */
@@ -23,7 +25,9 @@ interface UIState {
   dragging: boolean;
   /** Событие beforeinstallprompt — Chrome присылает его один раз при загрузке */
   installPrompt: (Event & { prompt: () => Promise<void> }) | null;
-  setFullscreen(v: boolean): void;
+  /** text — сразу весь текст (на телефоне; на компьютере он и так рядом с обложкой) */
+  setFullscreen(v: boolean, text?: boolean): void;
+  setBigText(v: boolean): void;
   setWallpaper(v: boolean): void;
   setQueueOpen(v: boolean): void;
   setHeroInView(v: boolean): void;
@@ -49,6 +53,7 @@ const mayClose = () => !panelGuard || panelGuard();
 
 export const useUI = create<UIState>((set, get) => ({
   fullscreen: false,
+  bigText: false,
   wallpaper: false,
   queueOpen: false,
   heroInView: false,
@@ -58,10 +63,11 @@ export const useUI = create<UIState>((set, get) => ({
   toasts: [],
   dragging: false,
   installPrompt: null,
-  setFullscreen: (v) => {
+  setFullscreen: (v, text = false) => {
     if (!v && get().panel && !mayClose()) return;
-    set({ fullscreen: v, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false });
+    set({ fullscreen: v, bigText: v ? text : get().bigText, panel: v ? get().panel : null, wallpaper: v ? get().wallpaper : false });
   },
+  setBigText: (v) => set({ bigText: v }),
   setWallpaper: (v) => set({ wallpaper: v }),
   setQueueOpen: (v) => set({ queueOpen: v }),
   setHeroInView: (v) => set({ heroInView: v }),

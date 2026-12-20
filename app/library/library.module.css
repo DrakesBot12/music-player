@@ -1,0 +1,48 @@
+/* телефон: две ровные строки вместо россыпи кнопок */
+.bar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.round {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg-3);
+  color: var(--text);
+}
+.play {
+  height: 44px;
+}
+.find {
+  position: relative;
+}
+.find svg {
+  position: absolute;
+  left: 13px;
+  top: 12px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.find input {
+  height: 42px;
+  padding-left: 40px;
+  border-radius: 21px;
+}
+.sort {
+  flex: none;
+  height: 42px;
+  padding: 0 14px;
+}

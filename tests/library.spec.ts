@@ -66,3 +66,54 @@ test("журнал: прослушивание и лайк попадают в �
   await page.locator("#stats").getByRole("button", { name: /Стереть/ }).click();
   await expect(page.getByText("Статистика стёрта")).toBeVisible();
 });
+
+test("пустой library.json — не «повреждён»", async ({ lira, page }) => {
+  await lira.start();
+  await (await lira.add()).waitFor();
+  await lira.play("Сияние");
+  await page.waitForTimeout(1500);
+  const write = (text: string) =>
+    page.evaluate(async (text) => {
+      type Dir = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };
+      const root = (await navigator.storage.getDirectory()) as Dir;
+      const dirs: Dir[] = [root];
+      let wrote = 0;
+      for (const d of dirs)
+        for await (const h of d.values()) {
+          if (h.kind === "directory") dirs.push(h as Dir);
+          else if (h.name === "library.json") {
+            const w = await (h as FileSystemFileHandle).createWritable();
+            await w.write(text);
+            await w.close();
+            wrote++;
+          }
+        }
+      return wrote;
+    }, text);
+  expect(await write("")).toBe(1);
+  await lira.open("/library/");
+  await expect(page.getByText(/library\.json повреждён/)).toBeHidden();
+  // а по-настоящему битый по-прежнему откладываем
+  expect(await write('{"liked": [')).toBe(1);
+  await lira.open("/library/");
+  await expect(page.getByText(/library\.json повреждён/)).toBeVisible();
+});
+
+test("стрелки «назад» и «вперёд»", async ({ lira, page }) => {
+  await lira.start();
+  await lira.open("/playlists/");
+  const back = page.getByRole("button", { name: "Назад", exact: true });
+  const forward = page.getByRole("button", { name: "Вперёд", exact: true });
+  const add = page.getByRole("button", { name: "Новый плейлист" }).first();
+  // на страницах из меню стрелок нет, внутри плейлиста — есть; «вперёд» только на компьютере
+  await add.click();
+  await expect(back).toBeHidden();
+  await page.locator('#main-scroll a[href^="/playlist/"]').first().click();
+  await page.waitForURL("**/playlist/?id=*");
+  await expect(back).toBeVisible();
+  if (lira.phone) await expect(forward).toBeHidden();
+  else await expect(forward).toBeDisabled();
+  await back.click();
+  await page.waitForURL("**/playlists/");
+  await expect(back).toBeHidden();
+});

@@ -82,7 +82,7 @@ export const usePrefs = create<Prefs>((set, get) => {
     liquidKind: saved.liquidKind === "clear" || saved.liquidKind === "dark" ? saved.liquidKind : "frosted",
     themeMode: saved.themeMode === "brand" || saved.themeMode === "custom" ? saved.themeMode : "cover",
     themeColor: saved.themeColor && HEX.test(saved.themeColor) ? saved.themeColor.toLowerCase() : "#f02acb",
-    deck: saved.deck === "cassette" || saved.deck === "none" || saved.deck === "vinyl" ? saved.deck : saved.homeVinyl === false ? "none" : "vinyl",
+    deck: saved.deck === "cassette" || saved.deck === "none" || saved.deck === "vinyl" ? saved.deck : saved.homeVinyl === true ? "vinyl" : "none",
     rpm: typeof saved.rpm === "number" ? Math.max(RPM.min, Math.min(RPM.max, saved.rpm)) : RPM.usual,
     shelf: saved.shelf === true,
     vinylColor: saved.vinylColor && VINYL.includes(saved.vinylColor) ? saved.vinylColor : "black",

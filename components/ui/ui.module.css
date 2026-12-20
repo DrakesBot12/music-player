@@ -82,6 +82,88 @@
   font-size: 13px;
 }
 
+/* ── меню шторкой снизу (телефон) ── */
+.sheetShade {
+  position: fixed;
+  inset: 0;
+  z-index: 499;
+  background: rgba(0, 0, 0, 0.4);
+  animation: fadeIn 0.2s;
+}
+.menu.sheet {
+  left: var(--layer-gap);
+  right: var(--layer-gap);
+  bottom: max(var(--layer-gap), env(safe-area-inset-bottom));
+  max-width: none;
+  max-height: 62dvh;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--layer-r);
+  animation: sheetIn 0.32s var(--ease-out);
+}
+@keyframes sheetIn {
+  from {
+    transform: translateY(calc(100% + 40px));
+  }
+}
+.sheetHead {
+  flex: none;
+  /* от полоски до текста первого пункта столько же, сколько от текста до низа пункта;
+     хватать удобнее, чем видно: зона чуть заходит на первый пункт */
+  position: relative;
+  z-index: 1;
+  height: 24px;
+  margin-bottom: -9px;
+  padding-top: 10px;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  touch-action: none;
+  cursor: grab;
+}
+.sheetGrab {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 28%, transparent);
+}
+.sheetList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 10px;
+}
+.menu.pop {
+  left: calc(var(--layer-gap) + 8px);
+  right: calc(var(--layer-gap) + 8px);
+  z-index: 501;
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--bg-3) 92%, transparent);
+}
+.pop .menuItem,
+.sheet .menuItem {
+  min-height: 48px;
+  padding: 10px 12px;
+  gap: 14px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+/* меню выезжает прямо под палец или курсор — подсвечиваем только нажатие */
+.pop .menuItem:hover,
+.sheet .menuItem:hover {
+  background: none;
+}
+.pop .menuItem:active,
+.sheet .menuItem:active,
+.sheet .menuItem:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
 /* ── модальное окно ── */
 .backdrop {
   position: fixed;
@@ -134,6 +216,30 @@
 .modalBody {
   padding: 4px 24px 24px;
   overflow-y: auto;
+}
+
+.modalGrab {
+  display: none;
+}
+@media (max-width: 860px) {
+  /* окно-шторка: выезжает снизу, за верх его можно утянуть обратно */
+  .fromBelow {
+    place-items: end center;
+    padding-bottom: max(var(--layer-gap), env(safe-area-inset-bottom));
+  }
+  .fromBelow .modal {
+    animation: sheetIn 0.32s var(--ease-out);
+  }
+  .fromBelow .modalGrab {
+    flex: none;
+    display: grid;
+    place-items: start center;
+    height: 28px;
+    margin-bottom: -14px;
+    padding-top: 10px;
+    touch-action: none;
+    cursor: grab;
+  }
 }
 
 /* ── Swap: плавная смена содержимого ── */

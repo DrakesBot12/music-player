@@ -1,0 +1,62 @@
+.about {
+  width: 100%;
+  padding: 0 14px calc(22px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 12px;
+}
+.card {
+  padding: 14px 8px 8px;
+  border-radius: 22px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.card h2 {
+  margin: 0 10px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.head,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+  color: var(--text);
+}
+.head {
+  gap: 14px;
+}
+.head > svg {
+  flex: none;
+  color: var(--text-2);
+}
+.head:active,
+.row:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+.names {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.names > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.names b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.head .names b {
+  font-size: 18px;
+  font-weight: 700;
+}
+.names span {
+  font-size: 13px;
+  color: var(--text-2);
+}

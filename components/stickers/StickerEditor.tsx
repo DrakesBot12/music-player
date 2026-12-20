@@ -13,6 +13,7 @@ import { Placed, StickerArt, StrokeArt, useBox } from "./Stickers";
 import s from "./stickerEditor.module.css";
 import { type Brush, CLOSEST, HEX, readImage, spot, uid, WIDTH } from "./kit";
 import { Brushes, Colors, Emojis, Shapes, Texts, type Tab } from "./Tools";
+import { useBackLayer } from "../ui/backLayers";
 import { useEditorKeys } from "./useEditorKeys";
 import { type Action, useGestures } from "./useGestures";
 import { useItems } from "./useItems";
@@ -128,6 +129,7 @@ export function StickerEditor({ track, deck, box, onClose, children }: { track: 
     if (t === "draw" || (t === "text" && chosen?.kind !== "text")) setSel(null);
   };
 
+  useBackLayer(onClose);
   useEditorKeys({
     chosen: !!chosen,
     unselect: () => setSel(null),

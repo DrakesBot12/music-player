@@ -12,13 +12,11 @@ import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
 
-/** Кнопка «Удалить дубликаты»: находит повторы в библиотеке и после подтверждения удаляет лишние копии. */
-export function DuplicatesButton() {
+/** «Удалить дубликаты»: находит повторы в библиотеке и после подтверждения удаляет лишние копии. */
+export function useDuplicates() {
   const canEdit = useLibrary((l) => l.canEdit());
   const count = useLibrary((l) => l.tracks.length);
   const [groups, setGroups] = useState<Track[][] | null>(null);
-
-  if (!canEdit || count < 2) return null;
 
   const scan = () => {
     const { tracks, data } = useLibrary.getState();
@@ -27,12 +25,18 @@ export function DuplicatesButton() {
     else setGroups(g);
   };
 
+  return { can: canEdit && count > 1, scan, modal: groups && <DuplicatesModal groups={groups} onClose={() => setGroups(null)} /> };
+}
+
+export function DuplicatesButton() {
+  const { can, scan, modal } = useDuplicates();
+  if (!can) return null;
   return (
     <>
       <button className="btn" onClick={scan} title="Найти одинаковые треки и оставить по одному">
         <Icon name="trash" size={18} /> Удалить дубликаты
       </button>
-      {groups && <DuplicatesModal groups={groups} onClose={() => setGroups(null)} />}
+      {modal}
     </>
   );
 }

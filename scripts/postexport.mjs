@@ -2,7 +2,7 @@
 // Next 16 кладёт данные сегментов как  library/__next.library/__PAGE__.txt,
 // а клиент при предзагрузке просит     library/__next.library.__PAGE__.txt.
 // Кладём копии по второму пути — тогда работает на любом статическом хостинге.
-import { readdir, copyFile, stat } from "node:fs/promises";
+import { readdir, copyFile, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const OUT = path.resolve(process.argv[2] ?? "out");
@@ -36,3 +36,21 @@ async function flatten(segDir, parent, prefix) {
 
 await walk(OUT);
 console.log(`postexport: создано копий сегментов: ${made}`);
+
+// Список этих данных — в service worker: разделы открываются и без сети.
+const payload = [];
+async function collect(dir, url) {
+  for (const n of await readdir(dir)) {
+    if (/^(_next|_not-found|404|admin|fonts|icons|\.)/.test(n)) continue;
+    const full = path.join(dir, n);
+    if ((await stat(full)).isDirectory()) {
+      if (!n.startsWith("__next.")) await collect(full, `${url}${n}/`);
+    } else if (n.endsWith(".txt")) payload.push(url + n);
+  }
+}
+await collect(OUT, "/");
+const sw = path.join(OUT, "sw.js");
+const code = await readFile(sw, "utf8");
+if (!code.includes("const PAYLOAD = [];")) throw new Error("sw.js: нет места для списка PAYLOAD");
+await writeFile(sw, code.replace("const PAYLOAD = [];", `const PAYLOAD = ${JSON.stringify(payload)};`));
+console.log(`postexport: данных страниц для работы без сети: ${payload.length}`);

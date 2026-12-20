@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ownPlayStyle } from "@/components/theme";
 import t from "@/components/track/track.module.css";
-import { nTracks } from "@/lib/plural";
+import { useCollection } from "@/components/playlist/collection";
 import { Seg } from "@/components/panels/controls";
 import { Shelf } from "@/components/playlist/Shelf";
 import { usePrefs } from "@/store/prefs";
@@ -16,7 +16,7 @@ import { ImportListModal } from "@/components/playlist/ImportList";
 
 export default function PlaylistsPage() {
   const playlists = useLibrary((l) => l.data.playlists);
-  const byId = useLibrary((l) => l.byId);
+  const all = useCollection();
   const [importOpen, setImportOpen] = useState(false);
   const shelf = usePrefs((p) => p.shelf);
   const lib = useLibrary.getState();
@@ -42,7 +42,7 @@ export default function PlaylistsPage() {
         />
       </div>
       {shelf && <Shelf />}
-      {!shelf && playlists.length === 0 && (
+      {!shelf && all.length === 0 && (
         <EmptyState icon="list" title="Плейлистов пока нет" text="Соберите свой или перенесите плейлист из Яндекс Музыки по ссылке.">
           <button className="btn primary" onClick={() => lib.createPlaylist("Плейлист 1")}>
             <Icon name="plus" size={16} /> Новый плейлист
@@ -50,31 +50,27 @@ export default function PlaylistsPage() {
         </EmptyState>
       )}
       <div className={t.grid}>
-        {(shelf ? [] : playlists).map((p) => {
-          const first = p.trackIds.map((id) => byId[id]).find(Boolean);
-          return (
-            <div key={p.id} className={t.card}>
+        {!shelf &&
+          all.map((it) => (
+            <div key={it.key} className={t.card}>
               <div className={t.cardCover}>
-                <PlaylistCover playlist={p} size="100%" />
+                <PlaylistCover playlist={it.list} size="100%" />
                 <button
                   className={`play-btn ${t.cardPlay}`}
-                  style={ownPlayStyle(first?.color)}
-                  aria-label={`Играть: ${p.name}`}
-                  onClick={() => usePlayer.getState().playList(p.trackIds.filter((id) => byId[id]))}
+                  style={ownPlayStyle(it.first?.color)}
+                  aria-label={`Играть: ${it.name}`}
+                  disabled={!it.ids.length}
+                  onClick={() => usePlayer.getState().playList(it.ids, 0, false, it.href)}
                 >
                   <Icon name="play" size={20} />
                 </button>
               </div>
               <div>
-                <Link href={`/playlist/?id=${p.id}`} className={`ellipsis ${t.cardLink}`} style={{ fontWeight: 700, display: "block" }}>{p.name}</Link>
-                <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-                  {p.kind === "album" ? "Альбом · " : ""}
-                  {nTracks(p.trackIds.length)}{p.missing?.length ? ` · не хватает ${p.missing.length}` : ""}
-                </div>
+                <Link href={it.href} className={`ellipsis ${t.cardLink}`} style={{ fontWeight: 700, display: "block" }}>{it.name}</Link>
+                <div className="muted ellipsis" style={{ fontSize: 13, marginTop: 2 }}>{it.sub}</div>
               </div>
             </div>
-          );
-        })}
+          ))}
       </div>
       {importOpen && <ImportListModal onClose={() => setImportOpen(false)} />}
     </div>

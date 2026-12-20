@@ -1,26 +1,15 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { albumHref, albumsOf } from "@/lib/library/albums";
-import { norm } from "@/lib/library/match";
-import { nTracks } from "@/lib/plural";
-import type { Playlist, Track } from "@/lib/types";
-import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
 import { vinylOf } from "../deck/paint";
 import { ownPlayStyle } from "../theme";
 import { Icon } from "../ui/Icon";
+import { type CollectionItem, useCollection } from "./collection";
 import { PlaylistCover } from "./PlaylistCover";
 import s from "./shelf.module.css";
 
-interface Item {
-  key: string;
-  name: string;
-  sub: string;
-  href: string;
-  ids: string[];
-  list: Pick<Playlist, "cover" | "trackIds">;
-  first?: Track;
+interface Item extends CollectionItem {
   /** Толщина корешка, px: чем больше треков, тем толще */
   w: number;
 }
@@ -46,9 +35,6 @@ function rowsOf(items: Item[], width: number, open: number): Item[][] {
 
 /** Плейлисты и альбомы корешками на полке. На каждой полке одна пластинка выдвинута обложкой к вам. */
 export function Shelf() {
-  const playlists = useLibrary((l) => l.data.playlists);
-  const tracks = useLibrary((l) => l.tracks);
-  const byId = useLibrary((l) => l.byId);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -59,40 +45,8 @@ export function Shelf() {
     return () => ro.disconnect();
   }, []);
 
-  const all = useMemo(() => {
-    const own = new Set(playlists.filter((p) => p.kind === "album").map((p) => norm(p.name)));
-    return [
-      ...playlists.map((p): Item => {
-        const ids = p.trackIds.filter((id) => byId[id]);
-        return {
-          key: p.id,
-          name: p.name,
-          sub: `${p.kind === "album" ? "Альбом" : "Плейлист"}, ${nTracks(p.trackIds.length)}`,
-          href: `/playlist/?id=${p.id}`,
-          ids,
-          list: p,
-          first: byId[ids[0]],
-          w: thick(p.trackIds.length),
-        };
-      }),
-      // альбом, перенесённый из ЯМ, уже стоит плейлистом — второй раз не ставим
-      ...albumsOf(tracks)
-        .filter((a) => !own.has(norm(a.name)))
-        .map((a): Item => {
-          const ids = a.tracks.map((t) => t.id);
-          return {
-            key: `${a.name}|${a.artist}`,
-            name: a.name,
-            sub: `${a.artist}, ${nTracks(ids.length)}`,
-            href: albumHref(a.name, a.artist),
-            ids,
-            list: { trackIds: ids },
-            first: a.tracks[0],
-            w: thick(ids.length),
-          };
-        }),
-    ];
-  }, [playlists, tracks, byId]);
+  const items = useCollection();
+  const all = items.map((it): Item => ({ ...it, w: thick(it.size) }));
 
   const open = width < 600 ? 190 : 250;
   return (
@@ -148,7 +102,7 @@ function Row({ row }: { row: Item[] }) {
               disabled={!r.ids.length}
               tabIndex={on ? 0 : -1}
               aria-label={`Играть: ${r.name}`}
-              onClick={() => usePlayer.getState().playList(r.ids)}
+              onClick={() => usePlayer.getState().playList(r.ids, 0, false, r.href)}
             >
               <Icon name="play" size={20} />
             </button>

@@ -6,11 +6,12 @@ import { TrackList } from "@/components/track/TrackList";
 import { ImportButtons } from "@/components/track/ImportButtons";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
-import Link from "next/link";
+import { useMediaQuery } from "@/components/hooks";
+import { PhoneBar } from "./PhoneBar";
+import { SORTS, type Sort } from "./sorts";
 import { Seg } from "@/components/panels/controls";
 import { RateList } from "@/components/wave/RateList";
 
-type Sort = "added" | "title" | "artist";
 
 export default function LibraryPage() {
   const any = useLibrary((l) => l.tracks.length > 0);
@@ -39,6 +40,7 @@ function AllTracks() {
   const tracks = useLibrary((l) => l.tracks);
   const [sort, setSort] = useState<Sort>("added");
   const [q, setQ] = useState("");
+  const phone = useMediaQuery("(max-width: 860px)");
 
   const ids = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -53,25 +55,28 @@ function AllTracks() {
 
   return (
     <>
+      {phone ? (
+        tracks.length > 0 && <PhoneBar ids={ids} q={q} setQ={setQ} sort={sort} setSort={setSort} />
+      ) : (
       <div className="row" style={{ flexWrap: "wrap", marginBottom: 20 }}>
         <button className="btn" onClick={() => usePlayer.getState().playList(ids, 0)} disabled={!ids.length}>
           <Icon name="play" size={16} /> Слушать
         </button>
         <ImportButtons />
-        <Link href="/history/" className="btn mobile-only">
-          <Icon name="history" size={16} /> История
-        </Link>
         <span className="grow" />
         <input className="input" style={{ width: 220 }} placeholder="Фильтр" aria-label="Фильтр по названию, исполнителю или альбому" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" style={{ width: 170 }} aria-label="Порядок треков" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="added">Сначала новые</option>
-          <option value="title">По названию</option>
-          <option value="artist">По исполнителю</option>
+          {Object.entries(SORTS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.long}
+            </option>
+          ))}
         </select>
         <button className="icon-btn" title="Перечитать папку" aria-label="Перечитать папку" onClick={() => useLibrary.getState().rescan()}>
           <Icon name="undo" size={18} />
         </button>
       </div>
+      )}
       <TrackList
         ids={ids}
         empty={
@@ -82,7 +87,7 @@ function AllTracks() {
               </button>
             </EmptyState>
           ) : (
-            <EmptyState icon="folder" title="Библиотека пуста" text="Перетащите сюда аудиофайлы или папки треков — или выберите их кнопкой.">
+            <EmptyState icon="folder" title="Библиотека пуста" text={phone ? "Добавьте аудиофайлы с телефона: обложки и названия Лира возьмёт из самих файлов." : "Перетащите сюда аудиофайлы или папки треков — или выберите их кнопкой."}>
               <ImportButtons />
             </EmptyState>
           )

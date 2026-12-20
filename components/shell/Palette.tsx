@@ -5,6 +5,7 @@ import { queryOf, scoreOf } from "@/lib/find";
 import { useUI } from "@/store/ui";
 import { Cover } from "../ui/Cover";
 import { useFocusTrap } from "../ui/focusTrap";
+import { useBackLayer } from "../ui/backLayers";
 import { Icon } from "../ui/Icon";
 import s from "./palette.module.css";
 import { type Item, close, useItems } from "./paletteItems";
@@ -21,6 +22,7 @@ function PaletteBox() {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
+  useBackLayer(close);
   const { base, actions } = useItems();
 
   const found = useMemo(() => {

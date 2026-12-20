@@ -118,6 +118,30 @@
   font-weight: 600;
   font-size: 13px;
 }
+.topBtn {
+  transition: opacity 0.2s;
+}
+/* телефон: «Настроить» слева, откуда играет — посередине, свернуть — справа */
+.topCover {
+  left: 22px;
+  justify-content: space-between;
+}
+.from {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.topOff {
+  display: none;
+}
 .topBtn:hover {
   background: rgba(255, 255, 255, 0.18);
 }
@@ -380,17 +404,43 @@
 .noChrome {
   cursor: none;
 }
-.noChrome .top {
+.noChrome .top:not(.topCover) {
   opacity: 0;
   pointer-events: none;
 }
 
+/* плеер тянут вниз: сверху видно страницу, углы скругляются */
+.fs[data-pulled] {
+  border-radius: 26px 26px 0 0;
+}
+/* и темнеет: чем ниже утянули, тем сильнее (--pull ставит usePullDown) */
+.fs[data-pulled]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+  opacity: var(--pull, 0);
+  pointer-events: none;
+  transition: opacity 0.4s var(--ease-out);
+}
+.fs[data-pulled="hold"]::after {
+  transition: none;
+}
+
 /* ── телефон ── */
+.stage {
+  display: contents;
+}
 .mobileControls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 14px;
+}
+.mobileControls .bigPlay {
+  width: 60px;
+  height: 60px;
 }
 .mobileExtra {
   display: flex;
@@ -401,14 +451,29 @@
 .mobileBack {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.25);
+  padding: 10px 8px 10px 10px;
+  /* обложка внутри скруглена на 18 − 10 = 8 */
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.36);
+  color: #fff;
   text-align: left;
-  margin: 70px 0 8px;
+}
+.mobileBack :global(.icon-btn) {
+  color: #fff;
+}
+.barSlot {
+  display: flow-root;
+  flex: none;
+  margin: max(18px, env(safe-area-inset-top)) 0 0;
   z-index: 3;
+}
+.coverCard {
+  box-shadow: 0 22px 36px -20px rgba(0, 0, 0, 0.5);
+}
+.mobileBack > button:not(.mobileBackMain) {
+  flex: none;
 }
 .mobileBackMain {
   display: flex;
@@ -426,91 +491,57 @@
   .side {
     width: min(82vw, 46vh);
   }
+  /* ширину задаёт экран, а не самое длинное название или слово */
+  .solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .reveal {
     --out: 0px;
+    width: 100%;
   }
   .lyricsCol {
     padding: 0 18px;
     display: flex;
     flex-direction: column;
+    /* гаснут только строки, плашка над ними видна целиком */
+    mask-image: none;
   }
   .lyricsCol > div:last-child {
     flex: 1;
     min-height: 0;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 88%, transparent 100%);
   }
   .coverControls {
     display: none;
   }
   /* экран с обложкой: сверху бегущий текст, обложка и кнопки — внизу */
   .mobileCover {
+    /* фон в цвет обложки бывает и светлым: серые кнопки и подписи на нём терялись */
+    --text-2: rgba(255, 255, 255, 0.8);
+    --text-3: rgba(255, 255, 255, 0.66);
+    display: block;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    /* верхняя строка на месте всегда: то, что листают, тает, не доходя до неё */
+    --head: calc(max(16px, env(safe-area-inset-top)) + 48px);
+    mask-image: linear-gradient(to bottom, transparent var(--head), #000 calc(var(--head) + 22px));
+  }
+  .mobileCover .stage {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: calc(84px + env(safe-area-inset-top)) 0 calc(22px + env(safe-area-inset-bottom));
+    justify-content: center;
+    /* снизу выглядывает следующая карточка — видно, что экран листается */
+    height: calc(100% - 40px - env(safe-area-inset-bottom));
+    min-height: 560px;
+    padding: calc(var(--head) + 22px) 0 22px;
   }
   .mobileCover .side {
     align-self: center;
     flex: none;
-    width: min(84vw, 40vh);
+    width: var(--cover-w);
   }
-}
-
-.peek {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  padding: 0 22px 18px;
-  text-align: center;
-  color: var(--text);
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
-}
-.peekNow {
-  font-size: clamp(20px, 6vw, 28px);
-  font-weight: 800;
-  line-height: 1.22;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  animation: peekIn 0.45s var(--ease-out, ease-out);
-}
-.peekDim {
-  font-size: clamp(15px, 4.4vw, 19px);
-  font-weight: 600;
-  line-height: 1.25;
-  opacity: 0.38;
-  filter: blur(1.6px);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  min-height: 1.25em;
-}
-@keyframes peekIn {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-.peekPoster {
-  font-size: clamp(34px, 12vw, 64px);
-  font-weight: 900;
-  line-height: 0.98;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  animation: peekIn 0.6s var(--ease-out, ease-out);
 }
 
 /* ── история на месте текста ── */

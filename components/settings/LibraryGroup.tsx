@@ -8,12 +8,15 @@ import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
 import { SendModal } from "../transfer/SendModal";
 import { DuplicatesButton } from "../track/DuplicatesButton";
+import { useMediaQuery } from "../hooks";
 import { Icon } from "../ui/Icon";
 import { SyncRow } from "./SyncRow";
 import { Block, Group } from "./ui";
 import u from "./settings.module.css";
 
 export function LibraryGroup() {
+  // на самом телефоне передавать «на телефон» незачем
+  const phone = useMediaQuery("(pointer: coarse)");
   const kind = useLibrary((l) => l.kind);
   const root = useLibrary((l) => l.root);
   const count = useLibrary((l) => l.tracks.length);
@@ -45,7 +48,7 @@ export function LibraryGroup() {
           <button className="btn" onClick={() => lib.rescan()}>
             <Icon name="undo" size={16} /> {kind === "cloud" ? "Обновить" : "Перечитать"}
           </button>
-          {kind !== "cloud" && cloudConfigured && count > 0 && (
+          {kind !== "cloud" && cloudConfigured && count > 0 && !phone && (
             <button className="btn" onClick={() => setSending(true)}>
               <Icon name="upload" size={16} /> Передать на телефон
             </button>
@@ -69,7 +72,7 @@ export function LibraryGroup() {
           </button>
           <DuplicatesButton />
         </div>
-        {kind !== "cloud" && (
+        {kind !== "cloud" && !phone && (
           <p>
             {cloudConfigured
               ? "«Передать на телефон» отправляет музыку напрямую, без интернет-хранилища. Без Wi-Fi поможет zip: на телефоне откройте «Треки», затем «Добавить треки»."

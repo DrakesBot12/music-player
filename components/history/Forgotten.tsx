@@ -39,7 +39,7 @@ function Cards({ events }: { events: StatEvent[] }) {
       <h2>Давно не включали</h2>
       <div className={s.memories}>
         {found.map(({ track, days }, i) => {
-          const play = () => usePlayer.getState().playList(ids, i);
+          const play = () => usePlayer.getState().playList(ids, i, false, "Забытое");
           return (
             <div key={track.id} className={s.memory}>
               <button onClick={play} aria-label={`Играть: ${track.title}`}>

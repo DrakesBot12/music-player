@@ -347,10 +347,6 @@
   color: var(--text-3);
 }
 
-.mini .showSm {
-  display: none;
-}
-
 @media (max-width: 860px) {
   .mini {
     position: fixed;
@@ -360,8 +356,22 @@
     height: var(--player-h);
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 0 10px;
+    padding: 0 8px;
     border-radius: var(--layer-r) var(--layer-r) 0 0;
+    transition:
+      transform 0.35s var(--ease-out),
+      opacity 0.25s ease,
+      visibility 0s;
+  }
+  /* на главной, пока виден её большой плеер, второй внизу не нужен */
+  [data-dock-hidden] .mini {
+    transform: translateY(60%);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 0.35s var(--ease-out),
+      opacity 0.2s ease,
+      visibility 0s 0.35s;
   }
   .miniRight {
     display: none;
@@ -369,8 +379,21 @@
   .mini .hideSm {
     display: none;
   }
-  .mini .showSm {
+  .miniStrip {
+    grid-column: 1 / -1;
+    height: 100%;
+    margin: 0 -8px;
+  }
+  .miniCard {
+    position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    padding: 0 8px;
+    overflow: hidden;
+    border-radius: var(--layer-r) var(--layer-r) var(--drop-r, 0) var(--drop-r, 0);
   }
   .queue {
     top: max(var(--layer-gap), env(safe-area-inset-top));

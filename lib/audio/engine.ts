@@ -22,6 +22,7 @@ class AudioEngine {
   private muted = false;
   /** Пластинку держат рукой: трек идёт дальше, но молча — слышен скретч */
   private hushed = false;
+  private dim = 1;
   private fading = false;
   private fadeTimer: number | null = null;
   // скорость воспроизведения
@@ -253,8 +254,14 @@ class AudioEngine {
     this.hushed = on;
     this.applyVolume();
   }
+  /** Таймер сна: звук тает к концу (1 — обычный), сама громкость не меняется */
+  setDim(k: number) {
+    if (this.dim === k) return;
+    this.dim = k;
+    this.applyVolume();
+  }
   private targetVolume() {
-    return this.hushed ? 0 : loudness(this.volume, this.muted);
+    return this.hushed ? 0 : loudness(this.volume, this.muted) * this.dim;
   }
   private applyVolume() {
     const v = this.targetVolume();

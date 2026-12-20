@@ -15,14 +15,14 @@ import { TrackMenu } from "../track/TrackMenu";
 import { Volume } from "./Volume";
 import { fmt, startFlow, usePointerSeek } from "./seek";
 import { playheadTime, usePlayhead } from "./usePlayhead";
-import { useSwipeTrack } from "./useSwipeTrack";
+import { Carousel } from "./Carousel";
 import s from "./player.module.css";
 
 /**
  * Плеер-таблетка внизу. Пройденная часть трека подсвечивает саму таблетку; зажать её
  * в любом пустом месте и повести — перемотка. Кнопки, название и исполнитель работают как обычно.
  * На телефоне перемотки по таблетке нет: нажатие открывает полный экран, свайп влево — следующий трек,
- * вправо — предыдущий (за пальцем едут обложка с названием).
+ * вправо — предыдущий (листается вся плашка).
  */
 export function MiniPlayer() {
   const track = useCurrentTrack();
@@ -39,7 +39,6 @@ export function MiniPlayer() {
   const menu = useMenu({ place: "above" });
   const openFull = () => track && useUI.getState().setFullscreen(true);
   const { ref, dragRef, drag, duration, dur, timeAt, handlers } = usePointerSeek({ enabled: !isMobile });
-  const swipe = useSwipeTrack((root) => root.querySelector<HTMLElement>(`.${s.miniLeft}`), isMobile);
   const seekOn = !!track && !isMobile;
   const fill = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -64,6 +63,46 @@ export function MiniPlayer() {
     t.textContent = `${fmt(timeAt(e.clientX))} / ${fmt(dur())}`;
   };
 
+  if (isMobile && track)
+    return (
+      <div className={s.mini} role="region" aria-label="Плеер" inert={covered}>
+        <Carousel track={track} drop className={s.miniStrip}>
+          {(t, now) => (
+            // нажатие по плашке (и по названию тоже) — полный экран; кнопки работают как обычно
+            <div
+              className={s.miniCard}
+              onClickCapture={(e) => {
+                if ((e.target as HTMLElement).closest("button")) return;
+                e.preventDefault();
+                e.stopPropagation();
+                openFull();
+              }}
+            >
+              {now && <div ref={fill} className={s.miniFill} />}
+              <div className={s.miniLeft}>
+                <button className={s.miniCover} onClick={openFull} aria-label="Плеер на весь экран">
+                  {/* скругление плашки минус отступ: 22 − 8 */}
+                  <Cover track={t} size={48} radius={14} />
+                </button>
+                <div className={s.miniMeta}>
+                  <TrackTitle track={t} className={`${s.miniTitle} ellipsis`} />
+                  <ArtistLinks artist={t.artist} className={`${s.miniArtist} ellipsis`} />
+                </div>
+              </div>
+              <div className={s.miniCenter}>
+                <button className="icon-btn" onClick={() => useUI.getState().setFullscreen(true, true)} aria-label="Открыть текст">
+                  <Icon name="lyrics-t" />
+                </button>
+                <button className="play-btn" onClick={startFlow} title={playLabel}>
+                  <PlayIcon size={22} />
+                </button>
+              </div>
+            </div>
+          )}
+        </Carousel>
+      </div>
+    );
+
   return (
     <div
       ref={ref}
@@ -72,22 +111,6 @@ export function MiniPlayer() {
       aria-label="Плеер"
       inert={covered}
       {...(seekOn ? handlers : {})}
-      {...(isMobile && track
-        ? {
-            onTouchStart: swipe.onTouchStart,
-            onTouchMove: swipe.onTouchMove,
-            onTouchEnd: swipe.onTouchEnd,
-            onTouchCancel: swipe.onTouchCancel,
-            // нажатие по таблетке (и по названию тоже) — полный экран; кнопки работают как обычно
-            onClickCapture: (e: React.MouseEvent) => {
-              swipe.onClickCapture(e);
-              if (e.isPropagationStopped() || (e.target as HTMLElement).closest("button, input, [role=slider]")) return;
-              e.preventDefault();
-              e.stopPropagation();
-              openFull();
-            },
-          }
-        : {})}
       onPointerMove={(e) => {
         if (seekOn) handlers.onPointerMove(e);
         moveTip(e);
@@ -112,7 +135,7 @@ export function MiniPlayer() {
           {track ? (
             <ArtistLinks artist={track.artist} className={`${s.miniArtist} ellipsis`} />
           ) : (
-            <div className={`${s.miniArtist} ellipsis`}>{canAdd ? "Перетащите файлы или выберите трек" : "Выберите трек в библиотеке"}</div>
+            <div className={`${s.miniArtist} ellipsis`}>{canAdd ? (isMobile ? "Выберите трек в «Треках»" : "Перетащите файлы или выберите трек") : "Выберите трек в библиотеке"}</div>
           )}
         </div>
         {track && (
@@ -147,9 +170,6 @@ export function MiniPlayer() {
         </button>
         <button className={`icon-btn ${s.gb} ${repeat !== "off" ? "on" : ""} ${s.hideSm}`} onClick={P.cycleRepeat} title="Повтор">
           <Icon name={repeat === "one" ? "repeat-one" : "repeat"} size={18} />
-        </button>
-        <button className={`icon-btn ${queueOpen ? "on" : ""} ${s.showSm}`} onClick={() => useUI.getState().setQueueOpen(!queueOpen)} title="Очередь">
-          <Icon name="queue" />
         </button>
       </div>
 

@@ -101,6 +101,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     unshuffled: null,
     nextRound: null,
     wave: false,
+    from: null,
     played: [],
     playing: false,
     buffering: false,
@@ -114,9 +115,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     currentId: () => get().queue[get().index] ?? null,
 
-    async playList(ids, start = 0, wave = false) {
+    async playList(ids, start = 0, wave = false, from = location.pathname + location.search) {
       if (!ids.length) return;
-      set({ wave });
+      set({ wave, from });
       const { unshuffled, queue: was } = get();
       if (!sameContext(ids, unshuffled ?? was)) run.freshContext = true;
       run.contextIds = ids;
@@ -151,17 +152,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
       get().ensureNext();
     },
 
-    async playId(id, context, join = false) {
+    async playId(id, context, join = false, from = location.pathname + location.search) {
       const cur = get().currentId();
       if (cur === id) {
         const s = get();
         if (!join || !context?.length || fromContext(context, s.unshuffled ?? s.queue)) return s.toggle();
         const at = Math.max(0, context.indexOf(id));
         // Трек уже доиграл или едем к другому — просто запускаем этот список с него.
-        if (run.targetIndex != null || s.gapUntil > Date.now() || engine.el?.ended) return s.playList(context, at);
+        if (run.targetIndex != null || s.gapUntil > Date.now() || engine.el?.ended) return s.playList(context, at, false, from);
         run.contextIds = context;
         run.startedFrom = location.pathname + location.search;
-        set({ wave: false });
+        set({ wave: false, from });
         set(
           s.shuffle
             ? { queue: [id, ...shuffled(context.filter((_, i) => i !== at))], index: 0, unshuffled: context, played: [] }
@@ -171,8 +172,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
         toast("Дальше играет этот список");
         return;
       }
-      if (context?.length) return get().playList(context, Math.max(0, context.indexOf(id)));
-      return get().playList([id], 0);
+      if (context?.length) return get().playList(context, Math.max(0, context.indexOf(id)), false, from);
+      return get().playList([id], 0, false, null);
     },
 
     toggle() {
@@ -234,12 +235,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (get().repeat !== "one" && get().index >= 0) prepareNext();
     },
 
-    async prev() {
+    async prev(now = false) {
       run.startedHow = "prev";
       // уже едем к другому треку — следующее нажатие ещё на один назад
       if (run.targetIndex != null && run.targetIndex > 0) return loadIndex(run.targetIndex - 1);
       const { index, queue, repeat, shuffle } = get();
-      if (run.targetIndex == null && (engine.currentTime > 3 || index < 0)) return get().seek(0);
+      if (run.targetIndex == null && ((!now && engine.currentTime > 3) || index < 0)) return get().seek(0);
       if (run.targetIndex == null && index > 0) return loadIndex(index - 1);
       // Первый трек: при «повторе всего» — на последний, иначе в начало.
       if (repeat !== "all" || queue.length < 2) return get().seek(0);
@@ -256,14 +257,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     playNext(id) {
       const { queue, index } = get();
-      if (index < 0) return void get().playList([id]);
+      if (index < 0) return void get().playList([id], 0, false, null);
       const q = [...queue];
       q.splice(index + 1, 0, id);
       set({ queue: q });
       toast("Сыграет следующим");
     },
     enqueue(id) {
-      if (get().index < 0) return void get().playList([id]);
+      if (get().index < 0) return void get().playList([id], 0, false, null);
       set({ queue: [...get().queue, id] });
       toast("Добавлено в конец очереди");
     },
@@ -289,7 +290,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
     async playNow(id) {
       const index = run.targetIndex ?? get().index;
-      if (index < 0) return get().playList([id]);
+      if (index < 0) return get().playList([id], 0, false, null);
       const q = [...get().queue];
       q.splice(index + 1, 0, id);
       set({ queue: q });
@@ -383,7 +384,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       playEnded("stop");
       run.startedFrom = undefined;
       run.wavePicks.clear();
-      set({ queue: [], index: -1, unshuffled: null, wave: false, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
+      set({ queue: [], index: -1, unshuffled: null, wave: false, from: null, played: [], time: 0, duration: 0, playing: false, buffering: false, gapUntil: 0 });
       if ("mediaSession" in navigator) {
         navigator.mediaSession.metadata = null;
         navigator.mediaSession.playbackState = "none";
@@ -417,6 +418,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         unshuffled: saved.unshuffled?.filter((id) => byId[id]) ?? null,
         played: (saved.played ?? []).filter((h) => byId[h.id]),
         wave: !!saved.wave,
+        from: typeof saved.from === "string" ? saved.from : null,
       });
       if (saved.wave) queue.slice(index + 1).forEach((id) => run.wavePicks.add(id));
       run.loadedId = null;
@@ -442,6 +444,7 @@ export function saveSession() {
     unshuffled: s.unshuffled,
     played: s.played,
     wave: s.wave,
+    from: s.from,
   };
   try {
     localStorage.setItem(sessionKey(sessionKind), JSON.stringify(data));

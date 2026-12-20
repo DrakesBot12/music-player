@@ -103,6 +103,8 @@ export async function readJSONChecked<T>(
   } catch {
     return { state: "broken", text: null };
   }
+  // файл завели, а записать не успели (страницу закрыли в этот миг): данных в нём ещё не было
+  if (!text.trim()) return { state: "missing" };
   try {
     const v = JSON.parse(text);
     if (v && typeof v === "object" && !Array.isArray(v)) return { state: "ok", value: v as T };
