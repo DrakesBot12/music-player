@@ -5,8 +5,8 @@ import ui from "../ui/ui.module.css";
 import panels from "../panels/panels.module.css";
 import player from "../player/player.module.css";
 import fs from "../player/fullscreen.module.css";
-import shell from "../shell/shell.module.css";
-import intro from "../shell/intro.module.css";
+import shell from "../shell/layout/shell.module.css";
+import intro from "../shell/start/intro.module.css";
 
 /** Все стеклянные плашки сайта: плеер, меню, окна, панели, тосты, кнопки на главной и на обложке. */
 const SELECTOR = [

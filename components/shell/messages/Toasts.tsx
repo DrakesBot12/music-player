@@ -1,7 +1,7 @@
 "use client";
 import { useUI } from "@/store/ui";
-import { Icon } from "../ui/Icon";
-import s from "./shell.module.css";
+import { Icon } from "../../ui/Icon";
+import s from "../layout/shell.module.css";
 
 export function Toasts() {
   const toasts = useUI((u) => u.toasts);

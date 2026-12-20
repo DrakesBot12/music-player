@@ -11,6 +11,7 @@ import {
   openBrowserRoot,
   forgetRoot,
   readJSONChecked,
+  tryGetFile,
   getSavedKind,
   saveCloudKind,
 } from "@/lib/storage/fs";
@@ -24,7 +25,7 @@ import { type LibState } from "./types";
 import { type Core, indexKey } from "./core";
 import { type CloudSide } from "./cloudSide";
 import { withOverlay } from "./guest";
-import { writes, flushPendingWrites } from "./writes";
+import { writes, flushPendingWrites, takeUnsaved, dropUnsaved } from "./writes";
 
 export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, openCloud, forgetCloud }: CloudSide, checkLoose: () => Promise<void>): Pick<LibState, "init" | "grant" | "chooseDisk" | "chooseBrowser" | "chooseCloud" | "switchLibrary" | "rescan"> {
   const open = async (root: FileSystemDirectoryHandle, kind: StorageKind) => {
@@ -74,11 +75,20 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
       });
     // пока читали, открыли другую библиотеку — эта уже не нужна
     if (get().root !== root) return;
-    const raw = got.state === "ok" ? got.value : null;
+    // Лиру закрыли, пока library.json записывался: несохранённое лежит в запасе, и оно новее файла
+    const tag = `${kind}:${root.name}`;
+    const kept = got.state !== "broken" || got.text != null ? takeUnsaved<LibraryData>(tag) : null;
+    const file = kept && (await tryGetFile(root, LIBRARY_JSON));
+    const back = kept && (!file || !file.size || kept.at > file.lastModified) ? kept.data : null;
+    if (kept && !back) dropUnsaved(tag);
+    if (back) writes.libLost = false;
+    const raw = back ?? (got.state === "ok" ? got.value : null);
     const data = raw
       ? { ...emptyLibraryData(), ...raw, settings: { ...DEFAULT_SETTINGS, ...raw.settings } }
       : emptyLibraryData();
     set({ data });
+    // вернули из запаса — сразу на диск
+    if (back) get().updateData((d) => d, { quiet: true });
     if (cached?.length && get().root === root) {
       setTracks(cached);
       set({ status: "ready" });

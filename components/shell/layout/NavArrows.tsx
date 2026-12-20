@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Icon } from "../ui/Icon";
+import { Icon } from "../../ui/Icon";
 import s from "./shell.module.css";
 
 type Nav = EventTarget & { canGoBack: boolean; canGoForward: boolean };

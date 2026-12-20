@@ -201,6 +201,9 @@ export function wirePlayer() {
     // Другая библиотека — старая очередь ей не принадлежит (аудит B-02).
     if (prev.kind && s.kind !== prev.kind) P.getState().reset();
     else if (s.byId !== prev.byId && s.status === "ready") P.getState().prune();
+    // играющую переименовали или сменили обложку — экран блокировки и вкладка тоже узнают
+    const cur = P.getState().currentId();
+    if (cur && s.byId[cur] && s.byId[cur] !== prev.byId[cur]) updateMediaSession(cur);
     if (s.data.settings !== prev.data.settings) applySettings();
     if (s.status === "ready" && prev.status !== "ready") {
       engine.setVolume(s.data.settings.volume);

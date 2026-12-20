@@ -1,6 +1,6 @@
 // Облако владельца в Supabase: треки — строки таблицы tracks, файлы — закрытый бакет «tracks» (папка = id трека).
 // Публичные адрес и ключ проекта попадают в сборку; права решают политики RLS на стороне базы.
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackgroundSpec, LibraryData, LyricStyle, Playlist, StylePreset, Track, TrackMeta } from "../types";
 import { IMAGE_EXT, extOf } from "./fs";
 import { mergeShared } from "../library/mergeShared";
@@ -17,10 +17,23 @@ const SESSION = "msc-owner";
 /** Ограничение бакета на один файл. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
-let client: SupabaseClient | null = null;
+let client: Promise<SupabaseClient> | null = null;
+let loaded: SupabaseClient | null = null;
+const waiting: ((c: SupabaseClient) => void)[] = [];
+/** Код облака грузится при первом обращении: кто облаком не пользуется, тому он и не нужен */
 export function sb() {
-  if (!client) client = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: SESSION } });
+  if (!client)
+    client = import("@supabase/supabase-js").then(({ createClient }) => {
+      loaded = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: SESSION } });
+      for (const f of waiting.splice(0)) f(loaded);
+      return loaded;
+    });
   return client;
+}
+/** Сделать, как только облако подгрузится (а если уже — сразу) */
+export function whenLoaded(f: (c: SupabaseClient) => void) {
+  if (loaded) f(loaded);
+  else waiting.push(f);
 }
 
 /** Есть ли на устройстве вход. Настоящий ли он, решает база (checkAdmin). */
@@ -74,7 +87,7 @@ export async function fetchTracks(): Promise<Track[]> {
   const out: Track[] = [];
   // PostgREST отдаёт не больше 1000 строк за раз
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb()
+    const { data, error } = await (await sb())
       .from("tracks")
       .select("id, meta, audio_file, cover_file, background_file, has_lyrics, has_plain, rev")
       .eq("ready", true)
@@ -88,12 +101,12 @@ export async function fetchTracks(): Promise<Track[]> {
 }
 
 export async function patchTrackRow(id: string, patch: Partial<TrackRow>) {
-  const { error } = await sb().from("tracks").update(patch).eq("id", id);
+  const { error } = await (await sb()).from("tracks").update(patch).eq("id", id);
   fail("Трек не сохранён", error);
 }
 
 async function sign(paths: string[], seconds: number) {
-  const { data, error } = await sb().storage.from(BUCKET).createSignedUrls(paths, seconds);
+  const { data, error } = await (await sb()).storage.from(BUCKET).createSignedUrls(paths, seconds);
   fail("Облако не дало адрес файла", error);
   return new Map((data ?? []).flatMap((d) => (d.path && d.signedUrl && !d.error ? [[d.path, d.signedUrl] as const] : [])));
 }
@@ -111,7 +124,7 @@ const MIME: Record<string, string> = {
 export async function uploadObject(path: string, data: Blob | string, upsert = false) {
   const ext = extOf(path);
   const body = typeof data === "string" ? new Blob([data], { type: MIME[ext] }) : data;
-  const { error } = await sb()
+  const { error } = await (await sb())
     .storage.from(BUCKET)
     .upload(path, body, { upsert, contentType: MIME[ext] || body.type || "application/octet-stream", cacheControl: "31536000" });
   fail(`Файл ${path.split("/").pop()} не загрузился`, error);
@@ -119,7 +132,7 @@ export async function uploadObject(path: string, data: Blob | string, upsert = f
 
 export async function removeObjects(paths: string[]) {
   if (!paths.length) return;
-  const { error } = await sb().storage.from(BUCKET).remove(paths);
+  const { error } = await (await sb()).storage.from(BUCKET).remove(paths);
   fail("Файлы не удалены", error);
 }
 
@@ -128,8 +141,8 @@ export async function removeObjects(paths: string[]) {
  * Наоборот нельзя: если строка не удалится, трек останется в списке, но без звука.
  */
 export async function deleteCloudTrack(id: string) {
-  const { data } = await sb().storage.from(BUCKET).list(id, { limit: 100 });
-  const { data: gone, error } = await sb().from("tracks").delete().eq("id", id).select("id");
+  const { data } = await (await sb()).storage.from(BUCKET).list(id, { limit: 100 });
+  const { data: gone, error } = await (await sb()).from("tracks").delete().eq("id", id).select("id");
   fail("Трек не удалён", error);
   if (!gone?.length) throw new Error("Трек не удалён: его уже нет или это может только владелец");
   await removeObjects((data ?? []).map((f) => `${id}/${f.name}`)).catch((e) => console.warn("Файлы трека остались в хранилище", id, e));
@@ -153,10 +166,10 @@ export async function createCloudTrack(
     has_plain: files.some((f) => f.name === "lyrics.txt"),
     rev,
   };
-  const ins = await sb().from("tracks").insert(row);
+  const ins = await (await sb()).from("tracks").insert(row);
   fail("Трек не добавлен", ins.error);
   for (const f of files) await uploadObject(`${id}/${f.name}`, f.blob);
-  const { data: ok, error } = await sb().rpc("finish_track", { track_id: id });
+  const { data: ok, error } = await (await sb()).rpc("finish_track", { track_id: id });
   fail("Трек не завершён", error);
   if (!ok) throw new Error("Аудио не загрузилось");
   return rowToTrack(row);
@@ -186,7 +199,7 @@ let sharedSeen: string | null = null;
 let sharedBase: Partial<SharedData> = {};
 
 export async function fetchShared(): Promise<Partial<SharedData> | null> {
-  const { data, error } = await sb().from("shared").select("data, updated_at").eq("id", 1).maybeSingle();
+  const { data, error } = await (await sb()).from("shared").select("data, updated_at").eq("id", 1).maybeSingle();
   fail("Общие данные не загрузились", error);
   // строка есть всегда; не видна — значит, вход не подтвердился, и пустое за настоящее не принимаем
   if (!data) throw new Error("Общие данные не загрузились: нужен вход владельца");
@@ -199,7 +212,7 @@ export async function fetchShared(): Promise<Partial<SharedData> | null> {
 export async function saveShared(s: SharedData): Promise<SharedData> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const stamp = new Date().toISOString();
-    let q = sb().from("shared").update({ data: s, updated_at: stamp }).eq("id", 1);
+    let q = (await sb()).from("shared").update({ data: s, updated_at: stamp }).eq("id", 1);
     if (sharedSeen) q = q.eq("updated_at", sharedSeen);
     const { data, error } = await q.select("updated_at");
     fail("Плейлисты и стили не сохранены", error);
@@ -230,7 +243,7 @@ export interface CloudFont {
 }
 
 export async function listCloudFonts(): Promise<CloudFont[]> {
-  const { data, error } = await sb().storage.from(BUCKET).list("fonts", { limit: 500 });
+  const { data, error } = await (await sb()).storage.from(BUCKET).list("fonts", { limit: 500 });
   fail("Шрифты не загрузились", error);
   const out: CloudFont[] = [];
   for (const f of data ?? []) {
@@ -246,7 +259,7 @@ export async function listCloudFonts(): Promise<CloudFont[]> {
 }
 
 export async function readCloudFont(path: string): Promise<ArrayBuffer> {
-  const { data, error } = await sb().storage.from(BUCKET).download(path);
+  const { data, error } = await (await sb()).storage.from(BUCKET).download(path);
   if (error || !data) throw new Error(`Шрифт не скачался: ${error?.message ?? path}`);
   return data.arrayBuffer();
 }
@@ -262,27 +275,27 @@ export async function uploadCloudFont(file: File): Promise<string> {
 // ── владелец ──────────────────────────────────────────────────────
 
 export async function signIn(email: string, password: string) {
-  const { error } = await sb().auth.signInWithPassword({ email, password });
+  const { error } = await (await sb()).auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message === "Invalid login credentials" ? "Неверная почта или пароль" : error.message);
   // войти может и не владелец (если регистрация в Supabase открыта) — такой сессии не держим
   const owner = await checkAdmin();
   if (!owner) {
-    await sb().auth.signOut();
+    await (await sb()).auth.signOut();
     throw new Error(owner === null ? "Нет связи с облаком, попробуйте ещё раз" : "Этот аккаунт не владелец библиотеки");
   }
 }
-export const signOut = () => sb().auth.signOut();
+export const signOut = async () => (await sb()).auth.signOut();
 
 /** Владелец ли текущая сессия — решает база (public.is_admin: id в таблице admins), не клиент. null — спросить не вышло (нет сети). */
 export async function checkAdmin(): Promise<boolean | null> {
-  const { data, error } = await sb().rpc("is_admin");
+  const { data, error } = await (await sb()).rpc("is_admin");
   return error ? null : data === true;
 }
 
 /** Загрузки, которые бросили на полпути (старше часа и не готовы). */
 export async function fetchStaleUploads(): Promise<string[]> {
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();
-  const { data, error } = await sb().from("tracks").select("id").eq("ready", false).lt("created_at", hourAgo);
+  const { data, error } = await (await sb()).from("tracks").select("id").eq("ready", false).lt("created_at", hourAgo);
   fail("Не получилось проверить загрузки", error);
   return (data ?? []).map((r) => r.id as string);
 }

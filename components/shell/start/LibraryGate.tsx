@@ -1,16 +1,16 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
-import { useLibrary } from "@/store/library";
+import { useLibrary } from "@/store/library/index";
 import { APP_VERSION } from "@/lib/changelog";
 import { inApp } from "@/lib/native";
 import { startJoin } from "@/store/devices";
-import { useTouch } from "../hooks";
+import { useTouch } from "../../hooks";
 import { cloudConfigured, signedIn } from "@/lib/storage/cloud";
-import { OwnerLogin } from "../settings/OwnerLogin";
-import { Icon } from "../ui/Icon";
-import { LiraLogo } from "../ui/LiraLogo";
-import { BrandBackdrop } from "./BrandBackdrop";
-import s from "./shell.module.css";
+import { OwnerLogin } from "../../settings/OwnerLogin";
+import { Icon } from "../../ui/Icon";
+import { LiraLogo } from "../../ui/LiraLogo";
+import { BrandBackdrop } from "../layout/BrandBackdrop";
+import s from "../layout/shell.module.css";
 
 const TREE = `Моя музыка/
   library.json        плейлисты, лайки, настройки

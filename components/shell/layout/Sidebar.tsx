@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { useLibrary } from "@/store/library";
-import { Icon } from "../ui/Icon";
-import { Cover } from "../ui/Cover";
-import { LiraLogo } from "../ui/LiraLogo";
+import { useLibrary } from "@/store/library/index";
+import { Icon } from "../../ui/Icon";
+import { Cover } from "../../ui/Cover";
+import { LiraLogo } from "../../ui/LiraLogo";
 import { usePrefs } from "@/store/prefs";
 import { useUI } from "@/store/ui";
-import { VersionBadge } from "./WhatsNew";
+import { VersionBadge } from "../messages/WhatsNew";
 import s from "./shell.module.css";
 import { nTracks } from "@/lib/plural";
 import { statsHere } from "@/lib/stats/base";

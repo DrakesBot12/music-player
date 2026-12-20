@@ -1,9 +1,9 @@
 "use client";
 import { useEffect } from "react";
 import { engine } from "@/lib/audio/engine";
-import { usePlayer } from "@/store/player";
-import { useLibrary } from "@/store/library";
-import { hasLayer } from "../ui/backLayers";
+import { usePlayer } from "@/store/player/index";
+import { useLibrary } from "@/store/library/index";
+import { hasLayer } from "../../ui/backLayers";
 import { useUI } from "@/store/ui";
 
 /** Пробел — пауза, ←/→ — перемотка 5 с, Shift+←/→ — трек, ↑/↓ — громкость, M — звук, L — лайк, F — полный экран, Ctrl+K — быстрая команда. */

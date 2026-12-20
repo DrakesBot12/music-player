@@ -11,7 +11,7 @@ import { type LibState } from "./types";
 import { type Core } from "./core";
 import { type CloudSide } from "./cloudSide";
 import { own, toldLocal, localPart, CLOUD_LOCAL_KEY } from "./guest";
-import { writes } from "./writes";
+import { dropUnsaved, keepUnsaved, writes } from "./writes";
 
 export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe }: CloudSide): Pick<LibState, "updateData" | "toggleLike" | "createPlaylist" | "addToPlaylist"> {
   // Аудит A-08: несколько вкладок (или PWA + вкладка) с одной библиотекой.
@@ -64,16 +64,22 @@ export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe
           return;
         }
         const root = get().root;
+        const tag = libTag();
+        const at = Date.now();
+        // по очереди: две записи разом — и та, что закончится последней, может оказаться старой
         if (root && !writes.libFileLocked)
-          writes.saving = writeJSON(root, LIBRARY_JSON, data).then(
-            () => true,
+          writes.saving = writes.saving.then(() => writeJSON(root, LIBRARY_JSON, data)).then(
+            () => {
+              dropUnsaved(tag, at);
+              return true;
+            },
             (e) => {
               console.warn("library.json", e);
               return false;
             },
           );
       };
-      writes.saveRun = Object.assign(run, { shared: pendingShared });
+      writes.saveRun = Object.assign(run, { shared: pendingShared, keep: () => get().kind !== "cloud" && keepUnsaved(libTag(), get().data) });
       writes.saveTimer = setTimeout(writes.saveRun, 400);
     },
 

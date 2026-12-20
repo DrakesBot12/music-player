@@ -7,7 +7,7 @@ import { FONTS_DIR, TRACK_JSON } from "../library/scan";
 import { AUDIO_EXT, extOf, listEntries } from "../storage/fs";
 
 export type Quality = "original" | "high" | "low";
-export const BITRATE: Record<Exclude<Quality, "original">, number> = { high: 320_000, low: 128_000 };
+const BITRATE: Record<Exclude<Quality, "original">, number> = { high: 320_000, low: 128_000 };
 
 export interface FileInfo {
   name: string;
@@ -43,8 +43,6 @@ export interface Choice {
 export const ALL: Choice = { what: "all", ids: [], quality: "high" };
 
 export const parcelSize = (p: Parcel) => p.files.reduce((n, f) => n + f.size, 0);
-export const isTrack = (p: Parcel) => p.dir !== FONTS_DIR;
-
 /** null — всё */
 export function chosenIds(data: LibraryData, choice: Choice): Set<string> | null {
   if (choice.what === "all") return null;

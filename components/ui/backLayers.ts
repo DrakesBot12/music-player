@@ -33,7 +33,7 @@ function anythingOpen() {
 }
 
 /** Закрыть верхнее; false — закрывать нечего */
-export function closeTop(): boolean {
+function closeTop(): boolean {
   if (!anythingOpen()) return false;
   const u = useUI.getState();
   const top = layers.at(-1);

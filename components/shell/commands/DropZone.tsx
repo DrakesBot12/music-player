@@ -1,9 +1,9 @@
 "use client";
 import { useEffect } from "react";
 import { collectDropped } from "@/lib/library/drop";
-import { importFrom } from "../track/importFrom";
+import { importFrom } from "../../track/importFrom";
 import { useUI } from "@/store/ui";
-import s from "./shell.module.css";
+import s from "../layout/shell.module.css";
 
 /** Перетаскивание файлов и папок в любое место окна. */
 export function DropZone() {

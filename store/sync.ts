@@ -129,7 +129,8 @@ async function run() {
       const next = same(partOf(now), mine) ? merged : partOf(mergeLibrary(now, merged, mine));
       const fresh = was && Object.values(devices).find((d) => d.id !== me().id && !d.gone && (was.devices?.[d.id]?.gone ?? true));
       let { before } = f;
-      if (fresh && !same(next, partOf(now))) before = { file: await backupLibrary(dir, JSON.stringify(now, null, 2)), at: Date.now(), way: "out", id: fresh.id, name: fresh.name };
+      // копия одна на каждое новое устройство: следующая сверка с ним же не должна её затереть, а пустую хранить незачем
+      if (fresh && before?.id !== fresh.id && size(partOf(now)) && !same(next, partOf(now))) before = { file: await backupLibrary(dir, JSON.stringify(now, null, 2)), at: Date.now(), way: "out", id: fresh.id, name: fresh.name };
       if (root !== dir || file !== f) return;
       if (!same(next, partOf(now)))
         useLibrary.getState().updateData((d) => ({ ...d, ...next, settings: { ...d.settings, defaultStyle: next.settings!.defaultStyle } }), { quiet: true });

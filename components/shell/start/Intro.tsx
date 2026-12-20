@@ -2,14 +2,14 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { usePrefs } from "@/store/prefs";
-import { usePlayer } from "@/store/player";
+import { usePlayer } from "@/store/player/index";
 import { APP_VERSION } from "@/lib/changelog";
-import { useCurrentTrack } from "../hooks";
-import { useAmbient } from "../theme";
-import { Visualizer } from "../visualizer/Visualizer";
-import { useBackLayer } from "../ui/backLayers";
-import { Icon } from "../ui/Icon";
-import { useFocusTrap } from "../ui/focusTrap";
+import { useCurrentTrack } from "../../hooks";
+import { useAmbient } from "../../theme";
+import { Visualizer } from "../../visualizer/Visualizer";
+import { useBackLayer } from "../../ui/backLayers";
+import { Icon } from "../../ui/Icon";
+import { useFocusTrap } from "../../ui/focusTrap";
 import { LIRA_MARK } from "@/lib/theme/brand";
 import s from "./intro.module.css";
 

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { AppShell } from "@/components/shell/AppShell";
+import { AppShell } from "@/components/shell/layout/AppShell";
 // Шрифты лежат в public/fonts/ (scripts/fetch-fonts.py) — в интернет за ними не ходим.
 import "./fonts.css";
 import "./globals.css";

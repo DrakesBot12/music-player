@@ -5,7 +5,7 @@
 const FLOOR = 1e9;
 
 /** null — браузер не говорит */
-export async function freeSpace(): Promise<number | null> {
+async function freeSpace(): Promise<number | null> {
   const e = await navigator.storage?.estimate?.().catch(() => null);
   return e?.quota ? Math.max(0, e.quota - (e.usage ?? 0)) : null;
 }

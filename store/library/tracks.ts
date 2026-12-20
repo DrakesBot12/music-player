@@ -12,7 +12,7 @@ import { type Core, stripRuntime } from "./core";
 import { AUTO_FIELDS, mergeEdits } from "@/lib/library/mergeMeta";
 import { type CloudSide } from "./cloudSide";
 import { own, denied, toldLocal, CLOUD_OVERLAY_KEY, OVERLAY_FIELDS } from "./guest";
-import { trackWrites } from "./writes";
+import { trackQueue, trackWrites } from "./writes";
 import { bgUrls, revokeTrackUrls } from "./urlCache";
 
 /** Когда в последний раз сказали, что правка трека не записалась (чтобы не засыпать сообщениями). */
@@ -49,8 +49,7 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
       // пишем только то, что поменяли: остальное в файле мог обновить перенос с другого устройства
       const keys = new Set([...(pending?.keys ?? []), ...Object.keys(patch)]);
       await new Promise<void>((resolve) => {
-        const run = async () => {
-          trackWrites.delete(id);
+        const write = async () => {
           try {
             const cur = get().byId[id];
             if (!cur) return;
@@ -72,9 +71,16 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
             const own = byHand.length > 0;
             if (own && Date.now() - trackFailAt > 10000) toast(`Правки трека не сохранились: ${(e as Error).message}`);
             if (own) trackFailAt = Date.now();
-          } finally {
-            resolve();
           }
+        };
+        // записи одной песни — по очереди: иначе та, что закончится позже, затрёт свежую правку
+        const run = async () => {
+          trackWrites.delete(id);
+          const turn = (trackQueue.get(id) ?? Promise.resolve()).then(write);
+          trackQueue.set(id, turn);
+          await turn;
+          if (trackQueue.get(id) === turn) trackQueue.delete(id);
+          resolve();
         };
         const timer = setTimeout(run, 350);
         trackWrites.set(id, { timer, resolve, run, keys });

@@ -1,9 +1,13 @@
 "use client";
 import { useState } from "react";
 import { APP_VERSION, CHANGELOG, formatReleaseDate } from "@/lib/changelog";
-import { Modal } from "../ui/Modal";
+import { Modal } from "../../ui/Modal";
 import { usePrefs } from "@/store/prefs";
-import s from "./shell.module.css";
+import { useLibrary } from "@/store/library/index";
+import { useSync } from "@/store/sync";
+import { useUI } from "@/store/ui";
+import { copyText, makeReport } from "@/lib/report";
+import s from "../layout/shell.module.css";
 
 const SEEN_KEY = "lira:seen-version";
 
@@ -47,9 +51,28 @@ export function VersionLine() {
       <button className="btn ghost" onClick={() => setOpen(true)}>
         Лира {APP_VERSION} · Что нового?
       </button>
+      <button className="btn ghost" onClick={() => void copyReport()} title="Что-то не так — пришлите этот текст">
+        Скопировать отчёт
+      </button>
       {open && <WhatsNewModal onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+async function copyReport() {
+  const lib = useLibrary.getState();
+  const sync = useSync.getState();
+  const text = makeReport({
+    Библиотека: lib.kind === "disk" ? "папка на диске" : lib.kind === "browser" ? "в браузере" : lib.kind === "cloud" ? "облако" : "не выбрана",
+    Состояние: lib.status,
+    Песен: lib.tracks.length,
+    "Лайков и плейлистов": `${lib.data.liked.length} и ${lib.data.playlists.length}`,
+    Сверка: !sync.on ? "выключена" : sync.failed ? "не прошла" : sync.at ? `была ${new Date(sync.at).toLocaleString("ru-RU")}` : "ещё не было",
+    "Устройств в сверке": Object.keys(sync.devices).length,
+    Сеть: navigator.onLine ? "есть" : "нет",
+  });
+  const ok = await copyText(text);
+  useUI.getState().toast(ok ? "Отчёт скопирован — пришлите его, если что-то не так" : "Скопировать не вышло");
 }
 
 function WhatsNewModal({ onClose }: { onClose: () => void }) {

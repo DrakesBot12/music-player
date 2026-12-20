@@ -1,6 +1,6 @@
 "use client";
-import { useLibrary } from "@/store/library";
-import { Modal } from "../ui/Modal";
+import { useLibrary } from "@/store/library/index";
+import { Modal } from "../../ui/Modal";
 
 /** «В папке найдено N треков не по формату — разложить?» */
 export function LoosePrompt() {

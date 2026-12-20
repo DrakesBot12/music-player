@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { queryOf, scoreOf } from "@/lib/find";
 import { useUI } from "@/store/ui";
-import { Cover } from "../ui/Cover";
-import { useFocusTrap } from "../ui/focusTrap";
-import { useBackLayer } from "../ui/backLayers";
-import { Icon } from "../ui/Icon";
+import { Cover } from "../../ui/Cover";
+import { useFocusTrap } from "../../ui/focusTrap";
+import { useBackLayer } from "../../ui/backLayers";
+import { Icon } from "../../ui/Icon";
 import s from "./palette.module.css";
 import { type Item, close, useItems } from "./paletteItems";
 

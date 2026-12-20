@@ -1,6 +1,6 @@
 "use client";
-import { Visualizer } from "../visualizer/Visualizer";
-import { useThemeMesh } from "../theme";
+import { Visualizer } from "../../visualizer/Visualizer";
+import { useThemeMesh } from "../../theme";
 import s from "./shell.module.css";
 
 /** Меш в цвете темы (фирменный или свой) на весь экран — под экраном первого запуска. */

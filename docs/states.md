@@ -4,7 +4,7 @@
 
 ## 1. Библиотека
 
-Код: `store/library/open.ts`, экран — `components/shell/LibraryGate.tsx`.
+Код: `store/library/open.ts`, экран — `components/shell/start/LibraryGate.tsx`.
 
 ```mermaid
 stateDiagram-v2

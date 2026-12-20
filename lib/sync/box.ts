@@ -31,7 +31,7 @@ async function unpack(key: string, text: string): Promise<unknown> {
 
 /** null — коробки ещё нет; value === undefined — версия та же, что и known. */
 export async function readBox(key: string, known: number, what?: string): Promise<{ rev: number; value?: unknown } | null> {
-  const { data, error } = await sb().rpc("sync_get", { box: await boxId(key, what), known });
+  const { data, error } = await (await sb()).rpc("sync_get", { box: await boxId(key, what), known });
   if (error) throw error;
   const row = data as { rev?: number; data?: string | null } | null;
   if (!row?.rev) return null;
@@ -40,12 +40,12 @@ export async function readBox(key: string, known: number, what?: string): Promis
 
 /** Новая версия; null — другое устройство успело записать раньше. */
 export async function writeBox(key: string, expect: number, value: unknown, what?: string): Promise<number | null> {
-  const { data, error } = await sb().rpc("sync_put", { box: await boxId(key, what), expect, body: await pack(key, value) });
+  const { data, error } = await (await sb()).rpc("sync_put", { box: await boxId(key, what), expect, body: await pack(key, value) });
   if (error) throw error;
   return typeof data === "number" ? data : null;
 }
 
 export async function dropBox(key: string) {
-  const { error } = await sb().rpc("sync_drop", { box: await boxId(key) });
+  const { error } = await (await sb()).rpc("sync_drop", { box: await boxId(key) });
   if (error) throw error;
 }

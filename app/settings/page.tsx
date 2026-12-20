@@ -14,7 +14,7 @@ import { LibraryGroup } from "@/components/settings/LibraryGroup";
 import { Look } from "@/components/settings/Look";
 import { Sound } from "@/components/settings/Sound";
 import { Contents, Group, Row } from "@/components/settings/ui";
-import { VersionLine } from "@/components/shell/WhatsNew";
+import { VersionLine } from "@/components/shell/messages/WhatsNew";
 import { StatsSection } from "@/components/year/StatsSection";
 import u from "@/components/settings/settings.module.css";
 

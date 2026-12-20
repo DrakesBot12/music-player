@@ -98,3 +98,21 @@ test("о новой версии говорит, но не перезагруж�
   await page.getByRole("button", { name: "Обновить" }).click();
   await expect.poll(() => page.evaluate(() => "stay" in window)).toBe(false);
 });
+
+test("закрыли сразу после лайка и нового плейлиста — ничего не пропало", async ({ lira, page }) => {
+  test.skip(lira.phone, "клавиши и правый щелчок — на компьютере");
+  await lira.start();
+  await (await lira.add()).waitFor();
+  // плейлист — первое, что попадает в library.json: его ещё нет на диске
+  await page.locator("#main-scroll").getByText("Вечер", { exact: true }).first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Добавить в плейлист", exact: true }).hover();
+  await page.getByRole("menuitem", { name: "Новый плейлист", exact: true }).click();
+  await page.reload();
+  await lira.play("Снег");
+  await page.keyboard.press("KeyL");
+  await page.reload();
+  await lira.open("/liked/");
+  await expect(page.locator("#main-scroll").getByText("Снег", { exact: true })).toHaveCount(1);
+  await lira.open("/playlists/");
+  await expect(page.locator("#main-scroll").getByText("Вечер", { exact: true })).toHaveCount(1);
+});

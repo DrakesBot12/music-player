@@ -47,8 +47,10 @@ export function trackChanged(id: string, startAt = 0): PlayerState["played"] {
  * Трек не заиграл. Если его включали, идём к следующему: одна испорченная песня не должна останавливать музыку.
  * Три подряд — значит, дело не в песне, останавливаемся. true — переходим дальше.
  */
-export function brokenSkip(title: string, why: string, at = usePlayer.getState().index) {
-  const go = run.wanted && ++run.broken <= 3 && !!upNext(usePlayer.getState(), at);
+export function brokenSkip(title: string, why: string) {
+  // список кончился — дальше, как обычно, похожие песни
+  if (run.wanted) usePlayer.getState().ensureNext();
+  const go = run.wanted && ++run.broken <= 3 && !!upNext(usePlayer.getState());
   toast(`«${title}» не играет: ${why}${go ? ". Включаю следующую" : ""}`, undefined, 7000);
   return go;
 }
@@ -76,9 +78,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const q = get().queue;
       const at = q[i] === id ? i : q.indexOf(id);
       run.wanted = autoplay;
-      if (at >= 0 && brokenSkip(t.title, "файла нет на месте", at)) {
+      if (at >= 0) {
+        // встаём на неё, чтобы следующей стала песня после неё; не вышло — остаёмся где были
+        const was = get().index;
         set({ index: at });
-        void get().next();
+        if (brokenSkip(t.title, "файла нет на месте")) void get().next();
+        else set({ index: was });
       }
       return;
     }
