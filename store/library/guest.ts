@@ -1,5 +1,5 @@
 "use client";
-// Общая библиотека: что у каждого слушателя своё. Гость меняет плейлисты, стили и треки только у себя.
+// Облако: что у каждого устройства своё. Пока база не подтвердила вход («гость»: нет сети), правки живут только здесь.
 import type { LibraryData, Track, TrackMeta } from "@/lib/types";
 import { emptyLibraryData } from "@/lib/defaults";
 import * as cloud from "@/lib/storage/cloud";
@@ -37,7 +37,7 @@ let deniedAt = 0;
 export function denied() {
   if (Date.now() - deniedAt < 4000) return;
   deniedAt = Date.now();
-  toast("Менять общую библиотеку может только владелец — вход в Настройках");
+  toast("Облако ещё не подтвердило вход — проверьте интернет и попробуйте снова");
 }
 
 const TOLD_KEY = "lira:local-edits-told";
@@ -49,7 +49,7 @@ export function toldLocal() {
   } catch {
     return;
   }
-  toast("Изменения сохранятся только у вас на этом устройстве. Чтобы поменять для всех, нужен вход владельца — Настройки → Админка", undefined, 9000);
+  toast("Нет связи с облаком: изменения пока сохранятся только на этом устройстве", undefined, 9000);
 }
 
 export function localPart(d: LibraryData) {

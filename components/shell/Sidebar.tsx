@@ -131,7 +131,7 @@ function SidebarInner() {
             ? `Импорт ${importing.done}/${importing.total}…`
             : progress && progress.total
               ? `Сканирую ${progress.done}/${progress.total}…`
-              : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "общая библиотека" : "в браузере"}`}
+              : `${nTracks(count)} · ${kind === "disk" ? "папка на диске" : kind === "cloud" ? "облако" : "в браузере"}`}
         </span>
       </div>
     </nav>

@@ -1,11 +1,11 @@
 "use client";
-// Открытие общей библиотеки, вход владельца и запись общих данных.
-import { get as idbGet, set as idbSet } from "idb-keyval";
+// Открытие облака, вход владельца и запись общих данных. Без входа облако закрыто.
+import { delMany as idbDelMany, get as idbGet, set as idbSet } from "idb-keyval";
 import type { LibraryData, Track, TrackMeta } from "@/lib/types";
 import * as cloud from "@/lib/storage/cloud";
 import { toast } from "../ui";
 import { openStats, settleStats } from "@/lib/stats/folder";
-import { type Core, indexKey } from "./core";
+import { type Core, indexKey, thumbKey } from "./core";
 import { own, localPart, composeCloudData, CLOUD_LOCAL_KEY, CLOUD_OVERLAY_KEY, type Overlay } from "./guest";
 
 export function makeCloud({ set, get, setTracks, isCloud }: Core) {
@@ -27,8 +27,8 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     try {
       if (own.sharedMissing) {
         if (await reloadShared())
-          toast("Общие плейлисты и стили загрузились только сейчас — последнюю правку в них повторите, пожалуйста", undefined, 9000);
-        else toast("Общие плейлисты и стили ещё не загрузились — правка не сохранена, проверьте интернет");
+          toast("Плейлисты и стили загрузились только сейчас — последнюю правку в них повторите, пожалуйста", undefined, 9000);
+        else toast("Плейлисты и стили ещё не загрузились — правка не сохранена, проверьте интернет");
         return;
       }
       const sent = cloud.sharedPart(data);
@@ -49,8 +49,8 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
   };
 
   /**
-   * Владелец вошёл там, где раньше правил как гость. Эти правки видны только здесь, и молча
-   * отправлять их всем (или молча стирать) нельзя — спрашиваем.
+   * На устройстве есть правки, которых нет в облаке (меняли без связи). Молча отправлять
+   * их туда или молча стирать нельзя — спрашиваем.
    */
   const settleGuestEdits = async () => {
     if (!isCloud() || !get().isAdmin || get().status !== "ready" || own.sharedMissing) return;
@@ -61,9 +61,9 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     const edited = Object.keys(own.guestShared).length > 0;
     if (!edited && !styled.length) return;
     const publish = confirm(
-      "На этом устройстве есть правки, сделанные до входа: " +
+      "На этом устройстве есть правки, которых нет в облаке: " +
         [edited && "плейлисты или стили", styled.length && `оформление треков (${styled.length})`].filter(Boolean).join(", ") +
-        ".\n\nОК — добавить их в общую библиотеку для всех.\nОтмена — убрать их и показать общую библиотеку как есть.",
+        ".\n\nОК — добавить их в облако.\nОтмена — убрать их и показать облако как есть.",
     );
     const mine = get().data;
     own.guestShared = {};
@@ -80,6 +80,18 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     idbSet(CLOUD_LOCAL_KEY, localPart(get().data)).catch(() => {});
   };
 
+  /** Вышли или входа не было: забываем список, обложки и адреса файлов, которые успели запомнить. */
+  const forgetCloud = async () => {
+    const cached = await idbGet<Track[]>(indexKey("cloud")).catch(() => null);
+    await cloud.forgetLinks();
+    if (cached) await idbDelMany([indexKey("cloud"), ...cached.map(thumbKey)]).catch(() => {});
+  };
+
+  const closeCloud = async () => {
+    await get().switchLibrary();
+    await forgetCloud();
+  };
+
   let authWired = false;
 
   const wireAuth = () => {
@@ -87,14 +99,18 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     authWired = true;
     const client = cloud.sb();
     // владелец — не любая сессия, а та, которую признаёт база (аудит A-03)
-    const refresh = async (hasSession: boolean) => {
-      set({ isAdmin: hasSession ? await cloud.checkAdmin().catch(() => false) : false });
+    const refresh = async () => {
+      const owner = cloud.signedIn() ? await cloud.checkAdmin().catch(() => null) : false;
+      if (owner === null) return; // нет сети — это ещё не «вышел»
+      set({ isAdmin: owner });
+      if (!owner && isCloud()) return closeCloud();
       await settleGuestEdits();
     };
-    client.auth.getSession().then(({ data }) => refresh(!!data.session));
+    client.auth.getSession().then(refresh);
+    window.addEventListener("online", () => void (!get().isAdmin && refresh()));
     // внутри onAuthStateChange нельзя ждать запросы supabase (может зависнуть) — откладываем
-    client.auth.onAuthStateChange((_e, session) => {
-      setTimeout(() => void refresh(!!session), 0);
+    client.auth.onAuthStateChange(() => {
+      setTimeout(() => void refresh(), 0);
     });
   };
 
@@ -115,15 +131,18 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     } catch (e) {
       console.warn(e);
       own.sharedMissing = true;
-      toast("Общие плейлисты и стили не загрузились — попробуем снова, когда появится интернет");
+      toast("Плейлисты и стили не загрузились — попробуем снова, когда появится интернет");
       window.addEventListener("online", () => void (own.sharedMissing && reloadShared()), { once: true });
     }
+    // пока грузили, вход мог не подтвердиться — облако уже закрыто
+    if (!isCloud()) return;
     set({ data: composeCloudData(shared, local ?? null) });
     if (cached?.length) {
       setTracks(cached);
       set({ status: "ready" });
     }
     await get().rescan();
+    if (!isCloud()) return;
     set({ status: "ready" });
     void settleStats(get().data.history, get().byId);
     void settleGuestEdits();
@@ -134,6 +153,6 @@ export function makeCloud({ set, get, setTracks, isCloud }: Core) {
     idbSet(CLOUD_OVERLAY_KEY, own.overlay).catch(() => {});
   };
 
-  return { saveSharedSafe, wireAuth, openCloud, saveOverlay };
+  return { saveSharedSafe, wireAuth, openCloud, forgetCloud, saveOverlay };
 }
 export type CloudSide = ReturnType<typeof makeCloud>;

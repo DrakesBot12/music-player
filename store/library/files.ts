@@ -7,6 +7,7 @@ import type { Track } from "@/lib/types";
 import { tryGetFile } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { useLibrary } from "./store";
+import { thumbKey } from "./core";
 import { coverUrls, thumbUrls, bgUrls, audioUrl } from "./urlCache";
 import { paletteOf } from "@/lib/theme/palette";
 
@@ -17,7 +18,7 @@ const fac = typeof window !== "undefined" ? new FastAverageColor() : null;
 /** Файл аудио целиком (для авторасшифровки). */
 export async function getAudioFile(t: Track): Promise<File | null> {
   if (useLibrary.getState().kind === "cloud") {
-    const r = await fetch(cloud.trackFileUrl(t, t.audioFile));
+    const r = await fetch(await cloud.trackFileUrl(t, t.audioFile));
     return r.ok ? new File([await r.blob()], t.audioFile) : null;
   }
   return fileOf(t.id, t.audioFile);
@@ -37,7 +38,7 @@ async function fileOf(id: string, name: string | undefined) {
 
 export async function getCoverUrl(t: Track): Promise<string | null> {
   if (!t.coverFile) return null;
-  if (inCloud()) return cloud.trackFileUrl(t, t.coverFile);
+  if (inCloud()) return cloud.trackFileUrl(t, t.coverFile).catch(() => null);
   const hit = coverUrls.get(t.id);
   if (hit) return hit;
   const f = await fileOf(t.id, t.coverFile);
@@ -50,13 +51,13 @@ export async function getCoverUrl(t: Track): Promise<string | null> {
 /** Уменьшенная обложка для списков (кэш в IndexedDB). */
 export async function getThumbUrl(t: Track): Promise<string | null> {
   if (!t.coverFile) return null;
-  const key = `thumb:${t.id}${t.rev ? `:${t.rev}` : ""}`;
+  const key = thumbKey(t);
   const hit = thumbUrls.get(key);
   if (hit) return hit;
   let blob = await idbGet<Blob>(key);
   if (!blob) {
     const f = inCloud()
-      ? await fetch(cloud.trackFileUrl(t, t.coverFile)).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
+      ? await cloud.trackFileUrl(t, t.coverFile).then(fetch).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
       : await fileOf(t.id, t.coverFile);
     if (!f) return null;
     try {
@@ -76,7 +77,7 @@ export async function getThumbUrl(t: Track): Promise<string | null> {
 
 export async function getBackgroundUrl(t: Track): Promise<string | null> {
   if (t.background?.kind !== "file") return null;
-  if (inCloud()) return t.backgroundFile ? cloud.trackFileUrl(t, t.backgroundFile) : null;
+  if (inCloud()) return t.backgroundFile ? cloud.trackFileUrl(t, t.backgroundFile).catch(() => null) : null;
   const hit = bgUrls.get(t.id);
   if (hit) return hit;
   const f = await fileOf(t.id, t.backgroundFile ?? t.background.file);

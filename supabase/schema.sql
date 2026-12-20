@@ -1,7 +1,6 @@
--- Общая библиотека msc в Supabase.
--- Читать могут все. Добавлять новые треки и просить удалить — все (с лимитами).
--- Менять и удалять — только владелец: пользователь, чей id записан в таблицу admins.
--- Любой другой вошедший (если регистрация в Supabase вдруг открыта) и анонимный вход владельцем не считаются.
+-- Облако Лиры в Supabase. Видит, слушает и меняет его только владелец:
+-- пользователь, чей id записан в таблицу admins. Всем остальным, вошедшим и нет, оно закрыто.
+-- Без входа доступны только зашифрованные коробки синхронизации (в самом низу).
 --
 -- После первого запуска (или обновления до Лиры 2.0.1) добавьте себя — один раз, в SQL Editor:
 --   insert into public.admins (user_id) select id from auth.users where email = 'ВАШ_EMAIL';
@@ -53,20 +52,6 @@ alter table public.tracks add constraint meta_shape check (
 create or replace function public.tracks_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if tg_op = 'INSERT' then
-    if not public.is_admin() then
-      new.ready := false;
-      new.created_at := now();
-      if (select count(*) from public.tracks where created_at > now() - interval '1 hour') >= 300 then
-        raise exception 'Слишком много загрузок за час, попробуйте позже';
-      end if;
-      -- недозалитых треков (без finish_track) не больше 20 разом (аудит A-04)
-      if (select count(*) from public.tracks
-           where not ready and created_at > now() - interval '1 hour') >= 20 then
-        raise exception 'Слишком много незаконченных загрузок, попробуйте позже';
-      end if;
-    end if;
-  end if;
   new.updated_at := now();
   return new;
 end $$;
@@ -75,47 +60,33 @@ create trigger tracks_guard before insert or update on public.tracks
   for each row execute function public.tracks_guard();
 
 drop policy if exists tracks_read on public.tracks;
-create policy tracks_read on public.tracks for select using (ready or public.is_admin());
+create policy tracks_read on public.tracks for select using ((select public.is_admin()));
 drop policy if exists tracks_add on public.tracks;
-create policy tracks_add on public.tracks for insert with check (true);
+create policy tracks_add on public.tracks for insert with check ((select public.is_admin()));
 drop policy if exists tracks_edit on public.tracks;
 create policy tracks_edit on public.tracks for update using (public.is_admin()) with check (public.is_admin());
 drop policy if exists tracks_remove on public.tracks;
 create policy tracks_remove on public.tracks for delete using (public.is_admin());
 
-grant select, insert on public.tracks to anon, authenticated;
-grant update, delete on public.tracks to authenticated;
+revoke insert, update, delete on public.tracks from anon;
+grant select on public.tracks to anon; -- строк без входа не видно: их прячет tracks_read
+grant select, insert, update, delete on public.tracks to authenticated;
 
--- Загрузка закончена: трек появляется у всех, только если аудио действительно залито.
+-- Загрузка закончена: трек появляется в списке, только если аудио действительно залито.
 create or replace function public.finish_track(track_id uuid) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare ok boolean;
 begin
   update public.tracks t set ready = true
-   where t.id = track_id and not t.ready
+   where t.id = track_id and not t.ready and public.is_admin()
      and t.created_at > now() - interval '1 hour'
      and exists (select 1 from storage.objects o
                   where o.bucket_id = 'tracks' and o.name = t.id::text || '/' || t.audio_file)
   returning true into ok;
   return coalesce(ok, false);
 end $$;
-grant execute on function public.finish_track(uuid) to anon, authenticated;
-
--- Можно ли залить файл: только в папку своего незаконченного трека (меньше часа назад).
-create or replace function public.can_upload(path text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.tracks t
-     where t.id::text = split_part(path, '/', 1)
-       and not t.ready
-       and t.created_at > now() - interval '1 hour'
-  ) and path ~ ('^[0-9a-f-]{36}/('
-       || 'audio\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|weba|mp4|webm)'
-       || '|cover\.(jpg|jpeg|png|webp|gif|avif)'
-       || '|background\.(jpg|jpeg|png|webp|gif|avif|mp4|webm|mov|m4v)'
-       || '|lyrics\.(lrc|txt))$')
-$$;
-grant execute on function public.can_upload(text) to anon, authenticated;
+revoke all on function public.finish_track(uuid) from public, anon;
+grant execute on function public.finish_track(uuid) to authenticated;
 
 -- ── общие данные: плейлисты, стили, шрифты ────────────────────────
 create table if not exists public.shared (
@@ -126,59 +97,37 @@ create table if not exists public.shared (
 alter table public.shared enable row level security;
 insert into public.shared (id) values (1) on conflict do nothing;
 drop policy if exists shared_read on public.shared;
-create policy shared_read on public.shared for select using (true);
+create policy shared_read on public.shared for select using ((select public.is_admin()));
 drop policy if exists shared_edit on public.shared;
 create policy shared_edit on public.shared for update using (public.is_admin()) with check (public.is_admin());
 grant select on public.shared to anon, authenticated;
 grant update on public.shared to authenticated;
 
--- ── запросы на удаление ───────────────────────────────────────────
-create table if not exists public.delete_requests (
-  id bigint generated always as identity primary key,
-  track_id uuid not null references public.tracks(id) on delete cascade,
-  reason text not null check (char_length(btrim(reason)) between 3 and 1000),
-  created_at timestamptz not null default now()
-);
-alter table public.delete_requests enable row level security;
-
-create or replace function public.requests_guard() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  new.created_at := now();
-  if (select count(*) from public.delete_requests where created_at > now() - interval '1 hour') >= 60 then
-    raise exception 'Слишком много запросов за час, попробуйте позже';
+-- Просьбы гостей удалить трек: гостей больше нет. Есть таблица с прошлых версий — закрываем.
+do $$ begin
+  if to_regclass('public.delete_requests') is not null then
+    drop policy if exists requests_add on public.delete_requests;
+    revoke insert on public.delete_requests from anon, authenticated;
   end if;
-  return new;
 end $$;
-drop trigger if exists requests_guard on public.delete_requests;
-create trigger requests_guard before insert on public.delete_requests
-  for each row execute function public.requests_guard();
 
-drop policy if exists requests_add on public.delete_requests;
-create policy requests_add on public.delete_requests for insert with check (true);
-drop policy if exists requests_read on public.delete_requests;
-create policy requests_read on public.delete_requests for select using (public.is_admin());
-drop policy if exists requests_remove on public.delete_requests;
-create policy requests_remove on public.delete_requests for delete using (public.is_admin());
-grant insert on public.delete_requests to anon, authenticated;
-grant select, delete on public.delete_requests to authenticated;
-
--- ── файлы ─────────────────────────────────────────────────────────
+-- ── файлы (хранилище закрыто, адреса выдаются на время после входа) ─────────────────────────────────────────────────────────
 -- Только типы, которые Лира сама заливает: музыка, картинки, видео-фон, текст, шрифты (аудит A-04).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('tracks', 'tracks', true, 52428800, array[
+values ('tracks', 'tracks', false, 52428800, array[
   'audio/*', 'video/mp4', 'video/webm', 'video/quicktime',
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
   'text/plain', 'font/ttf', 'font/otf', 'font/woff', 'font/woff2'
 ])
-on conflict (id) do update set public = true, file_size_limit = 52428800,
+on conflict (id) do update set public = false, file_size_limit = 52428800,
   allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "tracks read" on storage.objects;
-create policy "tracks read" on storage.objects for select using (bucket_id = 'tracks');
+create policy "tracks read" on storage.objects for select using (bucket_id = 'tracks' and (select public.is_admin()));
 drop policy if exists "tracks upload" on storage.objects;
 create policy "tracks upload" on storage.objects for insert
-  with check (bucket_id = 'tracks' and (public.is_admin() or public.can_upload(name)));
+  with check (bucket_id = 'tracks' and (select public.is_admin()));
+drop function if exists public.can_upload(text);
 drop policy if exists "tracks change" on storage.objects;
 create policy "tracks change" on storage.objects for update
   using (bucket_id = 'tracks' and public.is_admin()) with check (bucket_id = 'tracks' and public.is_admin());

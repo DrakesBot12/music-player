@@ -48,7 +48,7 @@ export function TrackInfoModal({ track, onClose }: { track: Track; onClose: () =
     setArtist(m.artist);
     if (m.album) setAlbum(m.album);
     if (withCover && m.artwork) {
-      if (!lib.canEdit()) return toast("Обложку в общей библиотеке меняет только владелец");
+      if (!lib.canEdit()) return toast("Облако ещё не подтвердило вход — попробуйте чуть позже");
       try {
         if (await lib.setCover(track.id, await fetchImage(m.artwork))) toast("Обложка из интернета сохранена");
       } catch {

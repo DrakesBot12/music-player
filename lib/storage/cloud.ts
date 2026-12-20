@@ -1,22 +1,35 @@
-// Общая библиотека в Supabase: треки — строки таблицы tracks, файлы — бакет «tracks» (папка = id трека).
+// Облако владельца в Supabase: треки — строки таблицы tracks, файлы — закрытый бакет «tracks» (папка = id трека).
 // Публичные адрес и ключ проекта попадают в сборку; права решают политики RLS на стороне базы.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { BackgroundSpec, LibraryData, LyricStyle, Playlist, StylePreset, Track, TrackMeta } from "../types";
 import { IMAGE_EXT, extOf } from "./fs";
 import { mergeShared } from "../library/mergeShared";
 import { sanitizeMeta } from "../library/meta";
+import { linkTo } from "./links";
+
+export { forgetLinks } from "./links";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 export const cloudConfigured = !!(SB_URL && SB_KEY);
 const BUCKET = "tracks";
+const SESSION = "msc-owner";
 /** Ограничение бакета на один файл. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 let client: SupabaseClient | null = null;
 export function sb() {
-  if (!client) client = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "msc-owner" } });
+  if (!client) client = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: SESSION } });
   return client;
+}
+
+/** Есть ли на устройстве вход. Настоящий ли он, решает база (checkAdmin). */
+export function signedIn() {
+  try {
+    return cloudConfigured && !!localStorage.getItem(SESSION);
+  } catch {
+    return false;
+  }
 }
 
 export interface TrackRow {
@@ -33,7 +46,7 @@ export interface TrackRow {
 }
 
 function rowToTrack(r: TrackRow): Track {
-  // meta в облаке пишут и гости — проверяем типы, иначе один «кривой» трек ронял бы сайт у всех
+  // проверяем типы: один «кривой» трек не должен ронять весь список
   const meta = sanitizeMeta(r.meta, { title: "Без названия" });
   let background: BackgroundSpec | null | undefined = meta.background;
   if (r.background_file && background?.kind !== "youtube") {
@@ -79,12 +92,13 @@ export async function patchTrackRow(id: string, patch: Partial<TrackRow>) {
   fail("Трек не сохранён", error);
 }
 
-/** Публичный адрес файла трека; rev сбрасывает кэш после замены файла. */
-function objectUrl(path: string, rev?: number) {
-  const enc = path.split("/").map(encodeURIComponent).join("/");
-  return `${SB_URL}/storage/v1/object/public/${BUCKET}/${enc}${rev ? `?v=${rev}` : ""}`;
+async function sign(paths: string[], seconds: number) {
+  const { data, error } = await sb().storage.from(BUCKET).createSignedUrls(paths, seconds);
+  fail("Облако не дало адрес файла", error);
+  return new Map((data ?? []).flatMap((d) => (d.path && d.signedUrl && !d.error ? [[d.path, d.signedUrl] as const] : [])));
 }
-export const trackFileUrl = (t: Track, name: string) => objectUrl(`${t.id}/${name}`, t.rev);
+/** Временный адрес файла трека; rev сбрасывает кэш после замены файла. */
+export const trackFileUrl = (t: Track, name: string) => linkTo(`${t.id}/${name}`, t.rev, sign);
 
 const MIME: Record<string, string> = {
   mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", ogg: "audio/ogg", oga: "audio/ogg",
@@ -110,8 +124,8 @@ export async function removeObjects(paths: string[]) {
 }
 
 /**
- * Удалить трек целиком: сначала строку (запросы на удаление уходят каскадом), потом файлы.
- * Наоборот нельзя: если строка не удалится, трек останется у всех, но без звука.
+ * Удалить трек целиком: сначала строку, потом файлы.
+ * Наоборот нельзя: если строка не удалится, трек останется в списке, но без звука.
  */
 export async function deleteCloudTrack(id: string) {
   const { data } = await sb().storage.from(BUCKET).list(id, { limit: 100 });
@@ -121,7 +135,7 @@ export async function deleteCloudTrack(id: string) {
   await removeObjects((data ?? []).map((f) => `${id}/${f.name}`)).catch((e) => console.warn("Файлы трека остались в хранилище", id, e));
 }
 
-/** Новый трек: строка → файлы → «готово». Пока не готов, его никто не видит. */
+/** Новый трек: строка → файлы → «готово». Пока не готов, в списке его нет. */
 export async function createCloudTrack(
   t: Track,
   files: { name: string; blob: Blob }[],
@@ -174,6 +188,8 @@ let sharedBase: Partial<SharedData> = {};
 export async function fetchShared(): Promise<Partial<SharedData> | null> {
   const { data, error } = await sb().from("shared").select("data, updated_at").eq("id", 1).maybeSingle();
   fail("Общие данные не загрузились", error);
+  // строка есть всегда; не видна — значит, вход не подтвердился, и пустое за настоящее не принимаем
+  if (!data) throw new Error("Общие данные не загрузились: нужен вход владельца");
   sharedSeen = (data?.updated_at as string | undefined) ?? null;
   sharedBase = (data?.data as Partial<SharedData>) ?? {};
   return (data?.data as Partial<SharedData>) ?? null;
@@ -211,7 +227,6 @@ export interface CloudFont {
   path: string;
   /** исходное имя файла */
   name: string;
-  url: string;
 }
 
 export async function listCloudFonts(): Promise<CloudFont[]> {
@@ -222,12 +237,18 @@ export async function listCloudFonts(): Promise<CloudFont[]> {
     const m = f.name.match(/^f_([A-Za-z0-9_-]+)\.(ttf|otf|woff2?)$/);
     if (!m) continue;
     try {
-      out.push({ path: `fonts/${f.name}`, name: `${unb64url(m[1])}.${m[2]}`, url: objectUrl(`fonts/${f.name}`) });
+      out.push({ path: `fonts/${f.name}`, name: `${unb64url(m[1])}.${m[2]}` });
     } catch {
       /* чужой файл — пропускаем */
     }
   }
   return out;
+}
+
+export async function readCloudFont(path: string): Promise<ArrayBuffer> {
+  const { data, error } = await sb().storage.from(BUCKET).download(path);
+  if (error || !data) throw new Error(`Шрифт не скачался: ${error?.message ?? path}`);
+  return data.arrayBuffer();
 }
 
 /** Загрузить файл шрифта; возвращает его путь в хранилище. */
@@ -238,48 +259,24 @@ export async function uploadCloudFont(file: File): Promise<string> {
   return path;
 }
 
-// ── владелец и запросы на удаление ────────────────────────────────
+// ── владелец ──────────────────────────────────────────────────────
 
 export async function signIn(email: string, password: string) {
   const { error } = await sb().auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message === "Invalid login credentials" ? "Неверная почта или пароль" : error.message);
   // войти может и не владелец (если регистрация в Supabase открыта) — такой сессии не держим
-  if (!(await checkAdmin())) {
+  const owner = await checkAdmin();
+  if (!owner) {
     await sb().auth.signOut();
-    throw new Error("Этот аккаунт не владелец библиотеки");
+    throw new Error(owner === null ? "Нет связи с облаком, попробуйте ещё раз" : "Этот аккаунт не владелец библиотеки");
   }
 }
 export const signOut = () => sb().auth.signOut();
 
-/** Владелец ли текущая сессия — решает база (public.is_admin: id в таблице admins), не клиент. */
-export async function checkAdmin(): Promise<boolean> {
+/** Владелец ли текущая сессия — решает база (public.is_admin: id в таблице admins), не клиент. null — спросить не вышло (нет сети). */
+export async function checkAdmin(): Promise<boolean | null> {
   const { data, error } = await sb().rpc("is_admin");
-  return !error && data === true;
-}
-
-export async function requestDeletion(trackId: string, reason: string) {
-  const { error } = await sb().from("delete_requests").insert({ track_id: trackId, reason: reason.trim() });
-  fail("Запрос не отправлен", error);
-}
-
-export interface DeleteRequest {
-  id: number;
-  track_id: string;
-  reason: string;
-  created_at: string;
-  tracks: { meta: TrackMeta } | null;
-}
-export async function fetchRequests(): Promise<DeleteRequest[]> {
-  const { data, error } = await sb()
-    .from("delete_requests")
-    .select("id, track_id, reason, created_at, tracks(meta)")
-    .order("created_at", { ascending: false });
-  fail("Запросы не загрузились", error);
-  return (data ?? []) as unknown as DeleteRequest[];
-}
-export async function dismissRequest(id: number) {
-  const { error } = await sb().from("delete_requests").delete().eq("id", id);
-  fail("Запрос не удалён", error);
+  return error ? null : data === true;
 }
 
 /** Загрузки, которые бросили на полпути (старше часа и не готовы). */

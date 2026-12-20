@@ -141,7 +141,7 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
         const t = get().byId[id];
         if (!t) return false;
         if (file.size > cloud.MAX_FILE_BYTES) {
-          toast("Файл больше 50 МБ — в общую библиотеку не влезет");
+          toast("Файл больше 50 МБ — в облако не влезет");
           return false;
         }
         const name = `background.${extOf(file.name) || "mp4"}`;

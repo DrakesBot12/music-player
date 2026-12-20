@@ -25,7 +25,7 @@ import { type CloudSide } from "./cloudSide";
 import { withOverlay } from "./guest";
 import { writes, flushPendingWrites } from "./writes";
 
-export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, openCloud }: CloudSide, checkLoose: () => Promise<void>): Pick<LibState, "init" | "grant" | "chooseDisk" | "chooseBrowser" | "chooseCloud" | "switchLibrary" | "rescan"> {
+export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, openCloud, forgetCloud }: CloudSide, checkLoose: () => Promise<void>): Pick<LibState, "init" | "grant" | "chooseDisk" | "chooseBrowser" | "chooseCloud" | "switchLibrary" | "rescan"> {
   const open = async (root: FileSystemDirectoryHandle, kind: StorageKind) => {
     try {
       await openRoot(root, kind);
@@ -98,9 +98,11 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
     async init() {
       if (typeof window === "undefined") return;
       wireAuth();
-      // Кто зашёл впервые — сразу видит общую библиотеку; свою папку можно выбрать в Настройках.
+      // Облако — только для вошедшего владельца; остальные выбирают свою музыку.
       const savedKind = await getSavedKind().catch(() => null);
-      if (cloud.cloudConfigured && (savedKind === "cloud" || !savedKind)) return openCloud();
+      if (cloud.signedIn()) {
+        if (savedKind === "cloud" || !savedKind) return openCloud();
+      } else void forgetCloud();
       const hasDisk = "showDirectoryPicker" in window;
       const hasOpfs = !!navigator.storage?.getDirectory;
       if (!hasDisk && !hasOpfs) return set({ status: "unsupported" });
@@ -152,10 +154,15 @@ export function openActions({ set, get, setTracks, isCloud }: Core, { wireAuth, 
       if (isCloud()) {
         try {
           const tracks = await cloud.fetchTracks();
+          // пусто бывает и когда вход не подтвердился — список тогда не стираем
+          if (!tracks.length && !(await cloud.checkAdmin())) throw new Error("нужен вход владельца");
+          if (!isCloud()) return;
           setTracks(tracks.map(withOverlay));
+          // адреса песен берём заранее, чтобы нажатие на трек не ждало
+          for (const t of tracks) cloud.trackFileUrl(t, t.audioFile).catch(() => {});
         } catch (e) {
           console.warn(e);
-          toast("Не удалось загрузить общую библиотеку — проверьте интернет");
+          toast("Облако не загрузилось — проверьте интернет");
         }
         return;
       }

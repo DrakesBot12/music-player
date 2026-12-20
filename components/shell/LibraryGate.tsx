@@ -1,8 +1,9 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
 import { inApp } from "@/lib/native";
-import { cloudConfigured } from "@/lib/storage/cloud";
+import { cloudConfigured, signedIn } from "@/lib/storage/cloud";
+import { OwnerLogin } from "../settings/OwnerLogin";
 import { Icon } from "../ui/Icon";
 import { LiraLogo } from "../ui/LiraLogo";
 import { BrandBackdrop } from "./BrandBackdrop";
@@ -24,6 +25,7 @@ export function LibraryGate() {
   const status = useLibrary((st) => st.status);
   const kind = useLibrary((st) => st.kind);
   const progress = useLibrary((st) => st.progress);
+  const [login, setLogin] = useState(false);
   const { chooseDisk, chooseBrowser, chooseCloud, grant, switchLibrary } = useLibrary.getState();
   const hasDisk = useSyncExternalStore(
     noop,
@@ -93,22 +95,16 @@ export function LibraryGate() {
         <LiraLogo size={64} className={s.gateLogo} />
         <h1>Где будет музыка?</h1>
         <p>
-          {cloudConfigured && "Общая библиотека — треки, которые видят все, кто открыл сайт. Или своя: "}
-          Каждый трек — отдельная папка: аудио, обложка, текст и фон лежат рядом. Своя библиотека остаётся у вас, в интернет ничего не уходит.
+          Каждый трек — отдельная папка: аудио, обложка, текст и фон лежат рядом. Музыка остаётся у вас, в интернет ничего не уходит.
         </p>
         <div className={s.gateTree}>{TREE}</div>
         <div className={s.gateActions}>
-          {cloudConfigured && (
-            <button className="btn primary" onClick={chooseCloud}>
-              <Icon name="music" size={18} /> Общая библиотека сайта
-            </button>
-          )}
           {hasDisk && (
-            <button className={`btn ${cloudConfigured ? "" : "primary"}`} onClick={chooseDisk}>
+            <button className="btn primary" onClick={chooseDisk}>
               <Icon name="folder" size={18} /> Выбрать папку на устройстве
             </button>
           )}
-          <button className={`btn ${hasDisk || cloudConfigured ? "" : "primary"}`} onClick={chooseBrowser}>
+          <button className={`btn ${hasDisk ? "" : "primary"}`} onClick={chooseBrowser}>
             <Icon name={inApp ? "music" : "globe"} size={18} /> {inApp ? "Хранить внутри Лиры" : "Хранить внутри браузера"}
           </button>
         </div>
@@ -117,6 +113,16 @@ export function LibraryGate() {
             ? "Папку можно выбрать пустую — треки добавите перетаскиванием. Можно выбрать и уже готовую папку с треками."
             : "Этот браузер не умеет открывать папки, поэтому библиотека хранится внутри него. Треки добавляются файлами или zip-архивом."}
         </p>
+        {cloudConfigured &&
+          (login ? (
+            <div className={s.gateLogin}>
+              <OwnerLogin onDone={chooseCloud} />
+            </div>
+          ) : (
+            <button className="btn ghost small" onClick={() => (signedIn() ? chooseCloud() : setLogin(true))}>
+              Вход для владельца
+            </button>
+          ))}
       </div>
     </div>
   );

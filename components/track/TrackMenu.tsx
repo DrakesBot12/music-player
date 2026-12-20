@@ -8,7 +8,6 @@ import { useUI } from "@/store/ui";
 import { useMediaQuery } from "../hooks";
 import { Menu, type MenuAnchor, type MenuItem } from "../ui/Menu";
 import { TrackInfoModal } from "./TrackInfoModal";
-import { RequestDeleteModal } from "./RequestDeleteModal";
 import { TrackPath } from "../history/TrackPath";
 import { statsHere } from "@/lib/stats/base";
 import { TagEditor } from "../wave/TagEditor";
@@ -28,7 +27,6 @@ export function TrackMenu({
   const liked = useLibrary((s) => s.data.liked.includes(track.id));
   const playlists = useLibrary((s) => s.data.playlists);
   const [info, setInfo] = useState(false);
-  const [askDelete, setAskDelete] = useState(false);
   const [tags, setTags] = useState(false);
   const [path, setPath] = useState(false);
   const cloudLib = useLibrary((s) => s.kind === "cloud");
@@ -135,28 +133,17 @@ export function TrackMenu({
           },
         ]
       : []),
-    canEdit
-      ? {
-          label: "Удалить из библиотеки",
-          icon: "trash",
-          danger: true,
-          onClick: () => {
-            const what = cloudLib ? "из общей библиотеки (у всех)" : "вместе с папкой трека";
-            if (confirm(`Удалить «${track.title}» ${what}? Это нельзя отменить.`)) lib.deleteTrack(track.id);
-          },
-        }
-      : {
-          label: "Попросить удалить",
-          icon: "trash",
-          danger: true,
-          onClick: () => {
-            openingInfo.current = true;
-            setAskDelete(true);
-          },
-        },
+    {
+      label: "Удалить из библиотеки",
+      icon: "trash",
+      danger: true,
+      onClick: () => {
+        const what = cloudLib ? "из облака" : "вместе с папкой трека";
+        if (confirm(`Удалить «${track.title}» ${what}? Это нельзя отменить.`)) lib.deleteTrack(track.id);
+      },
+    },
   ];
 
-  if (askDelete) return <RequestDeleteModal track={track} onClose={onClose} />;
   if (tags) return <TagEditor track={track} onClose={onClose} />;
   if (path) return <TrackPath track={track} onClose={onClose} />;
   if (info) return <TrackInfoModal track={track} onClose={onClose} />;

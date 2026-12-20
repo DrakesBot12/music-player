@@ -19,7 +19,7 @@ export function textActions({ set, get, trackDir, replaceTrack, isCloud, guest }
       if (!t) return null;
       if (isCloud()) {
         if (guestLyrics.has(id)) return guestLyrics.get(id) ?? null;
-        return t.hasLyrics ? fetchText(cloud.trackFileUrl(t, "lyrics.lrc")) : null;
+        return t.hasLyrics ? fetchText(await cloud.trackFileUrl(t, "lyrics.lrc")) : null;
       }
       const dir = await trackDir(id);
       const names = (await listEntries(dir)).map((e) => e.name);
@@ -30,7 +30,7 @@ export function textActions({ set, get, trackDir, replaceTrack, isCloud, guest }
     async readPlainLyrics(id) {
       const t = get().byId[id];
       if (!t) return null;
-      if (isCloud()) return t.hasPlainLyrics ? fetchText(cloud.trackFileUrl(t, "lyrics.txt")) : null;
+      if (isCloud()) return t.hasPlainLyrics ? fetchText(await cloud.trackFileUrl(t, "lyrics.txt")) : null;
       const dir = await trackDir(id);
       return readText(dir, "lyrics.txt").catch(() => null);
     },
@@ -41,7 +41,7 @@ export function textActions({ set, get, trackDir, replaceTrack, isCloud, guest }
         if (!t) return;
         if (guest()) {
           guestLyrics.set(id, text);
-          if (!opts?.quiet) toast("Текст виден только вам — сохранить в общую библиотеку может только владелец");
+          if (!opts?.quiet) toast("Текст не попал в облако: вход ещё не подтверждён");
           replaceTrack({ ...t, hasLyrics: text != null });
           set({ version: get().version + 1 });
           return;
@@ -70,7 +70,7 @@ export function textActions({ set, get, trackDir, replaceTrack, isCloud, guest }
       try {
         if (isCloud()) {
           const own = await idbGet<string>(stickersKey(id));
-          const raw = own ?? (t.stickers ? await fetchText(cloud.trackFileUrl(t, CLOUD_STICKERS)) : null);
+          const raw = own ?? (t.stickers ? await fetchText(await cloud.trackFileUrl(t, CLOUD_STICKERS)) : null);
           return raw ? sanitizeStickers(JSON.parse(raw)) : NO_STICKERS;
         }
         if (!t.stickers) return NO_STICKERS;

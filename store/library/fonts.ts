@@ -79,7 +79,7 @@ async function scanLibraryFonts(): Promise<LibraryFont[]> {
   const sources: { key: string; name: string; load: () => Promise<ArrayBuffer> }[] = [];
   if (inCloud()) {
     for (const f of await cloud.listCloudFonts())
-      sources.push({ key: f.path, name: f.name, load: () => fetch(f.url).then((r) => r.arrayBuffer()) });
+      sources.push({ key: f.path, name: f.name, load: () => cloud.readCloudFont(f.path) });
   } else {
     const root = useLibrary.getState().root;
     if (!root) return [];

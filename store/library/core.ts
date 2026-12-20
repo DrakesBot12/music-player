@@ -7,6 +7,9 @@ import { type SetLib, type GetLib } from "./types";
 
 export const indexKey = (kind: StorageKind) => `msc:index:${kind}`;
 
+/** Уменьшенная обложка в IndexedDB */
+export const thumbKey = (t: Track) => `thumb:${t.id}${t.rev ? `:${t.rev}` : ""}`;
+
 /** В облаке разрешён только текст, поэтому .txt */
 export const CLOUD_STICKERS = "stickers.txt";
 
@@ -45,7 +48,7 @@ export function makeCore(set: SetLib, get: GetLib) {
 
   const isCloud = () => get().kind === "cloud";
 
-  /** Облако и не владелец: менять общее нельзя. */
+  /** Облако, но вход ещё не подтверждён: менять его нельзя. */
   const guest = () => isCloud() && !get().isAdmin;
 
   return { set, get, trackDir, setTracks, replaceTrack, isCloud, guest };

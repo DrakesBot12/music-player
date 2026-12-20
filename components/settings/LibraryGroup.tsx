@@ -20,7 +20,6 @@ export function LibraryGroup() {
   const kind = useLibrary((l) => l.kind);
   const root = useLibrary((l) => l.root);
   const count = useLibrary((l) => l.tracks.length);
-  const isAdmin = useLibrary((l) => l.isAdmin);
   const lib = useLibrary.getState();
   const [zipping, setZipping] = useState(false);
   const [sending, setSending] = useState(false);
@@ -39,7 +38,7 @@ export function LibraryGroup() {
       <Block>
         <p>
           {kind === "cloud"
-            ? `Общая библиотека сайта, её видят все. ${isAdmin ? "Вы вошли как владелец." : "Лайки, история и эквалайзер только ваши."}`
+            ? "Ваше облако. Его видите только вы, после входа."
             : kind === "disk"
               ? `Папка «${root?.name}» ${matchMedia("(pointer: coarse)").matches ? "на этом устройстве" : "на компьютере"}.`
               : "Хранится внутри браузера."}
@@ -55,7 +54,7 @@ export function LibraryGroup() {
           )}
           {kind === "cloud" ? (
             <Link className="btn" href="/admin/">
-              <Icon name="settings" size={16} /> {isAdmin ? "Запросы на удаление" : "Вход для владельца"}
+              <Icon name="settings" size={16} /> Вход владельца
             </Link>
           ) : (
             <button className="btn" onClick={saveZip} disabled={zipping}>
