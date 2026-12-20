@@ -402,7 +402,7 @@
 .themeBtn.on {
   border-color: var(--accent);
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .drawer {
     top: 10dvh;
     left: var(--layer-gap);

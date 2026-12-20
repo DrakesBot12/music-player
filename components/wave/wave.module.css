@@ -359,7 +359,7 @@
   flex: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .ask {
     left: 12px;
     right: 12px;

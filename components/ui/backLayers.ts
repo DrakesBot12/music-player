@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 // Телефонное «назад» закрывает то, что сверху: меню, окно, панель, плеер — и только потом листает страницы.
 import { useEffect, useRef } from "react";
 import { inApp } from "@/lib/native";
@@ -41,7 +42,7 @@ function closeTop(): boolean {
   else if (u.wallpaper) u.setWallpaper(false);
   else if (u.panel) u.setPanel(null);
   else if (u.queueOpen) u.setQueueOpen(false);
-  else if (u.bigText && matchMedia("(max-width: 860px)").matches) u.setBigText(false);
+  else if (u.bigText && matchMedia(PHONE).matches) u.setBigText(false);
   else u.setFullscreen(false);
   return true;
 }

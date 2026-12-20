@@ -74,7 +74,7 @@
 .fieldControl :global(.seg) button {
   padding-inline: 9px;
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .section {
     margin-inline: -14px;
     padding-inline: 14px;

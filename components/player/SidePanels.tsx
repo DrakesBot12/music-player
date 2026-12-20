@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { useUI, type FullscreenPanel } from "@/store/ui";
@@ -25,7 +26,7 @@ const TITLES: Record<Exclude<FullscreenPanel, null>, string> = {
 export function SidePanels({ track, panel }: { track: Track; panel: FullscreenPanel }) {
   const close = () => useUI.getState().setPanel(null);
   const wide = panel === "sync";
-  const isMobile = useMediaQuery("(max-width: 860px)");
+  const isMobile = useMediaQuery(PHONE);
   const box = useRef<HTMLElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   /** Где верх шторки на телефоне (px от верха экрана); null — как по умолчанию */

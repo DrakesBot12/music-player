@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { useRef } from "react";
 import { ArtistLinks } from "../track/ArtistLinks";
 import { TrackTitle } from "../track/TrackTitle";
@@ -34,7 +35,7 @@ export function MiniPlayer() {
   const covered = useUI((u) => u.fullscreen);
   // гость общей библиотеки ничего не добавляет — ему подсказываем выбрать трек
   const canAdd = useLibrary((l) => l.kind !== "cloud" || l.isAdmin);
-  const isMobile = useMediaQuery("(max-width: 860px)");
+  const isMobile = useMediaQuery(PHONE);
   const P = usePlayer.getState();
   const menu = useMenu({ place: "above" });
   const openFull = () => track && useUI.getState().setFullscreen(true);

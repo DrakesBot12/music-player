@@ -196,7 +196,7 @@
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .row {
     grid-template-columns: 44px minmax(0, 1fr) 36px;
     gap: 10px;

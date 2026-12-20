@@ -185,7 +185,7 @@
 }
 
 /* телефон: громкость — кнопками телефона, название — во всю строку, остальные кнопки рядом под ним */
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .hero {
     padding-top: env(safe-area-inset-top);
   }

@@ -152,7 +152,7 @@
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .lyrics {
     --mobile-k: 0.78;
   }

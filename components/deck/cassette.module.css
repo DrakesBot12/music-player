@@ -209,7 +209,7 @@
   margin: 0 auto;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .shell,
   .stickers {
     inset: 10px 6px 14px;

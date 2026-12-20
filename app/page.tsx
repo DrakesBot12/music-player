@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "@/store/prefs";
@@ -66,7 +67,7 @@ export default function Home() {
   const menu = useMenu({ place: "above", align: "end" });
   const history = useLibrary((l) => l.data.history);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
-  const isMobile = useMediaQuery("(max-width: 860px)");
+  const isMobile = useMediaQuery(PHONE);
   const P = usePlayer.getState();
 
   const recent = useMemo(() => [...tracks].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12).map((t) => t.id), [tracks]);

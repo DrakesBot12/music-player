@@ -255,7 +255,7 @@
   right: 0;
 }
 /* узкое окно */
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .stage {
     inset: 96px 20px 88px;
     overflow-y: auto;

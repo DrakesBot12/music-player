@@ -191,7 +191,7 @@
   font-weight: 600;
   color: var(--text-3);
 }
-@media (hover: none), (max-width: 860px) {
+@media (hover: none), (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .navKey {
     display: none;
   }
@@ -452,7 +452,7 @@
 /* ── телефон ──
    Главная — такая же скруглённая плашка на тёмной основе, с отступами 8 px.
    Внизу над ней парит одна общая стеклянная плашка: сверху плеер, снизу вкладки. */
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .app {
     --plate-b: max(var(--layer-gap), env(safe-area-inset-bottom));
     grid-template-columns: minmax(0, 1fr);
@@ -704,4 +704,40 @@
   display: grid;
   place-items: center;
   color: #fff;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* телефон на боку: экран невысокий, поэтому трек и вкладки — одной строкой: трек слева, вкладки справа */
+  .app {
+    --land-mini: 42vw;
+  }
+  .main::after {
+    height: calc(var(--player-h) + var(--plate-b) + 16px);
+  }
+  .plate,
+  .plate[data-drop] {
+    left: var(--layer-gap);
+    right: var(--layer-gap);
+    height: var(--player-h);
+    border-radius: var(--layer-r);
+    box-shadow:
+      var(--glass-edge),
+      0 18px 48px rgba(0, 0, 0, 0.5);
+  }
+  .plate[data-drop] svg {
+    display: none;
+  }
+  /* трека внизу нет (на главной) — стекло только под вкладками */
+  .app[data-dock-hidden] .plate {
+    left: var(--land-mini);
+    height: var(--player-h);
+  }
+  .side {
+    left: var(--land-mini);
+    height: var(--player-h);
+  }
+  .toasts,
+  .app[data-dock-hidden] .toasts {
+    bottom: calc(var(--plate-b) + var(--player-h) + 12px);
+  }
 }

@@ -221,7 +221,7 @@
 .modalGrab {
   display: none;
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   /* окно-шторка: выезжает снизу, за верх его можно утянуть обратно */
   .fromBelow {
     place-items: end center;

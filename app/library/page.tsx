@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { useMemo, useState } from "react";
 import { useLibrary } from "@/store/library";
 import { usePlayer } from "@/store/player";
@@ -40,7 +41,7 @@ function AllTracks() {
   const tracks = useLibrary((l) => l.tracks);
   const [sort, setSort] = useState<Sort>("added");
   const [q, setQ] = useState("");
-  const phone = useMediaQuery("(max-width: 860px)");
+  const phone = useMediaQuery(PHONE);
 
   const ids = useMemo(() => {
     const needle = q.trim().toLowerCase();

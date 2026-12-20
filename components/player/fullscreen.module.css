@@ -484,7 +484,7 @@
   text-align: left;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .split {
     grid-template-columns: 1fr;
   }
@@ -541,6 +541,52 @@
     align-self: center;
     flex: none;
     width: var(--cover-w);
+  }
+}
+
+/* обёртка подписи и кнопок: сама по себе не видна, нужна телефону на боку */
+.panel {
+  display: contents;
+}
+
+/* телефон на боку: обложка слева, справа название и кнопки; ниже, тоже справа, листается альбом */
+@media (max-width: 860px) and (orientation: landscape), (orientation: landscape) and (max-height: 500px) {
+  .mobileCover {
+    --land-cover: min(40vw, calc(100dvh - var(--head) - 28px - env(safe-area-inset-bottom)));
+    --land-gap: clamp(20px, 5vw, 48px);
+  }
+  .mobileCover .stage {
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: calc(var(--head) + 4px) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  }
+  .mobileCover .side {
+    display: grid;
+    grid-template-columns: var(--land-cover) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--land-gap);
+    width: auto;
+  }
+  .mobileCover .side > :first-child {
+    grid-column: 1;
+    /* соседние обложки — за краем экрана, а не в правой колонке */
+    --step: calc(50% + 100vw);
+  }
+  .mobileCover .panel {
+    grid-column: 2;
+    display: block;
+    max-width: 480px;
+  }
+  .mobileCover .meta {
+    text-align: left;
+    margin-top: 0;
+  }
+  .mobileCover > .stage ~ * {
+    width: auto;
+    max-width: 480px;
+    margin-left: calc(max(20px, env(safe-area-inset-left)) + var(--land-cover) + var(--land-gap));
+    padding: 18px max(20px, env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) 0;
   }
 }
 

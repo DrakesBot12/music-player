@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { useRef, useState } from "react";
 import type { Track } from "@/lib/types";
 import { useLibrary } from "@/store/library";
@@ -38,7 +39,7 @@ export function TrackMenu({
   const lib = useLibrary.getState();
   const P = usePlayer.getState();
   const sleep = useSleep((x) => (x.atEnd ? ": до конца трека" : x.until != null ? `: ${Math.ceil(x.left / 60)} мин` : ""));
-  const phone = useMediaQuery("(max-width: 860px)");
+  const phone = useMediaQuery(PHONE);
 
   const items: MenuItem[] = [
     { label: liked ? "Убрать из «Мне нравится»" : "Нравится", icon: liked ? "heart-fill" : "heart", onClick: () => lib.toggleLike(track.id) },

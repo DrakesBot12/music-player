@@ -84,7 +84,8 @@ export const stopRide = () => (ride = null);
 export function startDroplet(root: HTMLElement, strip: HTMLElement) {
   const plate = document.getElementById("dock-plate");
   const line = plate?.querySelector("path");
-  if (live || !plate || !line || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // на боку трек и вкладки в одной строке — отрываться нечему
+  if (live || !plate || !line || matchMedia("(prefers-reduced-motion: reduce), (orientation: landscape) and (max-height: 500px)").matches) return;
   if (root.closest("[data-dock-hidden], [data-fullscreen]")) return;
   live = true;
   let p = 0; // 0 — срослись, 1 — оторвана

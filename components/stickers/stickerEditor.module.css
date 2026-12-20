@@ -397,7 +397,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .shapes {
     justify-content: flex-start;
     width: calc(100% + 32px);

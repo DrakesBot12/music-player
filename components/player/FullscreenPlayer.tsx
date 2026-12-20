@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { ArtistLinks } from "../track/ArtistLinks";
 import { TrackTitle } from "../track/TrackTitle";
 import { useEffect, useState } from "react";
@@ -69,7 +70,7 @@ export function FullscreenPlayer() {
   const index = usePlayer((p) => p.index);
   const data = useLibrary((l) => l.data);
   const lyr = useLyrics();
-  const isMobile = useMediaQuery("(max-width: 860px)");
+  const isMobile = useMediaQuery(PHONE);
   // жидкое стекло кнопок на обложке — шейдер библиотеки liquidglass поверх самой обложки
   const glassMode = usePrefs((p) => p.glass);
   const liquidKind = usePrefs((p) => p.liquidKind);
@@ -269,7 +270,8 @@ export function FullscreenPlayer() {
                   />
                 </div>
                 )}
-                {/* название и полоска — под обложкой, по центру экрана весь блок */}
+                {/* название, полоска и кнопки: под обложкой, а на телефоне на боку справа от неё */}
+                <div className={s.panel}>
                 <div className={s.below}>
                   <Swap id={track.id} dir={dir} variant="rise" ms={380}>
                     <div className={s.meta}>
@@ -282,6 +284,7 @@ export function FullscreenPlayer() {
                   </div>
                 </div>
                 {isMobile && <MobileControls track={track} lightBg={lightBg} onMore={trackMenu.open} onLyrics={onLyricsBtn} />}
+                </div>
               </div>
             )}
 

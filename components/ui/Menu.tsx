@@ -1,4 +1,5 @@
 "use client";
+import { PHONE } from "@/lib/phone";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../hooks";
@@ -74,7 +75,7 @@ export function Menu({ anchor, items, onClose }: { anchor: MenuAnchor; items: Me
   const ref = useRef<HTMLDivElement>(null);
   /** Телефон: подменю — отдельное меню поверх шторки */
   const pop = useRef<HTMLDivElement>(null);
-  const sheet = useMediaQuery("(max-width: 860px)");
+  const sheet = useMediaQuery(PHONE);
   const { leave, handle } = useSheetDrag(ref, onClose);
   const hide = sheet ? leave : onClose;
   const [pos, setPos] = useState({ left: anchor.x, top: anchor.y });
