@@ -8,7 +8,7 @@ import { useLyrics } from "@/store/lyrics";
 import { getAudioFile, useLibrary } from "@/store/library";
 import { useUI, toast } from "@/store/ui";
 import { usePlayer } from "@/store/player";
-import { formatDur } from "../hooks";
+import { formatDur, useTouch } from "../hooks";
 import { Icon } from "../ui/Icon";
 import { PanelReset } from "./controls";
 import s from "./panels.module.css";
@@ -20,6 +20,7 @@ export function LyricsSearchPanel({ track: current }: { track: Track }) {
   // текст сохраняется именно в него, даже если трек уже сменился.
   const [track] = useState(current);
   const away = current.id !== track.id;
+  const touch = useTouch();
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(track.artist);
   const [results, setResults] = useState<LrclibResult[] | null>(null);
@@ -123,7 +124,7 @@ export function LyricsSearchPanel({ track: current }: { track: Track }) {
 
       {results && (
         <div className={s.block}>
-          {results.length === 0 && <div className="muted">Ничего не нашлось. Можно вставить текст ниже или расшифровать песню.</div>}
+          {results.length === 0 && <div className="muted">Ничего не нашлось. Можно вставить текст ниже{touch ? "" : " или расшифровать песню"}.</div>}
           {results.slice(0, 12).map((r) => {
             const diff = track.duration && r.duration ? Math.abs(r.duration - track.duration) : null;
             return (
@@ -179,7 +180,7 @@ export function LyricsSearchPanel({ track: current }: { track: Track }) {
         </div>
       </div>
 
-      <Transcribe track={track} />
+      {!touch && <Transcribe track={track} />}
 
     </>
   );

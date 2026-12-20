@@ -1,6 +1,6 @@
 // Сторона, которая отдаёт музыку.
 import { toM4a } from "../library/compress";
-import { CHUNK, keepAwake, newCode, openLink, type Link } from "./link";
+import { CHUNK, keepAwake, openLink, type Link } from "./link";
 import { parcelSize, type FileInfo, type Offer } from "./offer";
 import type { FromGuest, FromHost, Run } from "./messages";
 import { idle, meter } from "./messages";
@@ -10,15 +10,13 @@ const AHEAD = 2;
 const PREPARE = 3;
 
 export interface Host {
-  code: string;
   /** Остановить, но связь не рвать: можно продолжить */
   halt(): void;
   resume(): void;
   stop(): void;
 }
 
-export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: (r: Run) => void): Host {
-  const code = newCode();
+export function startHost(code: string, root: FileSystemDirectoryHandle, offer: Offer, onRun: (r: Run) => void): Host {
   const awake = keepAwake();
   /** Текущая отправка: после обрыва старая останавливается сама */
   let turn = 0;
@@ -100,6 +98,7 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
       if (run.phase !== "done") show({ phase: "lost", now: null });
     },
     offline: () => run.phase === "wait" && show({ phase: "offline" }),
+    ask: (v) => show({ phase: v ? "ask" : "wait" }),
     bytes() {},
     message(raw) {
       const msg = raw as FromGuest;
@@ -115,7 +114,6 @@ export function startHost(root: FileSystemDirectoryHandle, offer: Offer, onRun: 
   onRun(run);
 
   return {
-    code,
     halt() {
       link.send({ halt: true } satisfies FromHost);
       pause();

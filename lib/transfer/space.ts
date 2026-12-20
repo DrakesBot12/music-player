@@ -1,8 +1,6 @@
 // Хватит ли места. Точный остаток сайтам не сообщают — только оценку браузера,
 // поэтому она может предупредить, но не может обещать, что место есть.
 
-/** Сколько оставить телефону: когда свободного почти нет, тормозит вся система */
-export const RESERVE = 3e9;
 /** Меньше этого во время передачи — останавливаемся */
 const FLOOR = 1e9;
 
@@ -14,10 +12,7 @@ export async function freeSpace(): Promise<number | null> {
 
 export class LowSpace extends Error {}
 
-export async function checkSpace() {
+export async function checkSpace(size = 0) {
   const free = await freeSpace();
-  if (free != null && free < FLOOR) throw new LowSpace("Место заканчивается");
+  if (free != null && free - size < FLOOR) throw new LowSpace("Место заканчивается");
 }
-
-/** Где Лира складывала принятое в прошлый раз — чтобы продолжить туда же */
-export const TARGET_KEY = "msc:receive";

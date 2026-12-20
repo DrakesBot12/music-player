@@ -1,8 +1,8 @@
 // Прямая связь двух устройств (WebRTC). Через Supabase они только знакомятся: пара коротких
 // сообщений, зашифрованных ключом из QR-кода. Музыка идёт напрямую и на сервер не попадает.
-import type { RealtimeChannel } from "@supabase/supabase-js";
-import { b64, unb64 } from "../base64";
-import { sb } from "../storage/cloud";
+// Если телефон — приложение Лиры в той же сети, компьютер несёт файлы ему напрямую по Wi-Fi (lan.ts).
+import { codeKey, openRoom } from "../devices/room";
+import { hearLan, reachLan, type Lan, type LanEar } from "./lan";
 
 export interface LinkEvents {
   /** Соединились (в том числе заново после обрыва) */
@@ -13,6 +13,8 @@ export interface LinkEvents {
   bytes(b: ArrayBuffer): void;
   /** Не получается даже познакомиться: нет интернета */
   offline(): void;
+  /** Браузер спрашивает разрешение на домашнюю сеть */
+  ask?(on: boolean): void;
 }
 export interface Link {
   send(m: unknown): void;
@@ -27,18 +29,11 @@ const TEXT_CHUNK = 16 * 1024;
 const BUFFER = 4 * 1024 * 1024;
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 
-/** Код для QR: половина — имя комнаты, половина — ключ. */
-export const newCode = () => b64(crypto.getRandomValues(new Uint8Array(32)));
-export const isCode = (s: string) => /^[\w-]{43}$/.test(s);
-
-type Signal = { hello: true } | { n: string; sdp: RTCSessionDescriptionInit } | { n: string; ice: RTCIceCandidateInit };
+type Signal = { hello: true; lan?: string[] } | { bye: true } | { n: string; sdp: RTCSessionDescriptionInit } | { n: string; ice: RTCIceCandidateInit };
 
 /** host показывает QR-код и зовёт, guest по нему пришёл и стучится. */
 export function openLink(role: "host" | "guest", code: string, on: LinkEvents): Link {
-  const raw = unb64(code);
-  const key = crypto.subtle.importKey("raw", raw.slice(16), "AES-GCM", false, ["encrypt", "decrypt"]);
-  const other = role === "host" ? "guest" : "host";
-  const ch: RealtimeChannel = sb().channel(`lira-transfer-${b64(raw.slice(0, 16))}`);
+  const key = codeKey(code);
 
   let closed = false;
   let pc: RTCPeerConnection | null = null;
@@ -47,18 +42,12 @@ export function openLink(role: "host" | "guest", code: string, on: LinkEvents): 
   let n = "";
   let since = 0;
   let wait: RTCIceCandidateInit[] = [];
-  let out: Promise<unknown> = Promise.resolve();
-  let inn: Promise<unknown> = Promise.resolve();
+  let lan: Lan | null = null;
+  let ear: LanEar | null = null;
+  let trying = false;
+  const open = () => !!lan || !!ear?.on || dc?.readyState === "open";
 
-  const signal = (m: Signal) => {
-    out = out
-      .then(async () => {
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key, new TextEncoder().encode(JSON.stringify(m)));
-        if (!closed) await ch.send({ type: "broadcast", event: role, payload: { v: `${b64(iv)}.${b64(new Uint8Array(body))}` } });
-      })
-      .catch((e) => console.warn("Передача: сообщение не ушло", e));
-  };
+  const signal = (m: Signal) => room.say(m);
 
   const drop = () => {
     const was = dc?.readyState === "open" || dc?.readyState === "closing";
@@ -106,17 +95,38 @@ export function openLink(role: "host" | "guest", code: string, on: LinkEvents): 
     return p;
   };
 
+  let inn: Promise<unknown> = Promise.resolve();
   const hear = async (m: Signal) => {
+    if ("bye" in m) {
+      if (ear?.on) ear.drop();
+      return;
+    }
     if ("hello" in m) {
       // уже соединены или как раз соединяемся — второй телефон не вклинится
-      if (role !== "host" || dc?.readyState === "open" || (pc && Date.now() - since < 8000)) return;
+      if (role !== "host" || trying || open() || (pc && Date.now() - since < 8000)) return;
+      if (m.lan?.length) {
+        trying = true;
+        lan = await reachLan(m.lan, key, {
+          ask: (v) => on.ask?.(v),
+          message: on.message,
+          lost() {
+            if (closed || !lan) return;
+            lan = null;
+            signal({ bye: true });
+            on.lost();
+          },
+        });
+        trying = false;
+        if (closed) return lan?.close();
+        if (lan) return on.open();
+      }
       n = crypto.randomUUID();
       const p = peer();
       await p.setLocalDescription();
       signal({ n, sdp: p.localDescription!.toJSON() });
     } else if ("sdp" in m) {
       if (role === "guest") {
-        if (dc?.readyState === "open") return;
+        if (open()) return;
         n = m.n;
         peer();
       } else if (m.n !== n) return;
@@ -135,39 +145,49 @@ export function openLink(role: "host" | "guest", code: string, on: LinkEvents): 
     }
   };
 
-  ch.on("broadcast", { event: other }, ({ payload }: { payload?: { v?: unknown } }) => {
-    const v = payload?.v;
-    if (typeof v !== "string") return;
-    inn = inn
-      .then(async () => {
-        const [iv, body] = v.split(".").map(unb64);
-        const text = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await key, body);
-        if (!closed) await hear(JSON.parse(new TextDecoder().decode(text)) as Signal);
-      })
-      .catch((e) => console.warn("Передача: сообщение не разобрано", e));
-  });
-
   const knock = () => {
-    if (dc?.readyState === "open" || (pc && Date.now() - since < 10_000)) return;
-    signal({ hello: true });
+    if (open() || (pc && Date.now() - since < 10_000)) return;
+    signal({ hello: true, lan: ear?.urls });
   };
   let timer: ReturnType<typeof setInterval> | undefined;
-  ch.subscribe((s) => {
-    if (closed) return;
-    if (s === "SUBSCRIBED") {
-      if (role === "host" || timer) return;
-      knock();
-      timer = setInterval(knock, 3000);
-    } else if (s !== "CLOSED" && dc?.readyState !== "open") on.offline();
-  });
+  const room = openRoom(
+    "transfer",
+    code,
+    {
+      async ready() {
+        if (role === "host" || timer) return;
+        timer = setInterval(knock, 3000);
+        ear = await hearLan(key, {
+          open() {
+            drop();
+            on.open();
+          },
+          lost: () => on.lost(),
+          message: on.message,
+          bytes: on.bytes,
+        });
+        if (closed) return ear?.close();
+        knock();
+      },
+      offline: () => !open() && on.offline(),
+      hear(m) {
+        inn = inn.then(() => (closed ? undefined : hear(m as Signal))).catch((e) => console.warn("Передача: знакомство сорвалось", e));
+      },
+    },
+    role,
+    role === "host" ? "guest" : "host",
+  );
 
   return {
     send(m) {
-      if (dc?.readyState !== "open") return;
       const s = JSON.stringify(m);
+      if (lan) return lan.text(s);
+      if (ear?.on) return ear.text(s);
+      if (dc?.readyState !== "open") return;
       for (let i = 0; i < s.length; i += TEXT_CHUNK) dc.send((i + TEXT_CHUNK < s.length ? "+" : ".") + s.slice(i, i + TEXT_CHUNK));
     },
     async bytes(b) {
+      if (lan) return lan.bytes(b);
       const c = dc;
       if (c)
         while (c.readyState === "open" && c.bufferedAmount > BUFFER)
@@ -182,7 +202,9 @@ export function openLink(role: "host" | "guest", code: string, on: LinkEvents): 
       closed = true;
       clearInterval(timer);
       drop();
-      void sb().removeChannel(ch);
+      lan?.close();
+      ear?.close();
+      room.close();
     },
   };
 }

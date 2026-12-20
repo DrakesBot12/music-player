@@ -7,6 +7,7 @@ import { parseList, matchTrack } from "@/lib/library/match";
 import { patchPlaylist } from "@/components/playlist/PlaylistEditor";
 import { saveLinkedCover } from "@/lib/playlistCover";
 import { Modal } from "@/components/ui/Modal";
+import { useTouch } from "@/components/hooks";
 import { nTracks } from "@/lib/plural";
 import { fetchYmList, isYmLink, type YmList } from "@/lib/online/ym";
 import { MissingTracks } from "@/components/track/MissingTracks";
@@ -14,21 +15,25 @@ import { Seg } from "@/components/panels/controls";
 
 export function ImportListModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"link" | "text">("link");
+  // ссылку открывает программа на компьютере, с телефона до неё не достать
+  const touch = useTouch();
   const [made, setMade] = useState<{ id: string; name: string; missing: number } | null>(null);
   if (made && made.missing) return <AfterImport made={made} onClose={onClose} />;
   return (
     <Modal title="Импорт плейлиста" onClose={onClose} wide>
-      <div style={{ marginBottom: 14 }}>
-        <Seg
-          value={tab}
-          onChange={setTab}
-          options={[
-            ["link", "По ссылке ЯМ"],
-            ["text", "Списком"],
-          ]}
-        />
-      </div>
-      {tab === "link" ? (
+      {!touch && (
+        <div style={{ marginBottom: 14 }}>
+          <Seg
+            value={tab}
+            onChange={setTab}
+            options={[
+              ["link", "По ссылке ЯМ"],
+              ["text", "Списком"],
+            ]}
+          />
+        </div>
+      )}
+      {tab === "link" && !touch ? (
         <FromLink onMade={(m) => (m.missing ? setMade(m) : onClose())} />
       ) : (
         <FromText onMade={(m) => (m.missing ? setMade(m) : onClose())} />

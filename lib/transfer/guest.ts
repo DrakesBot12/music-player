@@ -1,22 +1,17 @@
 // Сторона, которая принимает музыку и раскладывает её по папкам.
-import type { LibraryData } from "../types";
-import { classify, FONTS_DIR, LIBRARY_JSON, SKIP_DIRS } from "../library/scan";
+import { classify, FONTS_DIR, SKIP_DIRS } from "../library/scan";
 import { listEntries, readJSONChecked, removeEntry, writeFile, writeJSON } from "../storage/fs";
-import { isKey } from "../sync/box";
-import { readSync, SYNC_JSON, type SyncFile } from "../sync/file";
 import { keepAwake, openLink } from "./link";
-import { mergeLibrary } from "../library/mergeLibrary";
 import { idle, meter, type FromGuest, type FromHost, type Run } from "./messages";
-import { isTrack, type Offer } from "./offer";
+import type { Offer } from "./offer";
 import { checkSpace, LowSpace } from "./space";
 
 /** Памятка в папке: что и каким уже передано. По ней второй раз едет только новое. */
 const RECEIPT = "lira-transfer.json";
 interface Receipt {
   version: 1;
-  tracks: Record<string, { audio?: string; stamps: Record<string, string> }>;
-  /** library.json, который пришёл в прошлый раз целиком */
-  base?: Partial<LibraryData>;
+  /** by — с какого устройства: нет песни на другом — это не «удалили» */
+  tracks: Record<string, { audio?: string; stamps: Record<string, string>; by?: string }>;
 }
 
 export interface GuestState {
@@ -37,7 +32,8 @@ export interface Guest {
   stop(): void;
 }
 
-export function startGuest(code: string, onState: (s: GuestState) => void): Guest {
+/** from — чья это музыка: номер устройства */
+export function startGuest(code: string, from: string, onState: (s: GuestState) => void): Guest {
   let st: GuestState = { run: idle("wait"), offer: null, missed: 0, gone: [], error: null };
   const show = (p: Partial<GuestState>) => onState((st = { ...st, ...p }));
   const go = (p: Partial<Run>) => show({ run: { ...st.run, ...p } });
@@ -109,7 +105,8 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       if (names.length) need.push([i, names]);
     }
     const sent = new Set(offer.parcels.map((p) => p.dir));
-    const gone = offer.full ? Object.keys(receipt.tracks).filter((d) => d !== FONTS_DIR && !sent.has(d) && dirs.has(d)) : [];
+    const gone = offer.full ? Object.keys(receipt.tracks).filter((d) => d !== FONTS_DIR && receipt.tracks[d].by === from && !sent.has(d) && dirs.has(d)) : [];
+    for (const d of sent) if (receipt.tracks[d]) receipt.tracks[d].by = from;
     return { need, gone };
   };
 
@@ -125,6 +122,8 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
     parcel = 0;
     const size = need.reduce((n, [i, names]) => n + offer.parcels[i].files.reduce((s, f) => s + (names.includes(f.name) ? f.size : 0), 0), 0);
     m = meter(size);
+    await checkSpace(size);
+    if (my !== turn) return;
     show({ gone, missed: 0, error: null, run: { ...idle("run"), total: need.length } });
     id = crypto.randomUUID();
     started = false;
@@ -132,23 +131,11 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
   };
 
   const finish = async (phase: "done" | "stopped") => {
-    const offer = st.offer!;
-    const got = await readJSONChecked<LibraryData>(root!, LIBRARY_JSON);
-    // Не прочитался — не затираем: музыка уже на месте, а плейлисты придут в следующий раз.
-    if (got.state !== "broken") {
-      const mine = got.state === "ok" ? { ...mergeLibrary(null, {}, null), ...got.value } : null;
-      await writeJSON(root!, LIBRARY_JSON, mergeLibrary(mine, offer.data, offer.full ? (receipt.base ?? null) : null));
-      if (offer.full) receipt.base = offer.data;
-    }
-    if (got.state !== "broken" && isKey(offer.sync) && (await readSync(root!))?.key !== offer.sync) {
-      const file: SyncFile = { version: 1, key: offer.sync, rev: 0, base: offer.full ? offer.data : null };
-      await writeJSON(root!, SYNC_JSON, file);
-    }
     await saveReceipt();
     if (phase === "done") say({ bye: true });
     go({ phase, now: null, ...(phase === "done" ? { share: 1, left: 0 } : null) });
   };
-  /** Остановили здесь или там: дошедшее должно играть, поэтому плейлисты и памятку дописываем */
+  /** Остановили здесь или там: дошедшее должно играть, поэтому памятку дописываем */
   const halted = () => {
     if (st.run.phase !== "run" || !root) return;
     turn++;
@@ -164,6 +151,7 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
     const dir = await root!.getDirectoryHandle(p.dir, { create: true });
     await writeFile(dir, f.name, new Blob(f.parts));
     const note = (receipt.tracks[p.dir] ??= { stamps: {} });
+    note.by = from;
     if (info.audio) {
       // то же самое в другом качестве: прежний файл больше не нужен
       if (note.audio && note.audio !== f.name) await removeEntry(dir, note.audio);
@@ -250,7 +238,7 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
       try {
         root = dir;
         const got = await readJSONChecked<Receipt>(dir, RECEIPT);
-        receipt = got.state === "ok" && got.value.tracks ? got.value : { version: 1, tracks: {} };
+        receipt = got.state === "ok" && got.value.tracks ? { version: 1, tracks: got.value.tracks } : { version: 1, tracks: {} };
         await begin();
       } catch (e) {
         fail(e);
@@ -276,4 +264,3 @@ export function startGuest(code: string, onState: (s: GuestState) => void): Gues
   };
 }
 
-export const trackCount = (o: Offer) => o.parcels.filter(isTrack).length;

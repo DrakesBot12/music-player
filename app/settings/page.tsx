@@ -1,9 +1,14 @@
 "use client";
 import { statsHere } from "@/lib/stats/base";
 import { useWave } from "@/store/wave";
+import { useLibrary } from "@/store/library";
+import { cloudConfigured } from "@/lib/storage/cloud";
+import { APP_BUILD, appBuild, inApp } from "@/lib/native";
+import { useTouch } from "@/components/hooks";
 import { Switch } from "@/components/panels/controls";
 import { AppGroup } from "@/components/settings/AppGroup";
 import { DeckGroup } from "@/components/settings/DeckGroup";
+import { DevicesGroup } from "@/components/devices/DevicesGroup";
 import { Helper } from "@/components/settings/Helper";
 import { LibraryGroup } from "@/components/settings/LibraryGroup";
 import { Look } from "@/components/settings/Look";
@@ -18,6 +23,7 @@ const SECTIONS: [string, string][] = [
   ["deck", "Пластинка и кассета"],
   ["sound", "Звук"],
   ["wave", "Моя волна"],
+  ["devices", "Мои устройства"],
   ["library", "Библиотека"],
   ["stats", "Статистика"],
   ["helper", "Авторасшифровка"],
@@ -26,6 +32,12 @@ const SECTIONS: [string, string][] = [
 
 export default function SettingsPage() {
   const ask = useWave((w) => w.ask);
+  // расшифровывает программа на компьютере, с телефона до неё не достать
+  const helper = !useTouch();
+  const devices = useLibrary((l) => l.kind !== "cloud") && cloudConfigured;
+  // в приложении ставить нечего; раздел нужен, только когда вышла новая сборка
+  const app = !inApp || appBuild() < APP_BUILD;
+  const hidden = [!statsHere() && "stats", !helper && "helper", !app && "app", !devices && "devices"];
   return (
     <div className="page fade-in">
       <h1>Настройки</h1>
@@ -42,13 +54,14 @@ export default function SettingsPage() {
               <Switch value={ask} onChange={(v) => useWave.getState().setAsk(v)} />
             </Row>
           </Group>
+          {devices && <DevicesGroup />}
           <LibraryGroup />
           <StatsSection />
-          <Helper />
-          <AppGroup />
+          {helper && <Helper />}
+          {app && <AppGroup />}
           <VersionLine />
         </div>
-        <Contents items={SECTIONS.filter(([id]) => id !== "stats" || statsHere())} />
+        <Contents items={SECTIONS.filter(([id]) => !hidden.includes(id))} />
       </div>
     </div>
   );

@@ -8,12 +8,16 @@ interface Shell {
   media(k: string, json: string): string;
   hold(k: string, on: boolean): string;
   color(k: string, css: string): string;
+  name?(k: string): string;
+  lanOpen?(k: string): string;
+  lanSay?(k: string, text: string): string;
+  lanClose?(k: string, token: string): string;
   version(): number;
 }
 type Entry = { uri: string; name: string; dir: boolean; size: number; at: number };
 
 /** Сборка приложения, выложенная на GitHub: у кого старше, тому Лира предложит обновить (0 — ещё не выложено). */
-export const APP_BUILD: number = 0;
+export const APP_BUILD: number = 1;
 export const APP_URL = "https://github.com/DrakesBot12/music-player/releases/latest/download/Lira.apk";
 
 const shell = typeof window === "undefined" ? undefined : (window as unknown as { LiraApp?: Shell }).LiraApp;
@@ -172,6 +176,56 @@ export function revive(handle: FileSystemDirectoryHandle): FileSystemDirectoryHa
   return h.native && !(handle instanceof NativeDir) ? (new NativeDir(h.uri, h.name) as unknown as FileSystemDirectoryHandle) : handle;
 }
 
+// ── приём по Wi-Fi ───────────────────────────────────────────────
+// Приложение слушает телефон в домашней сети, и компьютер приносит файлы прямо сюда. VPN не мешает:
+// в локальную сеть он не лезет. Что принесли — зашифровано, чужому без кода не открыть.
+
+const onEvent: Record<string, (v: unknown) => void> = {};
+
+export interface Ear {
+  urls: string[];
+  say(text: string): void;
+  close(): void;
+}
+/** Что пришло: 0 — компьютер подключился, 1 — посылка, 2 — компьютер ушёл */
+export async function listenLan(hear: (kind: number, body: ArrayBuffer) => void): Promise<Ear | null> {
+  if (!shell?.lanOpen) return null;
+  const k = await key();
+  let closed = false;
+  let going = false;
+  let more = false;
+  onEvent.lan = async () => {
+    more = true;
+    if (going) return;
+    going = true;
+    try {
+      while (more && !closed) {
+        more = false;
+        for (;;) {
+          const b = await (await fetch(`/_lira/lan?k=${k}`, { cache: "no-store" })).arrayBuffer();
+          if (!b.byteLength || closed) break;
+          hear(new Uint8Array(b, 0, 1)[0], b.slice(1));
+        }
+      }
+    } finally {
+      going = false;
+    }
+  };
+  const { port, token, ips } = unpack<{ port: number; token: string; ips: string[] }>(shell.lanOpen(k));
+  return {
+    urls: ips.map((ip) => `http://${ip}:${port}/${token}`),
+    say: (text) => void shell.lanSay?.(k, text),
+    close() {
+      closed = true;
+      shell.lanClose?.(k, token);
+    },
+  };
+}
+
+/** Имя телефона из его настроек. */
+let phoneName = "";
+export const deviceName = () => phoneName;
+
 // ── подключение ───────────────────────────────────────────────────
 
 function connect(app: Shell) {
@@ -180,7 +234,7 @@ function connect(app: Shell) {
   const tell = (fn: (k: string) => void) => {
     order = order.then(key).then(fn).catch((e) => console.warn("Приложение не ответило", e));
   };
-  const onEvent: Record<string, (v: unknown) => void> = {};
+  tell((k) => (phoneName = app.name ? unpack<string>(app.name(k)) : ""));
   put(window, "__liraApp", (name: string, v: unknown) => onEvent[name]?.(v));
 
   // Выбор папки

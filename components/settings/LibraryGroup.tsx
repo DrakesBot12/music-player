@@ -2,27 +2,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { exportZip } from "@/lib/library/exportZip";
-import { cloudConfigured } from "@/lib/storage/cloud";
 import { nTracks } from "@/lib/plural";
 import { useLibrary } from "@/store/library";
 import { toast } from "@/store/ui";
-import { SendModal } from "../transfer/SendModal";
 import { DuplicatesButton } from "../track/DuplicatesButton";
-import { useMediaQuery } from "../hooks";
 import { Icon } from "../ui/Icon";
-import { SyncRow } from "./SyncRow";
 import { Block, Group } from "./ui";
 import u from "./settings.module.css";
 
 export function LibraryGroup() {
-  // на самом телефоне передавать «на телефон» незачем
-  const phone = useMediaQuery("(pointer: coarse)");
   const kind = useLibrary((l) => l.kind);
   const root = useLibrary((l) => l.root);
   const count = useLibrary((l) => l.tracks.length);
   const lib = useLibrary.getState();
   const [zipping, setZipping] = useState(false);
-  const [sending, setSending] = useState(false);
   const saveZip = async () => {
     if (!root) return;
     try {
@@ -47,11 +40,6 @@ export function LibraryGroup() {
           <button className="btn" onClick={() => lib.rescan()}>
             <Icon name="undo" size={16} /> {kind === "cloud" ? "Обновить" : "Перечитать"}
           </button>
-          {kind !== "cloud" && cloudConfigured && count > 0 && !phone && (
-            <button className="btn" onClick={() => setSending(true)}>
-              <Icon name="upload" size={16} /> Передать на телефон
-            </button>
-          )}
           {kind === "cloud" ? (
             <Link className="btn" href="/admin/">
               <Icon name="settings" size={16} /> Вход владельца
@@ -71,16 +59,7 @@ export function LibraryGroup() {
           </button>
           <DuplicatesButton />
         </div>
-        {kind !== "cloud" && !phone && (
-          <p>
-            {cloudConfigured
-              ? "«Передать на телефон» отправляет музыку напрямую, без интернет-хранилища. Без Wi-Fi поможет zip: на телефоне откройте «Треки», затем «Добавить треки»."
-              : "Чтобы перенести музыку на телефон, скачайте zip и выберите его на телефоне: «Треки», затем «Добавить треки»."}
-          </p>
-        )}
       </Block>
-      {kind !== "cloud" && cloudConfigured && <SyncRow />}
-      {sending && <SendModal onClose={() => setSending(false)} />}
     </Group>
   );
 }

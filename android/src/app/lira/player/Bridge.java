@@ -1,6 +1,8 @@
 package app.lira.player;
 
 import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import java.io.FileNotFoundException;
@@ -94,6 +96,33 @@ final class Bridge {
     @JavascriptInterface public String hold(String k, boolean on) {
         return safe(k, () -> {
             PlayService.hold(app, on);
+            return null;
+        });
+    }
+
+    /** Как телефон назван в его настройках */
+    @JavascriptInterface public String name(String k) {
+        return safe(k, () -> {
+            String own = Settings.Global.getString(app.getContentResolver(), Settings.Global.DEVICE_NAME);
+            return own == null || own.trim().isEmpty() ? Build.MANUFACTURER + " " + Build.MODEL : own.trim();
+        });
+    }
+
+    /** Приём музыки по Wi-Fi (Lan.java): открыть, ответить компьютеру, закрыть */
+    @JavascriptInterface public String lanOpen(String k) {
+        return safe(k, () -> app.lan.open(MainActivity.newKey()));
+    }
+
+    @JavascriptInterface public String lanSay(String k, String text) {
+        return safe(k, () -> {
+            app.lan.say(text);
+            return null;
+        });
+    }
+
+    @JavascriptInterface public String lanClose(String k, String token) {
+        return safe(k, () -> {
+            app.lan.close(token);
             return null;
         });
     }

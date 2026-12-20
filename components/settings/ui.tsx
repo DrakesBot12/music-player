@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
+import { inApp } from "@/lib/native";
 import { FieldLabel } from "../panels/controls";
 import s from "./settings.module.css";
 
-export const HERE = "Только на этом устройстве";
+/** В приложении и так понятно, что настройки телефона — только для телефона */
+export const HERE = inApp ? undefined : "Только на этом устройстве";
 
 /** Раздел настроек: крупный заголовок и карточка со строками. where — на что действует */
 export function Group({ id, title, where, children }: { id: string; title: string; where?: string; children: React.ReactNode }) {

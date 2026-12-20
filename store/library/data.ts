@@ -64,7 +64,14 @@ export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe
           return;
         }
         const root = get().root;
-        if (root && !writes.libFileLocked) writeJSON(root, LIBRARY_JSON, data).catch((e) => console.warn("library.json", e));
+        if (root && !writes.libFileLocked)
+          writes.saving = writeJSON(root, LIBRARY_JSON, data).then(
+            () => true,
+            (e) => {
+              console.warn("library.json", e);
+              return false;
+            },
+          );
       };
       writes.saveRun = Object.assign(run, { shared: pendingShared });
       writes.saveTimer = setTimeout(writes.saveRun, 400);

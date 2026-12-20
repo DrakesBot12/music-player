@@ -4,6 +4,7 @@ export interface Toast {
   id: number;
   text: string;
   icon?: string;
+  action?: { label: string; run: () => void };
 }
 
 export type FullscreenPanel = null | "sync" | "style" | "lyrics-search" | "background" | "sound" | "track-info";
@@ -35,7 +36,7 @@ interface UIState {
   setPanel(p: FullscreenPanel): void;
   setPalette(v: boolean): void;
   /** ms — сколько держать (длинные объяснения — дольше) */
-  toast(text: string, icon?: string, ms?: number): void;
+  toast(text: string, icon?: string, ms?: number, action?: Toast["action"]): void;
   dismiss(id: number): void;
   setDragging(v: boolean): void;
 }
@@ -77,13 +78,13 @@ export const useUI = create<UIState>((set, get) => ({
     set({ panel: p });
   },
   setPalette: (v) => set({ palette: v }),
-  toast: (text, icon, ms) => {
+  toast: (text, icon, ms, action) => {
     const id = toastId++;
-    set({ toasts: [...get().toasts.slice(-2), { id, text, icon }] });
+    set({ toasts: [...get().toasts.slice(-2), { id, text, icon, action }] });
     setTimeout(() => get().dismiss(id), ms ?? Math.max(3200, text.length * 55));
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   setDragging: (v) => set({ dragging: v }),
 }));
 
-export const toast = (text: string, icon?: string, ms?: number) => useUI.getState().toast(text, icon, ms);
+export const toast = (text: string, icon?: string, ms?: number, action?: Toast["action"]) => useUI.getState().toast(text, icon, ms, action);

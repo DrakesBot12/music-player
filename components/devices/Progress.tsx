@@ -1,7 +1,7 @@
 "use client";
 import { leftText, sizeText, type Run } from "@/lib/transfer/messages";
 import { Icon } from "../ui/Icon";
-import s from "./transfer.module.css";
+import s from "./devices.module.css";
 
 /** Что едет, сколько передано и сколько осталось — одинаково на обоих устройствах */
 export function Progress({ run, note, onHalt }: { run: Run; note: string; onHalt: () => void }) {
@@ -29,8 +29,8 @@ export function Progress({ run, note, onHalt }: { run: Run; note: string; onHalt
         )}
       </p>
       <p className={s.note}>{note}</p>
-      <button className="btn" onClick={onHalt} disabled={lost}>
-        <Icon name="pause" size={16} /> Остановить
+      <button className="btn" onClick={onHalt}>
+        <Icon name={lost ? "close" : "pause"} size={16} /> {lost ? "Отменить" : "Остановить"}
       </button>
     </div>
   );

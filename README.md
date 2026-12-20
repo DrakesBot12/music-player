@@ -158,7 +158,8 @@ npm run release  # выложить: проверки, сайт и GitHub одн
 | `lib/lyrics/`, `lib/brat/` | разбор и запись LRC, поиск текста, готовые стили; темы и раскладка brat |
 | `lib/sync/`, `store/sync.ts` | лайки, плейлисты и история на всех устройствах: в облаке лежит зашифрованный файл |
 | `lib/native.ts`, `android/` | приложение для Android: тот же сайт в своём окне (`android/build.ps1`) |
-| `lib/transfer/`, `components/transfer/` | передача музыки на телефон по QR-коду: прямая связь устройств (WebRTC) |
+| `lib/devices/`, `components/devices/`, `store/devices.ts` | «Мои устройства»: знакомство по QR-коду и общий список |
+| `lib/transfer/` | перенос музыки: прямо по Wi-Fi в приложение или через WebRTC |
 | `lib/stats/`, `lib/wave/` | журнал прослушиваний и итоги года; подбор «Моей волны» |
 | `lib/theme/`, `lib/fonts/`, `lib/online/` | цвета, шрифты, поиск обложек и импорт списков |
 | `lib/changelog.ts` | версии и список изменений («Что нового?» в приложении) |

@@ -19,6 +19,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
@@ -43,11 +44,14 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String HOST = "music-player-gamma-sooty.vercel.app";
     private static final String HOME = "https://" + HOST + "/";
-    private static final int PICK_FOLDER = 1, PICK_FILES = 2;
+    private static final int PICK_FOLDER = 1, PICK_FILES = 2, ASK_CAMERA = 8;
 
     private static MainActivity live;
     private final String key = newKey();
     Saves saves;
+    Lan lan;
+    private Site site;
+    private PermissionRequest camera;
     private WebView web;
     private FrameLayout box;
     private Folder folder;
@@ -56,7 +60,7 @@ public class MainActivity extends Activity {
     private TextView wait;
     private boolean clearBars;
 
-    private static String newKey() {
+    static String newKey() {
         byte[] b = new byte[24];
         new SecureRandom().nextBytes(b);
         return Base64.encodeToString(b, Base64.URL_SAFE | Base64.NO_WRAP);
@@ -80,6 +84,8 @@ public class MainActivity extends Activity {
         folder = new Folder(this);
         saves = new Saves(this, folder);
         bridge = new Bridge(this, folder, key);
+        site = new Site(this, HOME);
+        lan = new Lan("https://" + HOST, () -> tell("lan", "null"));
 
         boolean edge = Build.VERSION.SDK_INT >= 30 && webViewVersion() >= 144;
         if (edge) {
@@ -149,7 +155,7 @@ public class MainActivity extends Activity {
     private void waiting() {
         if (wait != null) box.removeView(wait);
         wait = new TextView(this);
-        wait.setText("Открываю Лиру…\n\nЕсли долго не открывается, включите VPN.\nОн нужен только для первого запуска.");
+        wait.setText("Открываю Лиру…");
         wait.setTextColor(0xFF9293A3);
         wait.setTextSize(16);
         wait.setGravity(Gravity.CENTER);
@@ -184,10 +190,12 @@ public class MainActivity extends Activity {
     private WebResourceResponse intercept(WebResourceRequest r) {
         Uri u = r.getUrl();
         String path = u.getPath();
-        if (!HOST.equals(u.getHost()) || path == null || !path.startsWith("/_lira/")) return null;
+        if (!HOST.equals(u.getHost()) || path == null) return null;
+        if (!path.startsWith("/_lira/")) return "GET".equals(r.getMethod()) ? site.answer(path) : null;
         try {
             if (path.equals("/_lira/key")) return answer(200, "text/plain", text(key));
             if (path.equals("/_lira/do")) return answer(200, "application/json", text(bridge.request(u)));
+            if (path.equals("/_lira/lan") && key.equals(u.getQueryParameter("k"))) return answer(200, "application/octet-stream", new ByteArrayInputStream(lan.take()));
             if (path.equals("/_lira/file") && key.equals(u.getQueryParameter("k"))) return answer(200, "application/octet-stream", folder.read(u.getQueryParameter("uri")));
         } catch (Exception e) {
             Log.w("Lira", "Файл не открылся", e);
@@ -215,6 +223,10 @@ public class MainActivity extends Activity {
             wait = null;
         }
 
+        @Override public void onPageFinished(WebView v, String url) {
+            if (url.startsWith(HOME)) site.opened();
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (!r.isForMainFrame() || HOST.equals(u.getHost())) return false;
@@ -230,9 +242,13 @@ public class MainActivity extends Activity {
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
+            if (site.fallBack()) {
+                v.loadUrl(HOME);
+                return;
+            }
             v.loadDataWithBaseURL(HOME, "<meta name=viewport content='width=device-width'>"
                 + "<body style='margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;background:#050509;color:#f5f5f8;font:17px/1.5 sans-serif'>"
-                + "<b style='font-size:22px'>Нет интернета</b><span style='color:#9293a3'>Он нужен только для первого запуска</span>"
+                + "<b style='font-size:22px'>Лира не открылась</b><span style='color:#9293a3'>Попробуйте ещё раз</span>"
                 + "<a href='" + HOME + "' style='background:#f5f5f8;color:#090a10;border-radius:99px;padding:12px 24px;text-decoration:none;font-weight:600'>Попробовать ещё раз</a>", "text/html", "utf-8", null);
         }
 
@@ -247,6 +263,18 @@ public class MainActivity extends Activity {
     }
 
     private final class Chrome extends WebChromeClient {
+        /** Камера — только самой Лире и только для QR-кода; микрофон не даём */
+        @Override public void onPermissionRequest(PermissionRequest r) {
+            boolean ours = HOST.equals(r.getOrigin().getHost()) && r.getResources().length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
+            if (!ours) r.deny();
+            else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources());
+            else {
+                if (camera != null) camera.deny();
+                camera = r;
+                requestPermissions(new String[] {Manifest.permission.CAMERA}, ASK_CAMERA);
+            }
+        }
+
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
             if (chosen != null) chosen.onReceiveValue(null);
             chosen = cb;
@@ -254,6 +282,14 @@ public class MainActivity extends Activity {
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE), PICK_FILES);
             return true;
         }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] what, int[] got) {
+        super.onRequestPermissionsResult(code, what, got);
+        if (code != ASK_CAMERA || camera == null) return;
+        if (got.length > 0 && got[0] == PackageManager.PERMISSION_GRANTED) camera.grant(camera.getResources());
+        else camera.deny();
+        camera = null;
     }
 
     void pickFolder() {
@@ -320,6 +356,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (live == this) live = null;
         stopService(new Intent(this, PlayService.class));
+        lan.close(null);
         box.removeView(web);
         web.destroy();
         super.onDestroy();

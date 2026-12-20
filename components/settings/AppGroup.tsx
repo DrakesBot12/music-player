@@ -1,5 +1,5 @@
 "use client";
-import { APP_BUILD, APP_URL, appBuild, inApp } from "@/lib/native";
+import { APP_BUILD, APP_URL, inApp } from "@/lib/native";
 import { useUI } from "@/store/ui";
 import { Icon } from "../ui/Icon";
 import { Block, Group } from "./ui";
@@ -23,13 +23,9 @@ export function AppGroup() {
     <Group id="app" title="Приложение">
       {inApp ? (
         <Block>
-          {appBuild() < APP_BUILD ? (
-            <a className="btn primary" href={APP_URL}>
-              <Icon name="download" size={16} /> Скачать новое приложение
-            </a>
-          ) : (
-            <p>Вы в приложении для Android. Лира в нём обновляется сама.</p>
-          )}
+          <a className="btn primary" href={APP_URL}>
+            <Icon name="download" size={16} /> Скачать новое приложение
+          </a>
         </Block>
       ) : (
         <Block>

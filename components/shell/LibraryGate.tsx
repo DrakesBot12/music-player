@@ -2,6 +2,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { useLibrary } from "@/store/library";
 import { inApp } from "@/lib/native";
+import { startJoin } from "@/store/devices";
+import { useTouch } from "../hooks";
 import { cloudConfigured, signedIn } from "@/lib/storage/cloud";
 import { OwnerLogin } from "../settings/OwnerLogin";
 import { Icon } from "../ui/Icon";
@@ -25,6 +27,7 @@ export function LibraryGate() {
   const status = useLibrary((st) => st.status);
   const kind = useLibrary((st) => st.kind);
   const progress = useLibrary((st) => st.progress);
+  const joins = useTouch() && cloudConfigured;
   const [login, setLogin] = useState(false);
   const { chooseDisk, chooseBrowser, chooseCloud, grant, switchLibrary } = useLibrary.getState();
   const hasDisk = useSyncExternalStore(
@@ -99,12 +102,17 @@ export function LibraryGate() {
         </p>
         <div className={s.gateTree}>{TREE}</div>
         <div className={s.gateActions}>
+          {joins && (
+            <button className="btn primary" onClick={() => startJoin(null)}>
+              Подключить к компьютеру
+            </button>
+          )}
           {hasDisk && (
-            <button className="btn primary" onClick={chooseDisk}>
+            <button className={`btn ${joins ? "" : "primary"}`} onClick={chooseDisk}>
               <Icon name="folder" size={18} /> Выбрать папку на устройстве
             </button>
           )}
-          <button className={`btn ${hasDisk ? "" : "primary"}`} onClick={chooseBrowser}>
+          <button className={`btn ${hasDisk || joins ? "" : "primary"}`} onClick={chooseBrowser}>
             <Icon name={inApp ? "music" : "globe"} size={18} /> {inApp ? "Хранить внутри Лиры" : "Хранить внутри браузера"}
           </button>
         </div>

@@ -16,7 +16,8 @@ export type FromHost =
 export type FromGuest = { need: [number, string[]][]; run: string } | { ok: number } | { bye: true } | { halt: true };
 
 export interface Run {
-  phase: "wait" | "offline" | "ready" | "run" | "lost" | "stopped" | "done" | "failed";
+  /** ask — Chrome на компьютере спрашивает про домашнюю сеть */
+  phase: "wait" | "offline" | "ask" | "ready" | "run" | "lost" | "stopped" | "done" | "failed";
   done: number;
   total: number;
   /** 0–1 */

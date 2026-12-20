@@ -64,6 +64,9 @@ export function useTrackPalette(t: Track | null | undefined): string[] {
   return p && p.id === id ? p.colors : [color];
 }
 
+/** Телефон или планшет: программ с компьютера рядом нет */
+export const useTouch = () => useMediaQuery("(pointer: coarse)");
+
 export function useMediaQuery(q: string) {
   // Ответ верный уже в первом кадре: иначе телефон сначала рисовал бы вид для ПК.
   const subscribe = useCallback(

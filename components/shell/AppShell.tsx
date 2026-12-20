@@ -29,6 +29,10 @@ import { AskCard } from "../wave/AskCard";
 import { WaveTuner } from "../wave/WaveTuner";
 import { watchNewTracks } from "@/lib/wave/scan";
 import { LiquidGlass } from "../glass/LiquidGlass";
+import { cloudConfigured } from "@/lib/storage/cloud";
+import { useDevices, watchDevices } from "@/store/devices";
+import { JoinDevice } from "../devices/JoinDevice";
+import { MoveModal } from "../devices/MoveModal";
 import s from "./shell.module.css";
 
 interface LaunchParams {
@@ -45,9 +49,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [refract] = useState(() => typeof window !== "undefined" && "chrome" in window);
   const heroInView = useUI((u) => u.heroInView);
   const path = usePathname();
+  const joining = useDevices((d) => !!d.join);
+  const moveOpen = useDevices((d) => d.open);
   // на главной, пока видна её большая таблетка, нижнюю прячем — это был бы повтор
-  // приём музыки с другого устройства: своя страница без плеера и без открытой библиотеки
-  const receiving = path.startsWith("/receive");
   const dockHidden = heroInView && path === "/";
   useThemeSync();
 
@@ -59,10 +63,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [glass, liquidKind, refract]);
 
   useEffect(() => {
-    if (!receiving) {
-      wirePlayer();
-      useLibrary.getState().init();
-    }
+    wirePlayer();
+    useLibrary.getState().init();
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
@@ -72,11 +74,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("beforeinstallprompt", onInstall);
     return () => window.removeEventListener("beforeinstallprompt", onInstall);
-  }, [receiving]);
+  }, []);
 
   useEffect(() => watchNewTracks(), []);
   useEffect(() => wireBack(), []);
-  useEffect(() => (receiving ? undefined : watchSync()), [receiving]);
+  useEffect(() => watchSync(), []);
+  useEffect(() => (cloudConfigured ? watchDevices() : undefined), []);
   useEffect(() => wireVinylSound(), []);
 
   // Когда библиотека открыта: свои и выбранные Google-шрифты, файлы из «Открыть с помощью».
@@ -92,8 +95,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }, [status]);
 
-  if (receiving) return children;
-  if (status !== "ready") return <LibraryGate />;
+  // страница /receive только запоминает код с QR — она нужна и до выбора библиотеки
+  if (status !== "ready")
+    return (
+      <>
+        {path.startsWith("/receive") && children}
+        <LibraryGate />
+        {joining && <JoinDevice />}
+      </>
+    );
 
   return (
     <div
@@ -127,6 +137,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AskCard />
       <WaveTuner />
       <SleepTimer />
+      {joining && <JoinDevice />}
+      {moveOpen && <MoveModal />}
       {refract && glass === "liquid" && <LiquidGlass />}
     </div>
   );

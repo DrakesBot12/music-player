@@ -12,6 +12,7 @@ import { useCollection } from "@/components/playlist/collection";
 import { Seg } from "@/components/panels/controls";
 import { Shelf } from "@/components/playlist/Shelf";
 import { usePrefs } from "@/store/prefs";
+import { useTouch } from "@/components/hooks";
 import { ImportListModal } from "@/components/playlist/ImportList";
 
 export default function PlaylistsPage() {
@@ -19,6 +20,7 @@ export default function PlaylistsPage() {
   const all = useCollection();
   const [importOpen, setImportOpen] = useState(false);
   const shelf = usePrefs((p) => p.shelf);
+  const touch = useTouch();
   const lib = useLibrary.getState();
 
   return (
@@ -29,7 +31,7 @@ export default function PlaylistsPage() {
           <Icon name="plus" size={16} /> Новый плейлист
         </button>
         <button className="btn" onClick={() => setImportOpen(true)}>
-          <Icon name="upload" size={16} /> Импорт из ЯМ
+          <Icon name="upload" size={16} /> {touch ? "Импорт списком" : "Импорт из ЯМ"}
         </button>
         <span className="grow" />
         <Seg
@@ -43,7 +45,7 @@ export default function PlaylistsPage() {
       </div>
       {shelf && <Shelf />}
       {!shelf && all.length === 0 && (
-        <EmptyState icon="list" title="Плейлистов пока нет" text="Соберите свой или перенесите плейлист из Яндекс Музыки по ссылке.">
+        <EmptyState icon="list" title="Плейлистов пока нет" text={touch ? "Соберите свой или вставьте список песен." : "Соберите свой или перенесите плейлист из Яндекс Музыки по ссылке."}>
           <button className="btn primary" onClick={() => lib.createPlaylist("Плейлист 1")}>
             <Icon name="plus" size={16} /> Новый плейлист
           </button>

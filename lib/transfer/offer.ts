@@ -1,4 +1,4 @@
-// Что передаём на другое устройство: список треков с файлами и часть library.json.
+// Что передаём на другое устройство: список треков с файлами. Лайки и плейлисты идут отдельно, через сверку (store/sync.ts).
 import type { LibraryData, Track } from "../types";
 import { isLossless } from "../library/compress";
 import { FONTS_DIR, TRACK_JSON } from "../library/scan";
@@ -27,33 +27,22 @@ export interface Offer {
   /** Вся библиотека, а не выбранные плейлисты */
   full: boolean;
   parcels: Parcel[];
-  data: Partial<LibraryData>;
-  /** Ключ синхронизации: дальше лайки и плейлисты сверяются сами */
-  sync?: string;
 }
-export type Choice = { what: "all" } | { what: "liked" } | { what: "playlists"; ids: string[] };
+export interface Choice {
+  what: "all" | "liked" | "playlists";
+  /** для playlists — какие */
+  ids: string[];
+  quality: Quality;
+}
+export const ALL: Choice = { what: "all", ids: [], quality: "high" };
 
 export const parcelSize = (p: Parcel) => p.files.reduce((n, f) => n + f.size, 0);
 export const isTrack = (p: Parcel) => p.dir !== FONTS_DIR;
 
-export function chosenTracks(tracks: Track[], data: LibraryData, choice: Choice): Track[] {
-  if (choice.what === "all") return tracks;
-  const ids = new Set(choice.what === "liked" ? data.liked : data.playlists.filter((p) => choice.ids.includes(p.id)).flatMap((p) => p.trackIds));
-  return tracks.filter((t) => ids.has(t.id));
-}
-
-/** Плейлисты и лайки — только про то, что едет. Настройки громкости и адреса у каждого устройства свои. */
-function chosenData(data: LibraryData, choice: Choice, sent: Set<string>): Partial<LibraryData> {
-  if (choice.what === "all") return data;
-  return {
-    liked: data.liked.filter((id) => sent.has(id)),
-    history: data.history.filter((h) => sent.has(h.id)),
-    playlists: choice.what === "playlists" ? data.playlists.filter((p) => choice.ids.includes(p.id)) : [],
-    presets: data.presets,
-    artistStyles: data.artistStyles,
-    googleFonts: data.googleFonts,
-    settings: data.settings,
-  };
+/** null — всё */
+export function chosenIds(data: LibraryData, choice: Choice): Set<string> | null {
+  if (choice.what === "all") return null;
+  return new Set(choice.what === "liked" ? data.liked : data.playlists.filter((p) => choice.ids.includes(p.id)).flatMap((p) => p.trackIds));
 }
 
 const LEFTOVER = /\.(broken|crswap|tmp)$|\.bak/i;
@@ -102,10 +91,11 @@ export async function makeOffer(
   all: Track[],
   data: LibraryData,
   choice: Choice,
-  quality: Quality,
   onProgress: (done: number, total: number) => void,
 ): Promise<Offer> {
-  const tracks = chosenTracks(all, data, choice);
+  const ids = chosenIds(data, choice);
+  const tracks = ids ? all.filter((t) => ids.has(t.id)) : all;
+  const { quality } = choice;
   const out: (Parcel | null)[] = [];
   let next = 0;
   let done = 0;
@@ -122,5 +112,5 @@ export async function makeOffer(
   await Promise.all(Array.from({ length: 6 }, worker));
   const fonts = await fontsParcel(root);
   const parcels = [...(fonts ? [fonts] : []), ...out.filter((p): p is Parcel => !!p?.files.some((f) => f.audio))];
-  return { full: choice.what === "all", parcels, data: chosenData(data, choice, new Set(tracks.map((t) => t.id))) };
+  return { full: choice.what === "all", parcels };
 }

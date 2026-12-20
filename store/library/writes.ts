@@ -7,6 +7,8 @@ export const writes = {
   saveRun: null as (() => void) | null,
   /** library.json есть, но не читается — не пишем в него, чтобы не затереть (аудит A-06). */
   libFileLocked: false,
+  /** Последняя запись library.json: удалась ли */
+  saving: Promise.resolve(true),
 };
 
 export const trackWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; resolve?: () => void; run: () => void }>();
