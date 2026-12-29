@@ -44,7 +44,7 @@ export interface LibState {
   chooseCloud(): Promise<void>;
   switchLibrary(): Promise<void>;
   rescan(): Promise<void>;
-  importFiles(files: { file: File; path: string }[], opts?: { sources?: Map<File, LooseFile> }): Promise<void>;
+  importFiles(files: { file: File; path: string }[]): Promise<void>;
   /** auto — посчитала сама Лира; touch — руками поменяли файл рядом: lyrics, cover, background, stickers */
   updateTrack(id: string, patch: Partial<TrackMeta>, opts?: { auto?: boolean; touch?: string }): Promise<void>;
   /** true — трек удалён; false — не получилось, причина уже показана */

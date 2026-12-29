@@ -9,6 +9,64 @@ test("импорт, повторы и перезапуск", async ({ lira, page
   for (const name of ["Сияние", "Вечер", "Снег"]) await expect(page.locator("#main-scroll").getByText(name, { exact: true })).toHaveCount(1);
 });
 
+test("раскладка loose-файлов загружает их только после подтверждения", async ({ lira, page }) => {
+  await lira.start();
+  const files = TRACKS.slice(0, 2).map(({ name, buffer }) => ({ name, base64: buffer.toString("base64") }));
+  await page.evaluate(async (loose) => {
+    const opfs = await navigator.storage.getDirectory();
+    const root = await opfs.getDirectoryHandle("library");
+    for (const file of loose) {
+      const handle = await root.getFileHandle(file.name, { create: true });
+      const writable = await handle.createWritable();
+      const binary = atob(file.base64);
+      await writable.write(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+      await writable.close();
+    }
+    const prototype = FileSystemFileHandle.prototype;
+    const getFile = prototype.getFile;
+    Object.defineProperty(prototype, "getFile", {
+      configurable: true,
+      value: function (this: FileSystemFileHandle) {
+        if (loose.some((file) => file.name === this.name)) {
+          const target = window as Window & { looseReads?: number };
+          target.looseReads = (target.looseReads ?? 0) + 1;
+        }
+        return getFile.call(this);
+      },
+    });
+  }, files);
+
+  await page.locator('a[href="/library/"]').first().click();
+  await expect(page.locator("#main-scroll")).toBeVisible();
+  if (lira.phone) {
+    await page.locator('a[href="/settings/"]').first().click();
+    await page.getByRole("button", { name: "Перечитать", exact: true }).click();
+  } else await page.getByRole("button", { name: "Перечитать папку" }).click();
+  const organize = page.getByRole("button", { name: "Да, разложить" });
+  await expect(organize).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & { looseReads?: number }).looseReads ?? 0)).toBe(0);
+  await organize.click();
+  await expect(page.getByText(/Разложено треков: 1/)).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & { looseReads?: number }).looseReads)).toBe(2);
+  expect(
+    await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("library");
+      const files = await root.getDirectoryHandle("Сияние");
+      return {
+        originalAudioExists: await root.getFileHandle("Полярные - Сияние.wav").then(() => true, () => false),
+        originalLyricsExists: await root.getFileHandle("Полярные - Сияние.lrc").then(() => true, () => false),
+        audioExists: await files.getFileHandle("audio.wav").then(() => true, () => false),
+        lyricsExists: await files.getFileHandle("lyrics.lrc").then(() => true, () => false),
+      };
+    }),
+  ).toEqual({
+    originalAudioExists: false,
+    originalLyricsExists: false,
+    audioExists: true,
+    lyricsExists: true,
+  });
+});
+
 test("очередь, пауза и «Нравится»", async ({ lira, page }) => {
   await lira.start();
   await (await lira.add()).waitFor();

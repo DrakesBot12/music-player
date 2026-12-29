@@ -7,56 +7,75 @@ import { AUDIO_SUFFIX, NUMBER_PREFIX, SKIP_DIRS, TRACK_JSON, classify, readTags,
 
 // ── импорт ─────────────────────────────────────────────────────────
 
-export interface ImportGroup {
-  audio: File;
-  cover?: File;
-  lyrics?: File;
-  background?: File;
-  meta?: File;
-  stickers?: File;
+export interface ImportGroup<T = File> {
+  audio: T;
+  cover?: T;
+  lyrics?: T;
+  background?: T;
+  meta?: T;
+  stickers?: T;
 }
 
-/** Разложить набор файлов по трекам: компаньоны ищутся по имени файла или по папке. */
-export function groupFiles(files: { file: File; path: string }[]): ImportGroup[] {
-  const byDir = new Map<string, { file: File; path: string }[]>();
+export interface LooseFile {
+  path: string;
+  dir: FileSystemDirectoryHandle;
+  name: string;
+  handle: FileSystemFileHandle;
+}
+
+type NamedFile<T> = { file: T; path: string; name: string };
+
+function* groupDirectory<T>(dir: string, items: NamedFile<T>[]): Generator<ImportGroup<T>> {
+  const audios = items.filter(
+    (i) => AUDIO_EXT.includes(extOf(i.name)) && !i.name.toLowerCase().startsWith("background."),
+  );
+  if (!audios.length) return;
+  // Папка с одним аудио — это папка трека: всё остальное в ней — его файлы.
+  if (dir && audios.length === 1) {
+    const names = items.map((i) => i.name);
+    const c = classify(names);
+    const pick = (n?: string) => (n ? items.find((i) => i.name === n)?.file : undefined);
+    yield {
+      audio: pick(c.audio) ?? audios[0].file,
+      cover: pick(c.cover),
+      lyrics: pick(c.lyrics) ?? items.find((i) => extOf(i.name) === "txt")?.file,
+      background: pick(c.background),
+      meta: items.find((i) => i.name.toLowerCase() === TRACK_JSON)?.file,
+      stickers: items.find((i) => i.name.toLowerCase() === STICKERS_JSON)?.file,
+    };
+    return;
+  }
+  // Иначе — пачка файлов: компаньоны по совпадающему имени.
+  for (const a of audios) {
+    const base = a.name.replace(/\.[^.]+$/, "").toLowerCase();
+    const same = (exts: string[]) =>
+      items.find(
+        (i) => i !== a && exts.includes(extOf(i.name)) && i.name.replace(/\.[^.]+$/, "").toLowerCase() === base,
+      )?.file;
+    yield { audio: a.file, cover: same(IMAGE_EXT), lyrics: same(LYRICS_EXT) ?? same(["txt"]) };
+  }
+}
+
+function* groupNamedFiles<T>(files: NamedFile<T>[]): Generator<ImportGroup<T>> {
+  const byDir = new Map<string, NamedFile<T>[]>();
   for (const f of files) {
     const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
     if (!byDir.has(dir)) byDir.set(dir, []);
     byDir.get(dir)!.push(f);
   }
-  const groups: ImportGroup[] = [];
   for (const [dir, items] of byDir) {
-    const audios = items.filter((i) => {
-      const e = extOf(i.file.name);
-      return AUDIO_EXT.includes(e) && !i.file.name.toLowerCase().startsWith("background.");
-    });
-    if (!audios.length) continue;
-    // Папка с одним аудио — это папка трека: всё остальное в ней — его файлы.
-    if (dir && audios.length === 1) {
-      const names = items.map((i) => i.file.name);
-      const c = classify(names);
-      const pick = (n?: string) => (n ? items.find((i) => i.file.name === n)?.file : undefined);
-      groups.push({
-        audio: pick(c.audio) ?? audios[0].file,
-        cover: pick(c.cover),
-        lyrics: pick(c.lyrics) ?? items.find((i) => extOf(i.file.name) === "txt")?.file,
-        background: pick(c.background),
-        meta: items.find((i) => i.file.name.toLowerCase() === TRACK_JSON)?.file,
-        stickers: items.find((i) => i.file.name.toLowerCase() === STICKERS_JSON)?.file,
-      });
-      continue;
-    }
-    // Иначе — пачка файлов: компаньоны по совпадающему имени.
-    for (const a of audios) {
-      const base = a.file.name.replace(/\.[^.]+$/, "").toLowerCase();
-      const same = (exts: string[]) =>
-        items.find(
-          (i) => i !== a && exts.includes(extOf(i.file.name)) && i.file.name.replace(/\.[^.]+$/, "").toLowerCase() === base,
-        )?.file;
-      groups.push({ audio: a.file, cover: same(IMAGE_EXT), lyrics: same(LYRICS_EXT) ?? same(["txt"]) });
-    }
+    yield* groupDirectory(dir, items);
   }
-  return groups;
+}
+
+/** Разложить набор файлов по трекам: компаньоны ищутся по имени файла или по папке. */
+export function groupFiles(files: { file: File; path: string }[]): ImportGroup[] {
+  return [...groupNamedFiles(files.map(({ file, path }) => ({ file, path, name: file.name })))];
+}
+
+/** Сгруппировать дескрипторы loose-файлов, не загружая содержимое файлов в память. */
+export function* groupLooseFiles(files: LooseFile[]): Generator<ImportGroup<LooseFile>> {
+  yield* groupNamedFiles(files.map((file) => ({ file, path: file.path, name: file.name })));
 }
 
 /**
@@ -154,13 +173,6 @@ async function normalizeLyrics(file: Blob): Promise<{ name: string; text: string
 
 // ── файлы «не по формату» ─────────────────────────────────────────
 
-export interface LooseFile {
-  file: File;
-  path: string;
-  dir: FileSystemDirectoryHandle;
-  name: string;
-}
-
 /**
  * Найти треки, которые лежат в библиотеке не по формату «папка = трек»:
  * аудио прямо в корне или папки, где треков несколько. Заходим до 3 уровней.
@@ -179,7 +191,7 @@ export async function findLooseFiles(root: FileSystemDirectoryHandle): Promise<{
         for (const h of files) {
           const e = extOf(h.name);
           if (AUDIO_EXT.includes(e) || COMPANION.includes(e)) {
-            items.push({ file: await h.getFile(), path: prefix + h.name, dir, name: h.name });
+            items.push({ path: prefix + h.name, dir, name: h.name, handle: h });
           }
         }
       }
@@ -191,6 +203,8 @@ export async function findLooseFiles(root: FileSystemDirectoryHandle): Promise<{
     }
   };
   await visit(root, "", 0);
-  const audioCount = items.filter((i) => AUDIO_EXT.includes(extOf(i.name))).length;
+  const audioCount = items.filter(
+    (i) => AUDIO_EXT.includes(extOf(i.name)) && !i.name.toLowerCase().startsWith("background."),
+  ).length;
   return { items: audioCount ? items : [], audioCount };
 }
