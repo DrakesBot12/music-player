@@ -12,7 +12,7 @@ import { stripRuntime, CLOUD_STICKERS } from "./core";
 /** Облачный импорт: раскладываем трек в памяти общим кодом, потом заливаем файлы. */
 export async function importToCloud(
   g: ImportGroup,
-  isDuplicate: (title: string, artist: string, duration?: number) => boolean,
+  isDuplicate: (title: string, artist: string) => boolean,
   isAdmin: boolean,
 ): Promise<Track | "duplicate" | null> {
   const mem = new MemDir("import");

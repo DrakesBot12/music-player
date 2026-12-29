@@ -6,7 +6,7 @@ import * as cloud from "@/lib/storage/cloud";
 import { isLossless } from "@/lib/library/compress";
 import { groupFiles, groupLooseFiles, importGroup, findLooseFiles, type ImportGroup, type LooseFile } from "@/lib/library/import";
 import { toast } from "../ui";
-import { dupKey, dupLooseKey } from "@/lib/library/dupes";
+import { dupKey } from "@/lib/library/dupes";
 import { logTracks } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core } from "./core";
@@ -74,27 +74,9 @@ async function runImport(
   }
   const ctrl = new AbortController();
   importAbort = ctrl;
-  // Уже есть в библиотеке — второй раз не добавляем. Два уровня:
-  //  • то же название и исполнитель буква в букву (длительность ±2 с, если известна);
-  //  • «похоже» — без скобок «(Official Audio)», «feat.», знаков и регистра, по главному исполнителю —
-  //    только если длительность тоже совпала (±2 с): так ремиксы и slowed-версии не считаются дублями.
-  const known = new Map<string, { exact: string; d?: number }[]>();
-  const remember = (title: string, artist: string, d?: number) => {
-    const k = dupLooseKey(title, artist);
-    const list = known.get(k) ?? [];
-    list.push({ exact: dupKey(title, artist), d });
-    known.set(k, list);
-  };
-  for (const t of get().tracks) remember(t.title, t.artist, t.duration);
-  const isDuplicate = (title: string, artist: string, duration?: number) => {
-    const exact = dupKey(title, artist);
-    const near = (d?: number) => !!d && !!duration && Math.abs(d - duration) < 2;
-    const hit = (known.get(dupLooseKey(title, artist)) ?? []).some(
-      (e) => (e.exact === exact && (!e.d || !duration || near(e.d))) || near(e.d),
-    );
-    if (!hit) remember(title, artist, duration);
-    return hit;
-  };
+  // При импорте совпадения названия и исполнителя достаточно; длительность не сравниваем.
+  const known = new Set(get().tracks.map((t) => dupKey(t.title, t.artist)));
+  const isDuplicate = (title: string, artist: string) => known.has(dupKey(title, artist));
 
   const added: string[] = [];
   /** Не записались: называем, а не молчим */
@@ -136,6 +118,7 @@ async function runImport(
         skipped++;
         if (needSources && sources?.length) dupGroups.push({ name: sources[0].path, files: sources });
       } else if (t) {
+        known.add(dupKey(t.title, t.artist));
         added.push(t.id);
         if (needSources && sources) moved.push(...sources);
         if (!ctrl.signal.aborted && !away()) {

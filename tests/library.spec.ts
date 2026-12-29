@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, TRACKS } from "./lira";
+import { expect, test, tone, TRACKS } from "./lira";
 
 test("импорт, повторы и перезапуск", async ({ lira, page }) => {
   await lira.start();
@@ -7,6 +7,14 @@ test("импорт, повторы и перезапуск", async ({ lira, page
   await expect(await lira.add()).toContainText("повторы пропущены: 3");
   await lira.open("/library/");
   for (const name of ["Сияние", "Вечер", "Снег"]) await expect(page.locator("#main-scroll").getByText(name, { exact: true })).toHaveCount(1);
+});
+
+test("название и исполнитель определяют повтор без сравнения длительности", async ({ lira, page }) => {
+  await lira.start();
+  await expect(await lira.add(TRACKS.slice(0, 1))).toContainText("Добавлено треков: 1");
+  await expect(await lira.add([{ ...TRACKS[0], buffer: tone(220, 3) }])).toContainText("повторы пропущены: 1");
+  await lira.open("/library/");
+  await expect(page.locator("#main-scroll").getByText("Сияние", { exact: true })).toHaveCount(1);
 });
 
 test("раскладка loose-файлов загружает их только после подтверждения", async ({ lira, page }) => {

@@ -85,9 +85,8 @@ export function* groupLooseFiles(files: LooseFile[]): Generator<ImportGroup<Loos
 export async function importGroup(
   root: FileSystemDirectoryHandle,
   g: ImportGroup,
-  isDuplicate?: (title: string, artist: string, duration?: number) => boolean,
+  isDuplicate?: (title: string, artist: string) => boolean,
 ): Promise<Track | "duplicate" | null> {
-  const tags = await readTags(g.audio, false);
   let meta: TrackMeta | null = null;
   if (g.meta) {
     try {
@@ -98,16 +97,16 @@ export async function importGroup(
     }
   }
   const fromName = splitFileName(g.audio.name);
+  const quickTitle = ((meta?.title || fromName.title).replace(AUDIO_SUFFIX, "").trim() || fromName.title).slice(0, META_TEXT_MAX);
+  const quickArtist = (meta?.artist || fromName.artist).slice(0, META_TEXT_MAX);
+  if (quickArtist && isDuplicate?.(quickTitle, quickArtist)) return "duplicate";
+
+  const tags = await readTags(g.audio, !g.cover);
   // В тегах выгрузок бывает «песня.mp3» — расширение в названии не нужно.
   const title = ((meta?.title || tags.title || fromName.title).replace(AUDIO_SUFFIX, "").trim() || fromName.title).slice(0, META_TEXT_MAX);
   const artist = (meta?.artist || tags.artist || fromName.artist || "Неизвестный исполнитель").slice(0, META_TEXT_MAX);
-  if (isDuplicate?.(title, artist, tags.duration)) return "duplicate";
-
-  let cover = tags.cover;
-  if (!g.cover && !cover) {
-    const full = await readTags(g.audio, true);
-    cover = full.cover;
-  }
+  if (isDuplicate?.(title, artist)) return "duplicate";
+  const cover = tags.cover;
 
   const dirName = await uniqueDirName(root, title);
   const dir = await root.getDirectoryHandle(dirName, { create: true });
