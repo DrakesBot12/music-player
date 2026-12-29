@@ -68,7 +68,7 @@ export async function importGroup(
   g: ImportGroup,
   isDuplicate?: (title: string, artist: string, duration?: number) => boolean,
 ): Promise<Track | "duplicate" | null> {
-  const tags = await readTags(g.audio);
+  const tags = await readTags(g.audio, false);
   let meta: TrackMeta | null = null;
   if (g.meta) {
     try {
@@ -83,13 +83,20 @@ export async function importGroup(
   const title = ((meta?.title || tags.title || fromName.title).replace(AUDIO_SUFFIX, "").trim() || fromName.title).slice(0, META_TEXT_MAX);
   const artist = (meta?.artist || tags.artist || fromName.artist || "Неизвестный исполнитель").slice(0, META_TEXT_MAX);
   if (isDuplicate?.(title, artist, tags.duration)) return "duplicate";
+
+  let cover = tags.cover;
+  if (!g.cover && !cover) {
+    const full = await readTags(g.audio, true);
+    cover = full.cover;
+  }
+
   const dirName = await uniqueDirName(root, title);
   const dir = await root.getDirectoryHandle(dirName, { create: true });
 
   const ext = extOf(g.audio.name) || "mp3";
   await writeFile(dir, `audio.${ext}`, g.audio);
   if (g.cover) await writeFile(dir, `cover.${extOf(g.cover.name) || "jpg"}`, g.cover);
-  else if (tags.cover) await writeFile(dir, tags.cover.type.includes("png") ? "cover.png" : "cover.jpg", tags.cover);
+  else if (cover) await writeFile(dir, cover.type.includes("png") ? "cover.png" : "cover.jpg", cover);
   if (g.lyrics) {
     const ly = await normalizeLyrics(g.lyrics);
     if (ly) await writeFile(dir, ly.name, ly.text);

@@ -57,12 +57,15 @@ export function splitFileName(name: string) {
   return { artist: "", title: base.trim() };
 }
 
-export async function readTags(file: File) {
+export async function readTags(file: File, needCover = true) {
   try {
-    // теги читаем только при импорте — библиотеку грузим по требованию, а не при открытии сайта
     const { parseBlob, selectCover } = await import("music-metadata");
-    const md = await parseBlob(file, { duration: true, skipPostHeaders: true });
-    const pic = selectCover(md.common.picture);
+    const md = await parseBlob(file, {
+      duration: true,
+      skipPostHeaders: true,
+      skipCovers: !needCover, // <-- не парсим и не достаём картинку
+    });
+    const pic = needCover ? selectCover(md.common.picture) : null;
     return {
       title: md.common.title?.trim(),
       artist: (md.common.artists?.join(", ") || md.common.artist || "").trim(),
