@@ -623,3 +623,9 @@
     bottom: calc(var(--plate-b) + var(--player-h) + var(--layer-gap));
   }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  :global(html[data-typing]) .mini {
+    display: none;
+  }
+}

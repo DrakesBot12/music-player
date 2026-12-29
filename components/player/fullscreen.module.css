@@ -442,6 +442,26 @@
   width: 60px;
   height: 60px;
 }
+.glassBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.glassPill {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+:global(:root[data-glass="off"]) .glassBtn,
+:global(:root[data-glass="off"]) .glassPill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.35);
+}
 .mobileExtra {
   display: flex;
   align-items: center;
@@ -549,24 +569,27 @@
   display: contents;
 }
 
-/* телефон на боку: обложка слева, справа название и кнопки; ниже, тоже справа, листается альбом */
+/* телефон на боку: первый экран целиком — обложка слева, справа название и кнопки;
+   ниже листаются альбом и исполнитель во всю ширину */
 @media (max-width: 860px) and (orientation: landscape), (orientation: landscape) and (max-height: 500px) {
   .mobileCover {
-    --land-cover: min(40vw, calc(100dvh - var(--head) - 28px - env(safe-area-inset-bottom)));
-    --land-gap: clamp(20px, 5vw, 48px);
+    --land-l: max(24px, env(safe-area-inset-left));
+    --land-r: max(24px, env(safe-area-inset-right));
+    --land-cover: min(46vw, calc(100dvh - var(--head) - 24px - env(safe-area-inset-bottom)));
   }
   .mobileCover .stage {
-    display: block;
-    height: auto;
+    display: flex;
+    align-items: center;
+    height: 100%;
     min-height: 0;
-    padding: calc(var(--head) + 4px) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+    padding: var(--head) var(--land-r) calc(12px + env(safe-area-inset-bottom)) var(--land-l);
   }
   .mobileCover .side {
     display: grid;
     grid-template-columns: var(--land-cover) minmax(0, 1fr);
     align-items: center;
-    column-gap: var(--land-gap);
-    width: auto;
+    column-gap: clamp(24px, 6vw, 72px);
+    width: 100%;
   }
   .mobileCover .side > :first-child {
     grid-column: 1;
@@ -576,17 +599,22 @@
   .mobileCover .panel {
     grid-column: 2;
     display: block;
-    max-width: 480px;
+    width: 100%;
+    max-width: 640px;
+    justify-self: center;
   }
   .mobileCover .meta {
     text-align: left;
     margin-top: 0;
   }
+  .mobileCover .title {
+    font-size: clamp(20px, 5.4vh, 28px);
+  }
+  .mobileCover .artist {
+    font-size: clamp(16px, 4.4vh, 22px);
+  }
   .mobileCover > .stage ~ * {
-    width: auto;
-    max-width: 480px;
-    margin-left: calc(max(20px, env(safe-area-inset-left)) + var(--land-cover) + var(--land-gap));
-    padding: 18px max(20px, env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) 0;
+    padding: 0 var(--land-r) calc(22px + env(safe-area-inset-bottom)) var(--land-l);
   }
 }
 

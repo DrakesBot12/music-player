@@ -12,9 +12,12 @@ export function MobileControls({
   lightBg,
   onMore,
   onLyrics,
+  glass,
 }: {
   track: Track;
   lightBg: boolean;
+  /** сюда ложится холст жидкого стекла (как у кнопок на обложке на компьютере) */
+  glass?: (el: HTMLDivElement | null) => void;
   onMore: (e: React.MouseEvent<HTMLElement>) => void;
   onLyrics: () => void;
 }) {
@@ -24,7 +27,7 @@ export function MobileControls({
   const liked = useLibrary((l) => l.data.liked.includes(track.id));
   const P = usePlayer.getState();
   return (
-    <>
+    <div ref={glass}>
       <div className={s.mobileControls}>
         <button className={`icon-btn ${shuffle ? "on" : ""}`} onClick={P.toggleShuffle} aria-label="Перемешать">
           <Icon name="shuffle" />
@@ -43,16 +46,16 @@ export function MobileControls({
         </button>
       </div>
       <div className={s.mobileExtra}>
-        <button className="icon-btn" onClick={onMore} aria-label="Ещё">
+        <button data-lg-glass="" className={`icon-btn ${s.glassBtn}`} onClick={onMore} aria-label="Ещё">
           <Icon name="more" />
         </button>
-        <button className="btn small" onClick={onLyrics}>
+        <button data-lg-glass="" className={`btn small ${s.glassPill}`} onClick={onLyrics}>
           <Icon name="lyrics-t" size={16} /> Текст
         </button>
-        <button className={`icon-btn ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится" aria-pressed={liked}>
+        <button data-lg-glass="" className={`icon-btn ${s.glassBtn} ${liked ? "on" : ""}`} onClick={() => useLibrary.getState().toggleLike(track.id)} aria-label="Нравится" aria-pressed={liked}>
           <Icon name={liked ? "heart-fill" : "heart"} />
         </button>
       </div>
-    </>
+    </div>
   );
 }

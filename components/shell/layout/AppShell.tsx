@@ -60,6 +60,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const dockHidden = heroInView && path === "/";
   useThemeSync();
 
+  // клавиатура открыта (печатают в поле): на телефоне на боку нижняя строка прячется, иначе закрывает поле
+  useEffect(() => {
+    const text = (t: EventTarget | null) =>
+      t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable) || (t instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "color", "file"].includes(t.type));
+    const on = (e: FocusEvent) => {
+      if (text(e.target)) document.documentElement.dataset.typing = "";
+    };
+    const off = () => delete document.documentElement.dataset.typing;
+    document.addEventListener("focusin", on);
+    document.addEventListener("focusout", off);
+    return () => {
+      document.removeEventListener("focusin", on);
+      document.removeEventListener("focusout", off);
+    };
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.glass = glass;

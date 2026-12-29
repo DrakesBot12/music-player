@@ -149,6 +149,20 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
       let skipped = 0;
       const dupGroups: (typeof groups)[number][] = [];
       let tooBig = 0;
+      const needSources = !!(opts?.sources && root);
+      const pendingTracks: Track[] = [];
+      let reported = 0;
+      const flushTracks = () => {
+        if (!pendingTracks.length) return;
+        const fresh = pendingTracks.splice(0).reverse();
+        setTracks([...fresh, ...get().tracks]);
+      };
+      const report = (done: number, total: number) => {
+        if (done === total || done - reported >= 10) {
+          reported = done;
+          set({ importing: { done, total } });
+        }
+      };
       set({ importing: { done: 0, total: groups.length } });
       for (const g of groups) {
         if (ctrl.signal.aborted || away()) break;
@@ -161,19 +175,22 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
           } else t = await importToCloud(g, isDuplicate, get().isAdmin);
           if (t === "duplicate") {
             skipped++;
-            dupGroups.push(g);
+            if (needSources) dupGroups.push(g);
           }
           else if (t) {
             added.push(t.id);
-            moved.push(g);
-            if (!ctrl.signal.aborted && !away()) replaceTrack(t);
+            if (needSources) moved.push(g);
+            if (!ctrl.signal.aborted && !away()) {
+              pendingTracks.push(t);
+              if (pendingTracks.length >= 15) flushTracks();
+            }
           }
         } catch (e) {
           console.warn("Импорт не удался", g.audio.name, e);
           failed.push(g.audio.name);
           if (!root) toast(`«${g.audio.name}» не загрузился: ${(e as Error).message}`);
         }
-        set({ importing: { done: added.length + skipped + tooBig, total: groups.length } });
+        report(added.length + skipped + tooBig, groups.length);
       }
 
       if (away()) {
@@ -184,6 +201,7 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
         return;
       }
       if (ctrl.signal.aborted && guest()) {
+        flushTracks();
         // Гость удалять не может — уже загруженное остаётся.
         logTracks("add", added.map((id) => get().byId[id]));
         importAbort = null;
@@ -206,6 +224,7 @@ export function importActions({ set, get, setTracks, replaceTrack, isCloud, gues
         toast(added.length ? `Импорт остановлен, удалено треков: ${added.length}` : "Импорт остановлен");
         return;
       }
+      flushTracks();
       logTracks("add", added.map((id) => get().byId[id]));
       // Раскладка папки: оригиналы убираем только теперь, когда все копии записаны.
       if (opts?.sources && root) {

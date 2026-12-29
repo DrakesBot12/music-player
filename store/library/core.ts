@@ -25,6 +25,28 @@ export async function fetchText(url: string): Promise<string | null> {
 }
 
 export function makeCore(set: SetLib, get: GetLib) {
+  let indexTimer: ReturnType<typeof setTimeout> | null = null;
+  let indexDirty = false;
+
+  const scheduleIndexSave = () => {
+    indexDirty = true;
+    if (indexTimer) return;
+    const tick = () => {
+      indexTimer = null;
+      // Пока идёт импорт — не пишем весь массив на каждый трек
+      if (get().importing) {
+        indexTimer = setTimeout(tick, 1000);
+        return;
+      }
+      if (indexDirty) {
+        indexDirty = false;
+        const kind = get().kind;
+        if (kind) idbSet(indexKey(kind), get().tracks).catch(() => {});
+      }
+    };
+    indexTimer = setTimeout(tick, 500);
+  };
+
   const trackDir = async (id: string) => {
     const root = get().root;
     if (!root) throw new Error("Библиотека не открыта");
@@ -35,20 +57,21 @@ export function makeCore(set: SetLib, get: GetLib) {
     const byId: Record<string, Track> = {};
     for (const t of tracks) byId[t.id] = t;
     set({ tracks, byId });
-    const kind = get().kind;
-    if (kind) idbSet(indexKey(kind), tracks).catch(() => {});
+    scheduleIndexSave();
   };
 
   const replaceTrack = (t: Track) => {
-    const tracks = get().tracks.some((x) => x.id === t.id)
-      ? get().tracks.map((x) => (x.id === t.id ? t : x))
-      : [t, ...get().tracks];
-    setTracks(tracks);
+    const tracks = get().tracks;
+    const exists = tracks.some((x) => x.id === t.id); // можно оставить или завести Set id
+    const nextTracks = exists
+      ? tracks.map((x) => (x.id === t.id ? t : x))
+      : [t, ...tracks];
+    const byId = { ...get().byId, [t.id]: t };
+    set({ tracks: nextTracks, byId });
+    scheduleIndexSave();
   };
 
   const isCloud = () => get().kind === "cloud";
-
-  /** Облако, но вход ещё не подтверждён: менять его нельзя. */
   const guest = () => isCloud() && !get().isAdmin;
 
   return { set, get, trackDir, setTracks, replaceTrack, isCloud, guest };

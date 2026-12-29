@@ -97,6 +97,7 @@ export function TrackBackground({ track, color }: { track: Track; color: string 
     if (!ytId || !ytBox.current) return;
     let alive = true;
     let timer: ReturnType<typeof setInterval> | null = null;
+    let wait: ReturnType<typeof setTimeout> | null = null;
     const host = document.createElement("div");
     ytBox.current.appendChild(host);
     const failed = () => {
@@ -129,11 +130,16 @@ export function TrackBackground({ track, color }: { track: Track; color: string 
           onStateChange: (e) => {
             const S = window.YT!.PlayerState;
             if (e.data === S.ENDED) e.target.seekTo(ytStart, true);
+            if (wait) clearTimeout(wait);
+            wait = null;
             if (e.data === S.PLAYING) {
               hideCaptions(e.target); // модуль субтитров подгружается при запуске — выгружаем ещё раз
               // заголовок ролика YouTube показывает первые секунды — проявляемся чуть позже
-              setTimeout(() => alive && setYtShown(true), 600);
-            } else if (e.data !== S.BUFFERING) setYtShown(false);
+              wait = setTimeout(() => alive && setYtShown(true), 600);
+            } else if (e.data === S.BUFFERING) {
+              // короткая подгрузка незаметна, а долгая рисует поверх клипа крутилку YouTube — тогда прячем
+              wait = setTimeout(() => alive && setYtShown(false), 400);
+            } else setYtShown(false); // на паузе и в конце YouTube показывает свои кнопки и другие ролики
           },
           onError: (e) => {
             if (alive) toast(ytErrorText(e.data));
@@ -143,13 +149,18 @@ export function TrackBackground({ track, color }: { track: Track; color: string 
       timer = setInterval(() => {
         const p = yt.current;
         if (!p?.getCurrentTime) return;
-        if (ytEnd > ytStart && p.getCurrentTime() >= ytEnd) p.seekTo(ytStart, true);
+        // в последние секунды YouTube выводит поверх клипа плитки других роликов — начинаем заново раньше них
+        const dur = p.getDuration() || 0;
+        const tail = dur > 60 ? dur - 20 : dur - 1;
+        const stop = ytEnd > ytStart ? Math.min(ytEnd, tail > ytStart ? tail : ytEnd) : tail;
+        if (stop > ytStart && p.getCurrentTime() >= stop) p.seekTo(ytStart, true);
       }, 200);
     }, failed);
     return () => {
       alive = false;
       setYtShown(false);
       if (timer) clearInterval(timer);
+      if (wait) clearTimeout(wait);
       yt.current?.destroy?.();
       yt.current = null;
       host.remove();

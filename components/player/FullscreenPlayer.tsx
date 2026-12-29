@@ -76,6 +76,7 @@ export function FullscreenPlayer() {
   const liquidKind = usePrefs((p) => p.liquidKind);
   const coverUrl = useCover(track);
   const [glassRoot, setGlassRoot] = useState<HTMLDivElement | null>(null);
+  const [phoneGlass, setPhoneGlass] = useState<HTMLDivElement | null>(null);
   const [topRoot, setTopRoot] = useState<HTMLDivElement | null>(null);
   // под кнопками обложка притемнена слоем rgba(0,0,0,.28) — стекло видит её такой же
   useShaderGlass(glassRoot, { type: "image", url: coverUrl, dim: 0.28 }, glassMode === "liquid" && open && !isMobile && !wallpaper, liquidKind);
@@ -130,6 +131,9 @@ export function FullscreenPlayer() {
   const mobileCover = isMobile && !wallpaper && (!mobileLyrics || !showLyrics);
   const barOn = isMobile && !wallpaper && mobileLyrics && rightCol;
   // обложка ↔ текст/история — пружиной (только компьютер, не обои)
+  // на телефоне кнопки лежат не на обложке, а на фоне — стекло преломляет тот же фон, что у кнопок сверху
+  useShaderGlass(phoneGlass, { type: "mesh", id: "fs" }, glassMode === "liquid" && open && isMobile && meshOn && !wallpaper, liquidKind);
+
   const { root: motionRoot, side: sideRef, col: colRef } = useSplitMotion(splitLayout, open && !isMobile && !wallpaper);
   // кнопка «Играть» на светлом фоне — чёрная
   const lightBg = (bratOn ? (style.brat.bgMode === "color" ? luminance(style.brat.bg ?? "#000") > 0.45 : false) : luminance(base) > 0.45);
@@ -283,7 +287,7 @@ export function FullscreenPlayer() {
                     <ProgressBar timesOnHover={splitLayout && !isMobile} collapse={bratOn && splitLayout && !isMobile} />
                   </div>
                 </div>
-                {isMobile && <MobileControls track={track} lightBg={lightBg} onMore={trackMenu.open} onLyrics={onLyricsBtn} />}
+                {isMobile && <MobileControls track={track} lightBg={lightBg} onMore={trackMenu.open} onLyrics={onLyricsBtn} glass={setPhoneGlass} />}
                 </div>
               </div>
             )}

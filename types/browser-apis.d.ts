@@ -39,6 +39,7 @@ interface YTPlayer {
   pauseVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
+  getDuration(): number;
   mute(): void;
   destroy(): void;
   /** Недокументированный, но рабочий способ выгрузить субтитры */

@@ -5,7 +5,6 @@ import type { LibraryData, Playlist } from "@/lib/types";
 import { writeJSON } from "@/lib/storage/fs";
 import * as cloud from "@/lib/storage/cloud";
 import { LIBRARY_JSON } from "@/lib/library/scan";
-import { toast } from "../ui";
 import { logDataDiff } from "@/lib/stats/actions";
 import { type LibState } from "./types";
 import { type Core } from "./core";
@@ -88,7 +87,7 @@ export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe
       get().updateData((d) => {
         d.liked = liked ? d.liked.filter((x) => x !== id) : [id, ...d.liked];
       });
-      toast(liked ? "Удалено из «Мне нравится»" : "Добавлено в «Мне нравится»", liked ? "heart-off" : "heart");
+      // о лайке не сообщаем: сердце на экране и так показывает, что получилось
     },
 
     createPlaylist(name, ids = []) {

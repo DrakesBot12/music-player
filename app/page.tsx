@@ -136,6 +136,12 @@ export default function Home() {
               {track ? <ArtistLinks artist={track.artist} /> : "Моя волна"}
             </h1>
           )}
+          {/* телефон на боку: вместо исполнителя и обложки — крупное название песни */}
+          {track && !cassette && (
+            <button className={s.bigTitle} key={`t-${track.id}`} onClick={() => useUI.getState().setFullscreen(true)} title="Открыть текст и полный экран (F)">
+              {track.title}
+            </button>
+          )}
           {track && !cassette && (
             <button className={s.heroCover} onClick={() => useUI.getState().setFullscreen(true)} title="Открыть текст и полный экран (F)">
               <Cover track={track} size={96} radius={10} />

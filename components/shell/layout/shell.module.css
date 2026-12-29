@@ -741,3 +741,14 @@
     bottom: calc(var(--plate-b) + var(--player-h) + 12px);
   }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* открыта клавиатура — экран и так узкий по высоте, нижняя строка его не закрывает */
+  :global(html[data-typing]) .plate,
+  :global(html[data-typing]) .side {
+    display: none;
+  }
+  :global(html[data-typing]) .main::after {
+    height: 16px;
+  }
+}

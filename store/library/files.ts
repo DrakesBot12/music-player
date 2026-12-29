@@ -62,10 +62,14 @@ export async function getThumbUrl(t: Track): Promise<string | null> {
     if (!f) return null;
     try {
       const bmp = await createImageBitmap(f, { resizeWidth: 160, resizeHeight: 160, resizeQuality: "high" });
-      const c = new OffscreenCanvas(160, 160);
-      c.getContext("2d")!.drawImage(bmp, 0, 0);
-      blob = await c.convertToBlob({ type: "image/webp", quality: 0.85 });
-      idbSet(key, blob).catch(() => {});
+      try {
+        const c = new OffscreenCanvas(160, 160);
+        c.getContext("2d")!.drawImage(bmp, 0, 0);
+        blob = await c.convertToBlob({ type: "image/webp", quality: 0.85 });
+        idbSet(key, blob).catch(() => {});
+      } finally {
+        bmp.close?.();
+      }
     } catch {
       blob = f;
     }

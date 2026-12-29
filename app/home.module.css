@@ -267,3 +267,56 @@
   font-weight: 500;
   opacity: 0.8;
 }
+
+.bigTitle {
+  display: none;
+}
+
+/* телефон на боку: вместо исполнителя и обложки — крупное название песни, под ним полоска и кнопки одной строкой */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hero {
+    min-height: 100dvh;
+  }
+  .heroTop {
+    margin-top: 12px;
+  }
+  .heroInner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: center;
+    align-items: center;
+    gap: 18px 16px;
+    padding: 8px max(24px, env(safe-area-inset-right)) calc(var(--player-h) + 20px) max(24px, env(safe-area-inset-left));
+  }
+  .heroInner > * {
+    grid-column: 1 / -1;
+  }
+  .heroInner:has(.bigTitle) .big,
+  .heroCover {
+    display: none;
+  }
+  .bigTitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    max-width: 100%;
+    padding-bottom: 0.1em;
+    font-size: clamp(40px, 15vh, 84px);
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    text-align: center;
+    color: #fff;
+    text-wrap: balance;
+  }
+  .heroInner > .controls {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+  .heroInner > .transport {
+    grid-column: 2;
+    width: auto;
+    gap: 8px;
+  }
+}
