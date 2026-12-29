@@ -71,14 +71,14 @@ if (dry) {
   process.exit(0);
 }
 
+step("GitHub");
+if (changed) execFileSync("git", ["commit", "-q", "-m", message], { stdio: "inherit" });
+sh("git push origin main");
+
 step("Сайт");
 rmSync("out/.vercel", { recursive: true, force: true });
 cpSync(".vercel", "out/.vercel", { recursive: true });
 sh("npx --yes vercel@latest deploy --prod --yes", "out");
-
-step("GitHub");
-if (changed) execFileSync("git", ["commit", "-q", "-m", message], { stdio: "inherit" });
-sh("git push origin main");
 
 step("Сверка");
 if (worker(await (await online("sw.js")).text()) !== worker(read("public/sw.js"))) stop("на сайте пока старая версия — проверьте Vercel");
