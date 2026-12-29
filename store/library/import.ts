@@ -55,7 +55,7 @@ export function makeLoose({ set, get }: Core) {
   return { looseKey, checkLoose };
 }
 
-export function importActions({ set, get, setTracks, replaceTrack, isCloud, guest }: Core, { looseKey, checkLoose }: ReturnType<typeof makeLoose>): Pick<LibState, "organizeLoose" | "removeLeftovers" | "keepLeftovers" | "dismissLoose" | "importFiles" | "cancelImport"> {
+export function importActions({ set, get, setTracks, isCloud, guest }: Core, { looseKey, checkLoose }: ReturnType<typeof makeLoose>): Pick<LibState, "organizeLoose" | "removeLeftovers" | "keepLeftovers" | "dismissLoose" | "importFiles" | "cancelImport"> {
   return {
     async organizeLoose() {
       const loose = get().loose;
