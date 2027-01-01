@@ -17,7 +17,7 @@ import { yearOnShow } from "@/lib/stats/year";
 /** short — подпись в нижнем меню телефона, где место только одному слову */
 const NAV: { href: string; icon: string; label: string; short?: string }[] = [
   { href: "/", icon: "home", label: "Моя волна", short: "Волна" },
-  { href: "/search/", icon: "search", label: "Что послушать", short: "Слушать" },
+  { href: "/search/", icon: "search", label: "Поиск", short: "Поиск" },
   { href: "/library/", icon: "library", label: "Треки" },
   { href: "/liked/", icon: "heart", label: "Мне нравится", short: "Любимое" },
   { href: "/playlists/", icon: "list", label: "Плейлисты" },
