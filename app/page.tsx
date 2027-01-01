@@ -209,12 +209,6 @@ export default function Home() {
             <h2>Недавно добавленные</h2>
             <TrackCards ids={recent} from="Недавно добавленные" />
             <Finds />
-            {likedTracks.length > 0 && (
-              <>
-                <h2><Link className="link-quiet" href="/liked/">Мне нравится</Link></h2>
-                <TrackCards ids={likedTracks} from="Мне нравится" />
-              </>
-            )}
           </>
         )}
       </div>
