@@ -33,6 +33,10 @@ interface DataTransferItem {
   getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
 }
 
+interface MediaSession {
+  setActionHandler(action: MediaSessionAction | "like" | "dislike", handler: MediaSessionActionHandler | null): void;
+}
+
 // Минимум YouTube IFrame API, который нам нужен.
 interface YTPlayer {
   playVideo(): void;

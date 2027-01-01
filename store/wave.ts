@@ -77,9 +77,11 @@ function events() {
 /** Следующий трек. tuned: false — просто «похожее», без настроек волны (список доиграл). */
 export function waveNext(recent: string[], tuned = true): string | null {
   const { tracks, data } = useLibrary.getState();
+  const disliked = new Set(data.disliked);
+  const available = tracks.filter((track) => !disliked.has(track.id));
   const settings = tuned ? useWave.getState().settings : NO_SETTINGS;
   const taste: Taste = learnTaste(events(), data.history, settings);
-  return pickNext({ tracks, liked: data.liked, settings, taste, recent });
+  return pickNext({ tracks: available, liked: data.liked, settings, taste, recent });
 }
 
 export const waveContext = () => contextOf(useWave.getState().settings);

@@ -12,7 +12,7 @@ import { type CloudSide } from "./cloudSide";
 import { own, toldLocal, localPart, CLOUD_LOCAL_KEY } from "./guest";
 import { dropUnsaved, keepUnsaved, writes } from "./writes";
 
-export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe }: CloudSide): Pick<LibState, "updateData" | "toggleLike" | "createPlaylist" | "addToPlaylist"> {
+export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe }: CloudSide): Pick<LibState, "updateData" | "toggleLike" | "toggleDislike" | "createPlaylist" | "addToPlaylist"> {
   // Аудит A-08: несколько вкладок (или PWA + вкладка) с одной библиотекой.
   // Каждая правка рассылается остальным, и они пишут в файл уже свежие данные,
   // а не свою устаревшую копию.
@@ -86,8 +86,17 @@ export function dataActions({ set, get, isCloud, guest }: Core, { saveSharedSafe
       const liked = get().data.liked.includes(id);
       get().updateData((d) => {
         d.liked = liked ? d.liked.filter((x) => x !== id) : [id, ...d.liked];
+        if (!liked) d.disliked = d.disliked.filter((x) => x !== id);
       });
       // о лайке не сообщаем: сердце на экране и так показывает, что получилось
+    },
+
+    toggleDislike(id) {
+      const disliked = get().data.disliked.includes(id);
+      get().updateData((d) => {
+        d.disliked = disliked ? d.disliked.filter((x) => x !== id) : [id, ...d.disliked];
+        if (!disliked) d.liked = d.liked.filter((x) => x !== id);
+      });
     },
 
     createPlaylist(name, ids = []) {

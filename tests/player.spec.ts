@@ -9,6 +9,27 @@ test.beforeEach(async ({ lira }) => {
   await lira.full();
 });
 
+test("повтор и перемешивание переключаются без всплывающих уведомлений", async ({ lira, page }) => {
+  const status = page.getByRole("status");
+  await status.getByRole("button", { name: "Закрыть уведомление" }).evaluateAll((buttons) => buttons.forEach((button) => (button as HTMLButtonElement).click()));
+  const initialToasts = await status.locator(":scope > div").count();
+  const controls = lira.phone ? page : page.getByRole("dialog", { name: "Плеер на весь экран" });
+  const repeat = lira.phone ? controls.getByRole("button", { name: "Повтор" }) : controls.getByTitle("Повтор");
+  const shuffle = lira.phone ? controls.getByRole("button", { name: "Перемешать" }) : controls.getByTitle("Перемешать");
+  const active = (button: typeof repeat) => button.evaluate((el) => el.className.includes("ccOn") || el.className.split(/\s+/).includes("on"));
+
+  await repeat.click();
+  expect(await active(repeat)).toBe(true);
+  await repeat.click();
+  await repeat.click();
+  expect(await active(repeat)).toBe(false);
+  await shuffle.click();
+  expect(await active(shuffle)).toBe(true);
+  await shuffle.click();
+  expect(await active(shuffle)).toBe(false);
+  await expect(status.locator(":scope > div")).toHaveCount(initialToasts);
+});
+
 test("текст идёт за музыкой, а нажатие перематывает", async ({ lira, page }) => {
   await lira.seek(7.3);
   if (lira.phone) {

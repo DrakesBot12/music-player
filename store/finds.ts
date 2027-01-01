@@ -59,7 +59,11 @@ export const useFinds = create<FindsState>((set, get) => {
       const s = get();
       if (s.loading || (!force && s.items.length && Date.now() - s.at < DAY)) return;
       const { tracks, data } = useLibrary.getState();
-      if (!tracks.length) return;
+      const available = tracks.filter((track) => !data.disliked.includes(track.id));
+      if (!available.length) {
+        put({ items: [], at: Date.now() });
+        return;
+      }
       set({ loading: true, failed: false });
       const liked = new Set(data.liked);
       const recent = new Map(data.history.map((h, i) => [h.id, i]));
@@ -67,7 +71,7 @@ export const useFinds = create<FindsState>((set, get) => {
       try {
         // при обновлении не показываем то же самое
         const hidden = new Set([...s.hidden, ...s.kept.map((f) => String(f.id)), ...(force ? s.items.map((f) => String(f.id)) : [])]);
-        const items = await discover(tracks, score, hidden, s.kept.map((f) => f.artist));
+        const items = await discover(available, score, hidden, s.kept.map((f) => f.artist));
         put({ items, at: Date.now() });
       } catch (e) {
         console.warn("Новую музыку подобрать не вышло", e);

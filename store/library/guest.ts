@@ -55,7 +55,7 @@ export function toldLocal() {
 export function localPart(d: LibraryData) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { defaultStyle, ...settings } = d.settings;
-  return { liked: d.liked, history: d.history, settings, guestShared: own.guestShared, guestBase: own.guestBase };
+  return { liked: d.liked, disliked: d.disliked, history: d.history, settings, guestShared: own.guestShared, guestBase: own.guestBase };
 }
 
 export function composeCloudData(shared: Partial<cloud.SharedData> | null, local: Partial<ReturnType<typeof localPart>> | null): LibraryData {
@@ -84,6 +84,7 @@ export function composeCloudData(shared: Partial<cloud.SharedData> | null, local
     artistStyles: shared?.artistStyles ?? {},
     googleFonts: shared?.googleFonts ?? [],
     liked: local?.liked ?? [],
+    disliked: local?.disliked ?? [],
     history: local?.history ?? [],
     settings: { ...e.settings, ...local?.settings, defaultStyle: shared?.defaultStyle ?? e.settings.defaultStyle },
   };

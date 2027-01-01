@@ -116,6 +116,7 @@ export function trackActions({ set, get, trackDir, setTracks, replaceTrack, isCl
       if (opts?.keepLinks) return true;
       get().updateData((d) => {
         d.liked = d.liked.filter((x) => x !== id);
+        d.disliked = d.disliked.filter((x) => x !== id);
         d.playlists = d.playlists.map((p) => ({ ...p, trackIds: p.trackIds.filter((x) => x !== id) }));
       }, { quiet: true });
       return true;

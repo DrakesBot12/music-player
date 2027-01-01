@@ -28,6 +28,7 @@ export function TrackMenu({
   playlistId?: string;
 }) {
   const liked = useLibrary((s) => s.data.liked.includes(track.id));
+  const disliked = useLibrary((s) => s.data.disliked.includes(track.id));
   const playlists = useLibrary((s) => s.data.playlists);
   const [info, setInfo] = useState(false);
   const [tags, setTags] = useState(false);
@@ -43,6 +44,7 @@ export function TrackMenu({
 
   const items: MenuItem[] = [
     { label: liked ? "Убрать из «Мне нравится»" : "Нравится", icon: liked ? "heart-fill" : "heart", onClick: () => lib.toggleLike(track.id) },
+    { label: disliked ? "Убрать оценку «Не нравится»" : "Не нравится", icon: "heart-off", onClick: () => lib.toggleDislike(track.id) },
     {
       label: "Открыть текст",
       icon: "lyrics-t",

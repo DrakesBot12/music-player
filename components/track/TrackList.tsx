@@ -20,16 +20,20 @@ export function TrackList({
   playlistId,
   reorder,
   empty,
+  selection,
 }: {
   ids: string[];
   playlistId?: string;
   reorder?: (from: number, to: number) => void;
   empty?: React.ReactNode;
+  selection?: { selected: Set<string>; toggle(id: string): void };
 }) {
   const byId = useLibrary((l) => l.byId);
   const liked = useLibrary((l) => l.data.liked);
+  const disliked = useLibrary((l) => l.data.disliked);
   const [menu, setMenu] = useState<{ track: Track; anchor: MenuAnchor } | null>(null);
   const likedSet = new Set(liked);
+  const dislikedSet = new Set(disliked);
   const tracks = ids.map((id) => byId[id]).filter(Boolean);
 
   // Аудит D-01: колбэки строк постоянные, а «что играет» каждая строка узнаёт
@@ -73,6 +77,9 @@ export function TrackList({
           track={t}
           index={i}
           liked={likedSet.has(t.id)}
+          disliked={dislikedSet.has(t.id)}
+          selected={selection?.selected.has(t.id) ?? false}
+          onSelect={selection ? () => selection.toggle(t.id) : undefined}
           onPlay={onPlay}
           onMenu={onMenu}
           draggable={!!reorder}
@@ -90,6 +97,9 @@ const Row = memo(function Row({
   track,
   index,
   liked,
+  disliked,
+  selected,
+  onSelect,
   onPlay: play,
   onMenu: menu,
   draggable,
@@ -100,6 +110,9 @@ const Row = memo(function Row({
   track: Track;
   index: number;
   liked: boolean;
+  disliked: boolean;
+  selected: boolean;
+  onSelect?: () => void;
   onPlay: (id: string) => void;
   onMenu: (t: Track, a: MenuAnchor) => void;
   draggable: boolean;
@@ -116,7 +129,7 @@ const Row = memo(function Row({
   const onDragStart = () => dragStart(index);
   return (
     <div
-      className={`${s.row} ${current ? s.current : ""}`}
+      className={`${s.row} ${onSelect ? s.selectableRow : ""} ${current ? s.current : ""} ${disliked ? s.disliked : ""}`}
       onDoubleClick={(e) => {
         // на обложке, названии и кнопках уже сработал обычный щелчок
         if (!(e.target as HTMLElement).closest(`button, a, [role=link], .${s.meta}`)) play(track.id);
@@ -138,6 +151,16 @@ const Row = memo(function Row({
       }}
       onDragEnd={onDragEnd}
     >
+      {onSelect && (
+        <input
+          className={s.select}
+          type="checkbox"
+          checked={selected}
+          aria-label={`Выбрать ${track.title}`}
+          onClick={(event) => event.stopPropagation()}
+          onChange={onSelect}
+        />
+      )}
       <button className={s.coverBtn} onClick={onPlay} aria-label="Играть">
         <Cover track={track} size={44} radius={6} lazy />
         <span className={s.coverOverlay}>

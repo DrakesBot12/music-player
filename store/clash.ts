@@ -72,6 +72,7 @@ async function carry(to: Map<string, string>, how: "swap" | "add") {
     (d: LibraryData) => ({
       ...d,
       liked: move(d.liked),
+      disliked: move(d.disliked),
       playlists: d.playlists.map((p) => ({ ...p, trackIds: move(p.trackIds) })),
       history: how === "swap" ? d.history.map((h) => ({ ...h, id: swap(h.id) })) : d.history,
     }),

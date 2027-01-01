@@ -106,6 +106,7 @@ export function emptyLibraryData(): LibraryData {
     version: 1,
     playlists: [],
     liked: [],
+    disliked: [],
     history: [],
     presets: [],
     artistStyles: {},

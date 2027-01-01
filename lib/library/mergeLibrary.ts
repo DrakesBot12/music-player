@@ -37,13 +37,20 @@ function mergeHistory(base: History, mine: History, theirs: History): History {
 
 export function mergeLibrary(mine: LibraryData | null, theirs: Partial<LibraryData>, base: Partial<LibraryData> | null): LibraryData {
   const none = emptyLibraryData();
-  if (!mine) return { ...none, ...theirs, settings: { ...none.settings, ...theirs.settings, volume: none.settings.volume } };
+  if (!mine) {
+    const merged = { ...none, ...theirs, settings: { ...none.settings, ...theirs.settings, volume: none.settings.volume } };
+    merged.disliked = [...new Set(merged.disliked)].filter((id) => !merged.liked.includes(id));
+    return merged;
+  }
   const was = base ?? none;
   const { defaultStyle, ...rest } = mergeShared(shared(was), shared(mine), shared(theirs));
+  const liked = mergeLiked(was.liked ?? [], mine.liked, theirs.liked ?? []);
+  const likedSet = new Set(liked);
   return {
     ...mine,
     ...rest,
-    liked: mergeLiked(was.liked ?? [], mine.liked, theirs.liked ?? []),
+    liked,
+    disliked: mergeLiked(was.disliked ?? [], mine.disliked, theirs.disliked ?? []).filter((id) => !likedSet.has(id)),
     history: mergeHistory(was.history ?? [], mine.history, theirs.history ?? []),
     settings: { ...mine.settings, defaultStyle: defaultStyle ?? mine.settings.defaultStyle },
   };

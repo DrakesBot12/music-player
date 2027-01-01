@@ -137,7 +137,7 @@ export function wirePlayer() {
   // Медиаклавиши Windows, гарнитура, экран блокировки телефона.
   if ("mediaSession" in navigator) {
     const ms = navigator.mediaSession;
-    const h = (a: MediaSessionAction, fn: MediaSessionActionHandler) => {
+    const h = (a: MediaSessionAction | "like" | "dislike", fn: MediaSessionActionHandler) => {
       try {
         ms.setActionHandler(a, fn);
       } catch {}
@@ -149,6 +149,14 @@ export function wirePlayer() {
     h("seekto", (d) => d.seekTime != null && P.getState().seek(d.seekTime));
     h("seekbackward", () => P.getState().seek(engine.currentTime - 10));
     h("seekforward", () => P.getState().seek(engine.currentTime + 10));
+    h("like", () => {
+      const id = P.getState().currentId();
+      if (id && !useLibrary.getState().data.liked.includes(id)) useLibrary.getState().toggleLike(id);
+    });
+    h("dislike", () => {
+      const id = P.getState().currentId();
+      if (id && !useLibrary.getState().data.disliked.includes(id)) useLibrary.getState().toggleDislike(id);
+    });
   }
 
   // Запоминаем, где остановились: очередь, трек, позиция.

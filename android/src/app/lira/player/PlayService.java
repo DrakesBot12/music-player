@@ -156,9 +156,11 @@ public class PlayService extends Service {
         else
             n.setContentTitle(title).setContentText(artist).setLargeIcon(cover)
                 .addAction(button(R.drawable.ic_prev, "Назад", "previoustrack"))
+                .addAction(button(R.drawable.ic_thumb_down, "Не нравится", "dislike"))
                 .addAction(playing ? button(R.drawable.ic_pause, "Пауза", "pause") : button(R.drawable.ic_play, "Играть", "play"))
+                .addAction(button(R.drawable.ic_thumb_up, "Нравится", "like"))
                 .addAction(button(R.drawable.ic_next, "Дальше", "nexttrack"))
-                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 2, 4));
 
         int type = (holding ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0) | (playing || !holding ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0);
         try {

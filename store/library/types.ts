@@ -53,6 +53,7 @@ export interface LibState {
   /** quiet — не считать это действием пользователя (статистика) */
   updateData(fn: (d: LibraryData) => LibraryData | void, opts?: { quiet?: boolean }): void;
   toggleLike(id: string): void;
+  toggleDislike(id: string): void;
   createPlaylist(name: string, ids?: string[]): Playlist;
   addToPlaylist(pid: string, ids: string[]): void;
   readLyrics(id: string): Promise<string | null>;

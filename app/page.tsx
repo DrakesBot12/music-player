@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { PHONE } from "@/lib/phone";
 import { ArtistLinks } from "@/components/track/ArtistLinks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -48,6 +49,7 @@ export default function Home() {
   const fsOpen = useUI((u) => u.fullscreen);
   const heroInView = useUI((u) => u.heroInView);
   const tracks = useLibrary((l) => l.tracks);
+  const byId = useLibrary((l) => l.byId);
   const deck = usePrefs((p) => p.deck);
   const vinyl = deck === "vinyl" && tracks.length > 0;
   const cassette = deck === "cassette" && tracks.length > 0;
@@ -66,12 +68,14 @@ export default function Home() {
   const waveOn = usePlayer((p) => p.wave);
   const menu = useMenu({ place: "above", align: "end" });
   const history = useLibrary((l) => l.data.history);
+  const likedIds = useLibrary((l) => l.data.liked);
   const liked = useLibrary((l) => (track ? l.data.liked.includes(track.id) : false));
   const isMobile = useMediaQuery(PHONE);
   const P = usePlayer.getState();
 
   const recent = useMemo(() => [...tracks].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12).map((t) => t.id), [tracks]);
   const listened = useMemo(() => history.slice(0, 12).map((h) => h.id), [history]);
+  const likedTracks = useMemo(() => likedIds.filter((id) => !!byId[id]).slice(0, 12), [likedIds, byId]);
 
   // пока большая таблетка видна, нижнюю прячем; ушла из виду — нижняя выплывает
   useEffect(() => {
@@ -202,9 +206,15 @@ export default function Home() {
             )}
             <OnThisDay />
             <Forgotten />
-            <Finds />
             <h2>Недавно добавленные</h2>
             <TrackCards ids={recent} from="Недавно добавленные" />
+            <Finds />
+            {likedTracks.length > 0 && (
+              <>
+                <h2><Link className="link-quiet" href="/liked/">Мне нравится</Link></h2>
+                <TrackCards ids={likedTracks} from="Мне нравится" />
+              </>
+            )}
           </>
         )}
       </div>

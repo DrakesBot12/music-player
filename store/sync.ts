@@ -28,6 +28,7 @@ type Box = Part & { devices?: DeviceList; drops?: Drops };
 const partOf = (d: LibraryData): Part => ({
   playlists: d.playlists,
   liked: d.liked,
+  disliked: d.disliked,
   history: d.history,
   presets: d.presets,
   artistStyles: d.artistStyles,
@@ -65,7 +66,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let again = false;
 
 /** Было много, и вдруг пусто — это не «убрал всё»: возвращаем из облака, а не стираем там. */
-const size = (p: Part) => (p.liked?.length ?? 0) + (p.playlists?.length ?? 0);
+const size = (p: Part) => (p.liked?.length ?? 0) + (p.disliked?.length ?? 0) + (p.playlists?.length ?? 0);
 const trusted = (base: Part | null, mine: Part) => (writes.libLost || (base && size(base) > 3 && !size(mine)) ? null : base);
 
 /** Под каким ключом в этот запуск уже смотрели, не переехали ли остальные */

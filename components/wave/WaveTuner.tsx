@@ -34,8 +34,9 @@ function Tuner() {
   const w = useWave((x) => x.settings);
   const { tune, reset, setOpen } = useWave.getState();
   const tracks = useLibrary((l) => l.tracks);
+  const disliked = useLibrary((l) => l.data.disliked);
   const on = usePlayer((p) => p.wave);
-  const n = useMemo(() => fitting(tracks, w).length, [tracks, w]);
+  const n = useMemo(() => fitting(tracks.filter((track) => !disliked.includes(track.id)), w).length, [tracks, disliked, w]);
   const close = () => setOpen(false);
   const toggle = (key: "when" | "mood" | "genre" | "lang", id: TagId) => tune({ [key]: w[key] === id ? null : id });
 

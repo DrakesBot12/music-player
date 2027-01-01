@@ -324,7 +324,6 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const order: Repeat[] = ["off", "all", "one"];
       const r = order[(order.indexOf(get().repeat) + 1) % 3];
       set({ repeat: r });
-      toast(r === "off" ? "Повтор выключен" : r === "all" ? "Повтор списка" : "Повтор трека", "repeat");
     },
 
     toggleShuffle() {
@@ -333,7 +332,6 @@ export const usePlayer = create<PlayerState>((set, get) => {
         const cur = queue[index];
         const rest = queue.filter((_, i) => i !== index);
         set({ shuffle: true, unshuffled: queue, queue: cur ? [cur, ...shuffled(rest)] : shuffled(rest), index: cur ? 0 : -1 });
-        toast("Перемешивание включено", "shuffle");
       } else {
         // Аудит B-03: треки, добавленные во время перемешивания («следующим»,
         // «в конец», случайные), не теряем, а играющий остаётся текущим.
@@ -356,7 +354,6 @@ export const usePlayer = create<PlayerState>((set, get) => {
           ni = p + before.length;
         }
         set({ shuffle: false, unshuffled: null, queue: back, index: ni });
-        toast("Перемешивание выключено", "shuffle");
       }
     },
 

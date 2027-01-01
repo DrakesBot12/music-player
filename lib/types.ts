@@ -182,6 +182,7 @@ export interface LibraryData {
   version: 1;
   playlists: Playlist[];
   liked: string[]; // новые сверху
+  disliked: string[]; // новые сверху; не попадают в автоматические подборки
   history: { id: string; at: number }[];
   presets: StylePreset[];
   artistStyles: Record<string, LyricStyle>;
